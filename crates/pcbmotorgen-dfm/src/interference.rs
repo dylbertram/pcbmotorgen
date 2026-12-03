@@ -2,12 +2,11 @@
 //!
 //! The routing pattern emits only raw geometry (line endpoints + layer + net,
 //! via positions + from/to layers). Trace width and via pad size are owned by
-//! the DFM crate via [`DesignRules`](crate::rules::DesignRules) (see the crate
-//! division, kata 0rgs). This module verifies copper-to-copper clearance and
-//! via-pad-to-trace clearance against those rules. These are *diagnostics* —
-//! they are reported, not used to silently alter geometry.
+//! the DFM crate via [`DesignRules`](crate::rules::DesignRules). This module
+//! reports copper-to-copper and via-pad-to-trace clearance violations without
+//! changing geometry.
 //!
-//! IO routing participates like any other copper (kata xa0f): the
+//! IO routing participates like any other copper: the
 //! `io_traces[]` fanout traces join the same-layer clearance checks (against
 //! pattern segments and each other, and as via-pad clearance targets), and
 //! `io_pads[]` are checked against different-net copper on the layers they
@@ -32,6 +31,7 @@ pub struct InterferenceViolation {
     pub net_a: String,
     pub net_b: String,
     pub kind: &'static str,
+    /// Measured separation for this check. Trace-pair checks report centerline distance.
     pub gap_mm: f64,
     pub message: String,
 }
@@ -47,21 +47,21 @@ struct CopperRun<'a> {
 }
 
 impl<'a> CopperRun<'a> {
-    fn seg(s: &'a RouteSegment, index: usize) -> Self {
+    fn from_segment(segment: &'a RouteSegment, index: usize) -> Self {
         Self {
             label: index.to_string(),
-            start: s.start,
-            end: s.end,
-            net: &s.net,
+            start: segment.start,
+            end: segment.end,
+            net: &segment.net,
         }
     }
 
-    fn io(t: &'a pcbmotorgen_routing::io::IoTrace, index: usize) -> Self {
+    fn from_io_trace(trace: &'a pcbmotorgen_routing::io::IoTrace, index: usize) -> Self {
         Self {
             label: format!("io_traces[{index}]"),
-            start: t.start,
-            end: t.end,
-            net: &t.net,
+            start: trace.start,
+            end: trace.end,
+            net: &trace.net,
         }
     }
 }
@@ -70,11 +70,10 @@ impl<'a> CopperRun<'a> {
 /// using the supplied DFM rules.
 ///
 /// Checks:
-/// - Same-layer, different-net segments closer than
-///   `min_trace + min_space` (edge-to-edge clearance).
+/// - Same-layer, different-net traces separated by less than `min_space`
+///   edge-to-edge, using the nominal trace width and a small tolerance.
 /// - Same-layer, different-net IO fanout traces vs segments / other IO traces
-///   at the same clearance (IO routing is ordinary copper for DRC purposes,
-///   kata xa0f).
+///   at the same clearance.
 /// - Via pad (drill + 2×annular) to different-net traces (segments and IO
 ///   traces) on the via's from/to layers closer than
 ///   `via_pad_radius + trace_width/2 + min_space`.
@@ -100,8 +99,7 @@ pub fn check_interference(
     let min_space = rules.min_space_mm;
     let via_pad_radius = rules.via_pad_radius_mm();
 
-    // Copper pitch: center-to-center distance at which two same-layer,
-    // different-net traces just touch (edge-to-edge clearance = min_space).
+    // Centerline pitch at the required edge-to-edge clearance.
     let copper_pitch = trace_width + min_space;
 
     // --- Same-layer, different-net segment clearance ---
@@ -146,11 +144,17 @@ pub fn check_interference(
     let mut runs_by_layer: BTreeMap<u32, Vec<CopperRun>> = BTreeMap::new();
     for (layer, segs) in &by_layer {
         for (i, s) in segs.iter() {
-            runs_by_layer.entry(*layer).or_default().push(CopperRun::seg(s, *i));
+            runs_by_layer
+                .entry(*layer)
+                .or_default()
+                .push(CopperRun::from_segment(s, *i));
         }
     }
     for (i, t) in result.io_traces.iter().enumerate() {
-        runs_by_layer.entry(t.layer).or_default().push(CopperRun::io(t, i));
+        runs_by_layer
+            .entry(t.layer)
+            .or_default()
+            .push(CopperRun::from_io_trace(t, i));
     }
 
     // --- IO fanout trace clearance (vs segments and other IO traces) ---

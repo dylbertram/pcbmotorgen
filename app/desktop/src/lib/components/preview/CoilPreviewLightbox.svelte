@@ -14,6 +14,7 @@
   import type { MotionStore } from "../../stores/motion.svelte";
   import { Dialog, DropdownMenu } from "bits-ui";
   import { onDestroy, untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import type { Snippet } from "svelte";
   import { isDesignPanel, isLeftPanel, type DesignPanelId, type PreviewPanelId } from "../../preview/previewPanels";
   import type { CadGeometry } from "../../types";
@@ -23,10 +24,7 @@
   import PreviewLayerSlider from "./PreviewLayerSlider.svelte";
   import type { PreviewGestures } from "../../preview/previewGestures.svelte";
   import type { PreviewMeasure } from "../../measure/previewMeasure.svelte";
-  import {
-    attachBackdropScrollGuard,
-    lockPageScroll,
-  } from "../../utils/pageScrollLock";
+  import { lockDialogScroll } from "../../utils/pageScrollLock";
   import PreviewZoomControls from "./PreviewZoomControls.svelte";
   import ViewportViewControls from "./ViewportViewControls.svelte";
   import NativeViewMenuBridge from "./NativeViewMenuBridge.svelte";
@@ -167,41 +165,23 @@
   let viewDockHeight = $state(0);
   let viewPresetHeight = $state(32);
   let terminalPanelOpen = $derived(view.terminalPanelOpen);
+  const wideViewport = new MediaQuery("(min-width: 1024px)");
+  const positionBarVisible = $derived(wideViewport.current || !sidePanel || terminalPanelOpen);
+  const canShowWaveform = $derived(positionBarVisible && view.positionBarMode === "position");
   const panelWidth = $derived(sidePanel && !isLeftPanel(sidePanel) ? 240 : 0);
   let frameWidth = $state(PREVIEW_W);
   const dockWidth = $derived(Math.min(panelWidth, Math.max(0, frameWidth - 132)));
   const leftDockWidth = $derived(designSettings ? 44 + (isLeftPanel(sidePanel) ? Math.min(isDesignPanel(sidePanel) ? 400 : 240, Math.max(0, frameWidth - 132)) : 0) : 0);
 
-  // Scroll lock for the lightbox (Kata xy31): while the modal is open the
-  // page behind it must never scroll. Two layers:
-  //   1. refcounted overflow:hidden on <html>/<body> — kills document
-  //      scrolling below lg (above lg the stylesheet already hides the root
-  //      scroller);
-  //   2. non-passive wheel/touchmove guards on the backdrop that
-  //      preventDefault() every event landing OUTSIDE the modal's scrollable
-  //      panel, so browser scroll chaining can never reach a container
-  //      behind the overlay. The panel itself carries `overscroll-contain`
-  //      so its own scrolling never chains past the modal.
-  //
-  // Bits' own lock must stay OFF (`preventScroll={false}` below): enabled
-  // alongside this helper it double-writes <body> style, and its 24ms
-  // delayed reset restores a snapshot taken after this lock had already
-  // written — the page stays overflow:hidden after close (kata 1jfa).
   $effect(() => {
-    if (!expanded || embedded) return;
-    const backdrop = backdropRef;
-    if (!backdrop) return;
-    const detachGuard = attachBackdropScrollGuard(backdrop, modalPanelRef);
-    const unlock = lockPageScroll(document);
-    return () => {
-      detachGuard();
-      unlock();
-    };
+    if (expanded && !embedded && backdropRef) {
+      return lockDialogScroll(backdropRef, modalPanelRef);
+    }
   });
 </script>
 
 {#if embedded || expanded}
-  <NativeViewMenuBridge {view} active={active && focused} {hasPolePitchData} {hasBandWidthData} {hasPoleRegionData} onFitExtents={fitExtents} onToggleZoomWindow={toggleZoomWindow} />
+  <NativeViewMenuBridge {view} active={active && focused} {hasPolePitchData} {hasBandWidthData} {hasPoleRegionData} {canShowWaveform} onFitExtents={fitExtents} onToggleZoomWindow={toggleZoomWindow} />
 {/if}
 
 {#if embedded}
@@ -351,9 +331,11 @@
 
         <!-- Position controls share the MotionStore with the inline preview.
              The phase-waveform popover is anchored above this box. -->
-        <div bind:clientHeight={view.positionBarHeight} class="position-bar absolute bottom-16 lg:bottom-3 z-20 flex w-[min(420px,calc(100%-4rem))] flex-col gap-2 {sidePanel && !terminalPanelOpen ? 'max-lg:hidden' : ''}" class:terminal-position-bar={terminalPanelOpen} style:left={`${leftDockWidth + 8}px`} style:max-width={`calc(100% - ${leftDockWidth + dockWidth + 60}px)`}>
-          {#if view.positionBarMode === "position" && !embedded && view.showWaveform}
-            <div role="dialog" aria-label="Phase waveform" class="relative">
+        <div bind:clientHeight={view.positionBarHeight}
+          class={["position-bar absolute bottom-16 lg:bottom-3 z-20 w-[min(420px,calc(100%-4rem))] flex-col gap-2", positionBarVisible ? "flex" : "hidden", { "terminal-position-bar": terminalPanelOpen }]}
+          style:left={`${leftDockWidth + 8}px`} style:max-width={`calc(100% - ${leftDockWidth + dockWidth + 60}px)`}>
+          {#if canShowWaveform && view.showWaveform}
+            <div role="dialog" aria-label="Phase waveform" class="relative bg-slate-900/95">
               <button type="button" aria-label="Close phase waveform"
                 class="absolute right-1 top-1 z-10 rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 onclick={() => { view.showWaveform = false; }}><X size={16} aria-hidden="true" /></button>
@@ -380,7 +362,10 @@
         <DropdownMenu.Root>
           <DropdownMenu.Trigger class="shrink-0 rounded border border-slate-700 px-2 py-1 text-xs hover:text-emerald-300" aria-label="Display state">Display ▾</DropdownMenu.Trigger>
           <DropdownMenu.Portal><DropdownMenu.Content preventScroll={false} class="z-[150] rounded border border-slate-700 bg-slate-900 p-1 text-xs text-slate-200" side="top" sideOffset={8}>
-            <DropdownMenu.CheckboxItem bind:checked={view.showWaveform} class="cursor-default rounded px-3 py-2 outline-none data-[highlighted]:bg-slate-800">{view.showWaveform ? "✓ " : ""}Show phase waveform</DropdownMenu.CheckboxItem>
+            <DropdownMenu.CheckboxItem
+              bind:checked={() => canShowWaveform && view.showWaveform, (checked) => { view.showWaveform = checked; }}
+              disabled={!canShowWaveform}
+              class="cursor-default rounded px-3 py-2 outline-none data-[highlighted]:bg-slate-800 data-[disabled]:opacity-50">{canShowWaveform && view.showWaveform ? "✓ " : ""}Show phase waveform</DropdownMenu.CheckboxItem>
           </DropdownMenu.Content></DropdownMenu.Portal>
         </DropdownMenu.Root>
       </PreviewStatus>

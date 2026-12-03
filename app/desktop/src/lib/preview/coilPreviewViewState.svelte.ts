@@ -11,8 +11,8 @@ export class CoilPreviewViewState {
   spatialZoom = $state(1);
   /** Copper uses physical widths; centerlines use a thin screen-width stroke. */
   traceMode = $state<"traces" | "centerlines">("traces");
-  /** Phase waveform below the mover slider in the expanded preview. */
-  showWaveform = $state(true);
+  /** Phase waveform above the mover slider. */
+  showWaveform = $state(false);
   // Schematic presentation toggles.
   /** Show only one repeating electrical period of the winding. Start OFF so
    *  the full winding is visible. */

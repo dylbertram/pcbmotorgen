@@ -358,7 +358,7 @@
     }
   }
 
-  // Touch every input used by the simulation calls. The active-tab check is
+  // Track the inputs used by the simulation calls.
   // Inactive documents invalidate/cancel pending work without invoking IPC.
   $effect(() => {
     void forceInputKey;
@@ -485,7 +485,7 @@
   // App-owned DRC controller
   // -----------------------------------------------------------------------
   // Layout fingerprint: the inputs that determine where the generated
-  // traces can be placed (preserved verbatim from the inline controller).
+  // traces can be placed.
   function getDrcLayoutKey(): string {
     return JSON.stringify([
       config.routing_pattern,

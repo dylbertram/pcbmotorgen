@@ -17,7 +17,7 @@ use std::sync::Mutex;
 
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
-    Wry,
+    Manager, Wry,
 };
 
 /// Menu item id == webview event name for Open.
@@ -28,6 +28,7 @@ pub const SAVE_WORKSPACE_ID: &str = "menu:save-workspace";
 pub const SAVE_WORKSPACE_AS_ID: &str = "menu:save-workspace-as";
 pub const SAVE_ALL_ID: &str = "menu:save-all";
 pub const CLOSE_FILE_ID: &str = "menu:close-file";
+pub const CLOSE_CALCULATOR_ID: &str = "calculator:close";
 pub const EXPORT_DXF_ID: &str = "menu:export-dxf";
 pub const SEND_KICAD_ID: &str = "menu:send-kicad";
 /// Menu item id == webview event name for Save.
@@ -123,11 +124,28 @@ fn file_label(path: &str) -> String {
         .to_string()
 }
 
-/// Build and install the application menu.
-///
-/// A custom menu replaces the platform default, so the standard macOS app
-/// submenu and an Edit submenu (clipboard) are provided explicitly to keep
-/// copy/paste working in text inputs.
+pub struct WorkspaceMenu(pub Menu<Wry>);
+
+#[cfg(target_os = "macos")]
+struct CalculatorMenu(Menu<Wry>);
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum MenuActionTarget {
+    Workspace,
+    CloseCalculator,
+    Ignore,
+}
+
+pub fn menu_action_target(calculator_focused: bool, id: &str) -> MenuActionTarget {
+    match (calculator_focused, id) {
+        (true, CLOSE_CALCULATOR_ID) => MenuActionTarget::CloseCalculator,
+        (_, CLOSE_CALCULATOR_ID) | (true, _) => MenuActionTarget::Ignore,
+        (false, _) => MenuActionTarget::Workspace,
+    }
+}
+
+/// Keep the workspace menu alive when the calculator owns the macOS menu bar
+/// so updates to recent files and viewport checkmarks still reach it.
 pub fn install(app: &tauri::AppHandle) -> tauri::Result<()> {
     let file = file_submenu(app)?;
     let edit = edit_submenu(app)?;
@@ -136,7 +154,7 @@ pub fn install(app: &tauri::AppHandle) -> tauri::Result<()> {
 
     #[cfg(target_os = "macos")]
     let menu = {
-        let app_menu = app_submenu(app)?;
+        let app_menu = app_submenu(app, true)?;
         Menu::with_items(app, &[&app_menu, &file, &edit, &view, &simulate])?
     };
     #[cfg(not(target_os = "macos"))]
@@ -146,7 +164,46 @@ pub fn install(app: &tauri::AppHandle) -> tauri::Result<()> {
         Menu::with_items(app, &[&app_menu, &file, &edit, &view, &simulate])?
     };
 
-    app.set_menu(menu)?;
+    app.set_menu(menu.clone())?;
+    app.manage(WorkspaceMenu(menu));
+    #[cfg(target_os = "macos")]
+    app.manage(CalculatorMenu(calculator_menu(app)?));
+    Ok(())
+}
+
+pub fn calculator_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<Wry>> {
+    let close = MenuItem::with_id(
+        app,
+        CLOSE_CALCULATOR_ID,
+        "Close Window",
+        true,
+        Some("CmdOrCtrl+W"),
+    )?;
+    let file = Submenu::with_id_and_items(app, "calculator:file", "File", true, &[&close])?;
+    let edit = edit_submenu(app)?;
+
+    #[cfg(target_os = "macos")]
+    {
+        let app_menu = app_submenu(app, false)?;
+        let fullscreen = PredefinedMenuItem::fullscreen(app, None)?;
+        let view = Submenu::with_id_and_items(app, "calculator:view", "View", true, &[&fullscreen])?;
+        Menu::with_id_and_items(app, "calculator:menu", &[&app_menu, &file, &edit, &view])
+    }
+    #[cfg(not(target_os = "macos"))]
+    Menu::with_id_and_items(app, "calculator:menu", &[&file, &edit])
+}
+
+#[cfg(target_os = "macos")]
+pub fn select_mac_menu(app: &tauri::AppHandle, calculator_focused: bool) -> tauri::Result<()> {
+    let menu = if calculator_focused {
+        app.try_state::<CalculatorMenu>().map(|menu| menu.0.clone())
+    } else {
+        app.try_state::<WorkspaceMenu>().map(|menu| menu.0.clone())
+    };
+    let Some(menu) = menu else { return Ok(()) };
+    if !app.menu().is_some_and(|current| current.id() == menu.id()) {
+        app.set_menu(menu)?;
+    }
     Ok(())
 }
 
@@ -229,9 +286,8 @@ pub fn rebuild_recent_submenu(
         .lock()
         .map_err(|e| format!("recents state poisoned: {e}"))? = paths.to_vec();
 
-    let menu = app
-        .menu()
-        .ok_or_else(|| "application menu not installed".to_string())?;
+    let workspace_menu = app.state::<WorkspaceMenu>();
+    let menu = &workspace_menu.0;
     // Menu::get only searches direct children. Open Recent is inside File,
     // not a top-level menu-bar item.
     let file_kind = menu
@@ -334,11 +390,9 @@ fn edit_submenu(app: &tauri::AppHandle) -> tauri::Result<Submenu<Wry>> {
 /// macOS application submenu (About / Hide / Quit) so the custom menu keeps
 /// the standard platform shape.
 #[cfg(target_os = "macos")]
-fn app_submenu(app: &tauri::AppHandle) -> tauri::Result<Submenu<Wry>> {
+fn app_submenu(app: &tauri::AppHandle, workspace: bool) -> tauri::Result<Submenu<Wry>> {
     let about = PredefinedMenuItem::about(app, None, None)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
-    let settings = MenuItem::with_id(app, SETTINGS_ID, "Settings…", true, Some("CmdOrCtrl+,"))?;
-    let settings_sep = PredefinedMenuItem::separator(app)?;
     let services = PredefinedMenuItem::services(app, None)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let hide = PredefinedMenuItem::hide(app, None)?;
@@ -346,23 +400,30 @@ fn app_submenu(app: &tauri::AppHandle) -> tauri::Result<Submenu<Wry>> {
     let show_all = PredefinedMenuItem::show_all(app, None)?;
     let sep3 = PredefinedMenuItem::separator(app)?;
     let quit = PredefinedMenuItem::quit(app, None)?;
-    Submenu::with_id_and_items(
-        app,
-        "app",
-        "pcbmotorgen",
-        true,
-        &[
-            &about,
-            &sep1,
-            &settings,
-            &settings_sep,
-            &services,
-            &sep2,
-            &hide,
-            &hide_others,
-            &show_all,
-            &sep3,
-            &quit,
-        ],
-    )
+    let menu = Submenu::with_id_and_items(app, "app", "pcbmotorgen", true, &[&about, &sep1])?;
+    if workspace {
+        let settings = MenuItem::with_id(app, SETTINGS_ID, "Settings…", true, Some("CmdOrCtrl+,"))?;
+        menu.append_items(&[&settings, &PredefinedMenuItem::separator(app)?])?;
+    }
+    menu.append_items(&[&services, &sep2, &hide, &hide_others, &show_all, &sep3, &quit])?;
+    Ok(menu)
+}
+
+#[cfg(test)]
+#[test]
+fn focused_calculator_cannot_dispatch_workspace_menu_actions() {
+    use MenuActionTarget::*;
+
+    for id in [
+        CLOSE_FILE_ID,
+        SAVE_ID,
+        OPEN_ID,
+        "view:waveform",
+        "simulate:driver",
+    ] {
+        assert_eq!(menu_action_target(true, id), Ignore);
+        assert_eq!(menu_action_target(false, id), Workspace);
+    }
+    assert_eq!(menu_action_target(true, CLOSE_CALCULATOR_ID), CloseCalculator);
+    assert_eq!(menu_action_target(false, CLOSE_CALCULATOR_ID), Ignore);
 }

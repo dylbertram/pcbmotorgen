@@ -7,6 +7,37 @@ const groups = JSON.parse(readFileSync(new URL("../src/lib/menu/viewMenu.json", 
 // Exercise the real state/ownership bridge at its native IPC boundary.
 test.beforeEach(async ({ page }) => { await installViewMenu(page); });
 
+test("the phase waveform menu toggles the plotted curves without moving the mover", async ({ page }) => {
+  await gotoDesignApp(page);
+  const workspace = page.getByRole("region", { name: "Coil design workspace", exact: true });
+  const waveform = workspace.getByRole("img", { name: /Per-phase holding force/ });
+  const positionBar = workspace.getByRole("group", { name: "Position bar mode" });
+  const slider = positionBar.locator("..").getByRole("slider");
+  const menuItem = async () => (await snapshot(page))?.items.find(item => item.id === "view:waveform");
+  await expect.poll(async () => (await menuItem())?.enabled).toBe(true);
+  const position = await slider.getAttribute("aria-valuenow");
+  await nativeAction(page, "view:waveform");
+  await expect(waveform).toBeVisible();
+  await expect(waveform.locator("polyline")).toHaveCount(3);
+  await expect.poll(async () => (await menuItem())?.checked).toBe(true);
+  await nativeAction(page, "view:waveform");
+  await expect(waveform).toHaveCount(0);
+  await expect(slider).toHaveAttribute("aria-valuenow", position!);
+  await nativeAction(page, "view:waveform");
+  await expect(waveform).toBeVisible();
+  await workspace.getByRole("button", { name: "Front", exact: true }).click();
+  await expect(waveform).toBeVisible();
+  await page.getByRole("tab", { name: "Force", exact: true }).click();
+  await expect(waveform).toBeVisible();
+  await positionBar.getByRole("button", { name: "layers", exact: true }).click();
+  await expect(waveform).toHaveCount(0);
+  await expect.poll(menuItem).toEqual({ id: "view:waveform", checked: false, enabled: false });
+  await positionBar.getByRole("button", { name: "position", exact: true }).click();
+  await expect(waveform).toBeVisible();
+  await workspace.getByRole("button", { name: "Close phase waveform" }).click();
+  await expect.poll(async () => (await menuItem())?.checked).toBe(false);
+});
+
 test("View Zoom submenu owns extents while window stays synchronized with its viewport button", async ({ page }) => {
   await gotoDesignApp(page); await openCoilPreview(page);
   expect(groups[6].map(item => item.id)).toEqual(["view:zoom-extents", "view:zoom-window"]);

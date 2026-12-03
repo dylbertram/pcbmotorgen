@@ -3,7 +3,7 @@
   import { untrack } from "svelte";
   import type { ConfigStore } from "../../stores/config.svelte";
   import { DEFAULT_RULES, RULE_FIELDS, readPreferences, writePreferences, validRules, type Appearance, type DrcRules } from "../../preferences";
-  import { attachBackdropScrollGuard, lockPageScroll } from "../../utils/pageScrollLock";
+  import { lockDialogScroll } from "../../utils/pageScrollLock";
   import { errorMessage } from "../../utils/errorMessage";
   import { importKicadDrc } from "../../drc/kicadDrc";
   import { drcRulesets } from "../../drc/drcRulesetsStore.svelte";
@@ -34,9 +34,7 @@
 
   $effect(() => {
     if (!backdropRef) return;
-    const detach = attachBackdropScrollGuard(backdropRef, panelRef);
-    const unlock = lockPageScroll(document);
-    return () => { detach(); unlock(); };
+    return lockDialogScroll(backdropRef, panelRef);
   });
 
   async function uploadRules(event: Event): Promise<void> {

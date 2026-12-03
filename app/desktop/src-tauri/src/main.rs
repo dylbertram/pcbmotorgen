@@ -28,14 +28,34 @@ fn main() {
             app.manage(commands::dc_jobs::DcJobs::default());
             menu::install(app.handle())?;
             Ok(())
-        })
+        });
+    #[cfg(target_os = "macos")]
+    let app = app.on_window_event(|window, event| {
+        let calculator = window.label() == driver_calculator::LABEL;
+        let calculator_menu = match event {
+            tauri::WindowEvent::Focused(true) => calculator,
+            tauri::WindowEvent::Destroyed if calculator => false,
+            _ => return,
+        };
+        if let Err(error) = menu::select_mac_menu(window.app_handle(), calculator_menu) {
+            eprintln!("Failed to switch the application menu: {error}");
+        }
+    });
+    let app = app
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
-            if let Some(calculator) = app.get_webview_window("driver-calculator") {
-                if calculator.is_focused().unwrap_or(false) {
-                    if id == menu::CLOSE_FILE_ID { let _ = calculator.close(); }
+            let calculator = app
+                .get_webview_window(driver_calculator::LABEL)
+                .filter(|window| window.is_focused().unwrap_or(false));
+            match menu::menu_action_target(calculator.is_some(), id) {
+                menu::MenuActionTarget::CloseCalculator => {
+                    if let Some(window) = calculator {
+                        let _ = window.close();
+                    }
                     return;
                 }
+                menu::MenuActionTarget::Ignore => return,
+                menu::MenuActionTarget::Workspace => {}
             }
             if matches!(
                 id,
@@ -60,17 +80,17 @@ fn main() {
                 // event names (see `menu.rs` / `bindProjectMenuActions`).
                 // The "Clear Recent Files" entry is handled by the frontend
                 // recents store, the single owner of the list.
-                let _ = app.emit(id, ());
+                let _ = app.emit_to("main", id, ());
             } else if let Some(action) = menu::simulation_event_payload(id) {
-                let _ = app.emit(menu::SIMULATE_EVENT, action);
+                let _ = app.emit_to("main", menu::SIMULATE_EVENT, action);
             } else if let Some(action) = view_menu::event_payload(&app.state::<view_menu::ActiveViewMenu>(), id) {
-                let _ = app.emit(view_menu::VIEW_EVENT, action);
+                let _ = app.emit_to("main", view_menu::VIEW_EVENT, action);
             } else if let Some(path) =
                 menu::recent_event_payload(&app.state::<menu::RecentFiles>(), id)
             {
                 // An Open Recent entry was clicked — forward the path that
                 // was displayed when the submenu was last rebuilt.
-                let _ = app.emit(menu::OPEN_RECENT_EVENT, path);
+                let _ = app.emit_to("main", menu::OPEN_RECENT_EVENT, path);
             }
         })
         .invoke_handler(tauri::generate_handler![

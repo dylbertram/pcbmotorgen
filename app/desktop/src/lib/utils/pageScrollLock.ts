@@ -64,26 +64,22 @@ export function blocksBackdropScroll(
 }
 
 /**
- * Attach non-passive wheel + touchmove guards to a modal backdrop that
- * preventDefault() every event landing outside `scrollable` (the modal's
- * scrollable panel, when it has one; pass `null` to block the whole
- * overlay — right for dialogs with no scrollable region). Returns the
- * detach callback.
+ * Lock the page and block backdrop scrolling outside the optional panel.
+ * The returned cleanup removes both protections.
  */
-export function attachBackdropScrollGuard(
+export function lockDialogScroll(
   backdrop: HTMLElement,
-  scrollable: HTMLElement | null | undefined,
+  scrollable?: HTMLElement | null,
 ): () => void {
-  const onWheel = (e: WheelEvent) => {
-    if (blocksBackdropScroll(e.target, scrollable)) e.preventDefault();
+  const guard = (event: Event) => {
+    if (blocksBackdropScroll(event.target, scrollable)) event.preventDefault();
   };
-  const onTouchMove = (e: TouchEvent) => {
-    if (blocksBackdropScroll(e.target, scrollable)) e.preventDefault();
-  };
-  backdrop.addEventListener("wheel", onWheel, { passive: false });
-  backdrop.addEventListener("touchmove", onTouchMove, { passive: false });
+  backdrop.addEventListener("wheel", guard, { passive: false });
+  backdrop.addEventListener("touchmove", guard, { passive: false });
+  const unlock = lockPageScroll(backdrop.ownerDocument);
   return () => {
-    backdrop.removeEventListener("wheel", onWheel);
-    backdrop.removeEventListener("touchmove", onTouchMove);
+    backdrop.removeEventListener("wheel", guard);
+    backdrop.removeEventListener("touchmove", guard);
+    unlock();
   };
 }

@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
-// Tauri expects a fixed port; if that's not available it will try the next one.
+// Tauri loads the fixed dev URL, so Vite must fail if its port is busy.
 const host = process.env.TAURI_DEV_HOST;
 
 // Repo root (two levels above app/desktop). The in-app plugin authoring

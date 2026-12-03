@@ -1,14 +1,15 @@
 <script lang="ts">
-  import type { MoveSummary, MoveCheckStatus } from "../../../move/moveSummary";
+  import type { MoveSummary } from "../../../move/moveSummary";
+  import type { CheckStatus } from "../../../types";
   import type { NativeMoveResult } from "../../../types/movePower";
   import MovePowerTrace from "./MovePowerTrace.svelte";
 
   let { summary, result }: { summary: MoveSummary; result: NativeMoveResult } = $props();
 
-  const statusTone: Record<MoveCheckStatus, string> = {
+  const statusTone: Record<CheckStatus, string> = {
     pass: "text-emerald-300", warn: "text-amber-300", fail: "text-rose-300", unknown: "text-slate-400",
   };
-  const statusText: Record<MoveCheckStatus, string> = { pass: "Pass", warn: "Marginal", fail: "Fail", unknown: "Not evaluated" };
+  const statusText: Record<CheckStatus, string> = { pass: "Pass", warn: "Marginal", fail: "Fail", unknown: "Not evaluated" };
 </script>
 
 <div class="flex flex-wrap items-center justify-between gap-2">

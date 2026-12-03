@@ -64,7 +64,8 @@ pub fn event_payload(state: &ActiveViewMenu, id: &str) -> Option<ViewAction> {
 #[tauri::command]
 pub fn set_view_menu_state(app: tauri::AppHandle, state: ViewMenuState) -> Result<(), String> {
     validate(&state)?;
-    let root = app.menu().ok_or("Application menu missing")?;
+    let workspace_menu = app.state::<crate::menu::WorkspaceMenu>();
+    let root = &workspace_menu.0;
     let kind = root.get("view").ok_or("View menu missing")?;
     let menu = kind.as_submenu().ok_or("View menu is not a submenu")?;
     let definitions = groups().into_iter().flatten().collect::<Vec<_>>();

@@ -10,7 +10,7 @@
   import LayerVisibilityControls from "./LayerVisibilityControls.svelte";
   import { arcSvgPath, splineSvgPath } from "../../geometry/curvePaths";
   import { Dialog } from "bits-ui";
-  import { attachBackdropScrollGuard, lockPageScroll } from "../../utils/pageScrollLock";
+  import { lockDialogScroll } from "../../utils/pageScrollLock";
 
   let { store, camera, previewView = new CoilPreviewViewState() }: { store: SensorStore; camera?: PreviewCamera; previewView?: CoilPreviewViewState } = $props();
 
@@ -20,12 +20,7 @@
 
   $effect(() => {
     if (!expanded || !backdropRef) return;
-    const detachGuard = attachBackdropScrollGuard(backdropRef, null);
-    const unlock = lockPageScroll(document);
-    return () => {
-      detachGuard();
-      unlock();
-    };
+    return lockDialogScroll(backdropRef);
   });
   let previewLayers = $derived(Array.from({ length: store.cadGeometry?.layer_z_mm.length ?? 2 }, (_, idx) => ({ idx })));
   let previewBounds = $derived.by(() => {

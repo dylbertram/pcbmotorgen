@@ -1,6 +1,6 @@
 //! ASCII DXF exchange, preserving arcs and splines where supported.
 
-use crate::ipc::*;
+use crate::{config::LinearMotorConfig, ipc::*};
 use pcbmotorgen_export::cad_dxf::{
     cad_geometry_to_3d_dxf, import_3d_dxf_with_coils, phase_coils_to_cad_geometry,
     sensor_geometry_to_cad_geometry, CadGeometry, CadImportOptions,
@@ -45,22 +45,27 @@ pub async fn editable_coil_geometry(config: LinearMotorConfigIpc) -> Result<CadG
     let core = config.to_core();
     core.design_rules().validate_trace_width()?;
     core.validate_for_preview().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let routing = pcbmotorgen_routing::generate_routing_result(&core.routing_context(), &core.routing_pattern_id())?;
-        let coils = pcbmotorgen_routing::routing_result_to_phase_coils(&routing, &core.routing_pattern_id());
-        let mut geometry = phase_coils_to_cad_geometry(
-            &coils,
-            core.num_layers,
-            core.pcb_thickness_m * 1e3,
-            core.design_rules().trace_width_mm,
-        )?;
-        if let Some(stack) = &core.pcb_stackup {
-            geometry.layer_z_mm = (0..core.num_layers).map(|layer| stack.layer_z_m(layer) * 1e3).collect();
-        }
-        Ok(geometry)
-    })
+    tauri::async_runtime::spawn_blocking(move || generated_coil_geometry(&core))
     .await
     .map_err(|e| format!("editable_coil_geometry worker failed: {e}"))?
+}
+
+fn generated_coil_geometry(core: &LinearMotorConfig) -> Result<CadGeometry, String> {
+    let pattern = core.routing_pattern_id();
+    let routing = pcbmotorgen_routing::generate_routing_result(&core.routing_context(), &pattern)?;
+    let coils = pcbmotorgen_routing::routing_result_to_phase_coils(&routing, &pattern);
+    let mut geometry = phase_coils_to_cad_geometry(
+        &coils,
+        core.num_layers,
+        core.pcb_thickness_m * 1e3,
+        core.design_rules().trace_width_mm,
+    )?;
+    if let Some(stack) = &core.pcb_stackup {
+        geometry.layer_z_mm = (0..core.num_layers)
+            .map(|layer| stack.layer_z_m(layer) * 1e3)
+            .collect();
+    }
+    Ok(geometry)
 }
 
 /// Generate coil geometry from the config and return it as a DXF R12 ASCII
@@ -75,19 +80,7 @@ pub async fn export_coils_dxf(config: LinearMotorConfigIpc) -> Result<DxfExportR
     core.design_rules().validate_trace_width()?;
     core.validate_for_preview().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        let routing = pcbmotorgen_routing::generate_routing_result(&core.routing_context(), &core.routing_pattern_id())?;
-        let coils = pcbmotorgen_routing::routing_result_to_phase_coils(&routing, &core.routing_pattern_id());
-        let num_layers = core.num_layers;
-        let rules = core.design_rules();
-        let mut geometry = phase_coils_to_cad_geometry(
-            &coils,
-            num_layers,
-            core.pcb_thickness_m * 1e3,
-            rules.trace_width_mm,
-        )?;
-        if let Some(stack) = &core.pcb_stackup {
-            geometry.layer_z_mm = (0..core.num_layers).map(|layer| stack.layer_z_m(layer) * 1e3).collect();
-        }
+        let geometry = generated_coil_geometry(&core)?;
         // Keep x=0 at the trace start so import, preview and mover travel use
         // the same frame without a hidden half-length translation.
         let dxf_content = cad_geometry_to_3d_dxf(&geometry)?;

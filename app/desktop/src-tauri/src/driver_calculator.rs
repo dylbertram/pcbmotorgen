@@ -3,7 +3,7 @@
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
-const LABEL: &str = "driver-calculator";
+pub const LABEL: &str = "driver-calculator";
 #[derive(Default)]
 pub struct DriverCalculatorSeed(Mutex<Option<serde_json::Value>>);
 
@@ -15,9 +15,11 @@ pub async fn open_driver_calculator(app: tauri::AppHandle, window: tauri::Webvie
         return existing.set_focus().map_err(|e| e.to_string());
     }
     *state.0.lock().map_err(|e| e.to_string())? = snapshot;
-    tauri::WebviewWindowBuilder::new(&app, LABEL, tauri::WebviewUrl::App("index.html?tool=driver-calculator".into()))
-        .title("Driver calculator").inner_size(1100.0, 800.0).min_inner_size(520.0, 400.0)
-        .build().map_err(|e| e.to_string())?;
+    let builder = tauri::WebviewWindowBuilder::new(&app, LABEL, tauri::WebviewUrl::App("index.html?tool=driver-calculator".into()))
+        .title("Driver calculator").inner_size(1100.0, 800.0).min_inner_size(520.0, 400.0);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.menu(crate::menu::calculator_menu(&app).map_err(|e| e.to_string())?);
+    builder.build().map_err(|e| e.to_string())?;
     Ok(())
 }
 

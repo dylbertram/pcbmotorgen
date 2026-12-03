@@ -2,7 +2,7 @@ import definitions from "./viewMenu.json";
 import type { CoilPreviewViewState } from "../preview/coilPreviewViewState.svelte";
 
 type View = Pick<CoilPreviewViewState, "viewMode" | "traceMode" | "showTerminals" | "showVias" | "showPcb" | "showPolePitch" | "showBandWidths" | "showPoleRegions" | "showWaveform" | "oneSection" | "zoomWindow">;
-export interface ViewCapabilities { active: boolean; polePitch: boolean; bandWidths: boolean; poleRegions: boolean }
+export interface ViewCapabilities { active: boolean; polePitch: boolean; bandWidths: boolean; poleRegions: boolean; waveform: boolean }
 interface Definition { id: string; label: string; property?: keyof View; value?: string; capability?: Exclude<keyof ViewCapabilities, "active">; action?: "fitExtents"; submenu?: "Zoom" }
 export interface ViewMenuActions { fitExtents: () => void; toggleZoomWindow: () => void }
 /** Shared with Rust: groups become native separators or the named submenu. */
@@ -12,11 +12,14 @@ export interface ViewMenuState { owner: string | null; items: ViewMenuItemState[
 export interface ViewMenuAction { owner: string; id: string }
 
 export function viewMenuItems(view: View | null, capabilities: ViewCapabilities): ViewMenuItemState[] {
-  return VIEW_MENU_GROUPS.flat().map((item) => ({
-    id: item.id,
-    checked: !!view && !!item.property && (item.value === undefined ? !!view[item.property] : view[item.property] === item.value),
-    enabled: !!view && capabilities.active && (!item.capability || capabilities[item.capability]),
-  }));
+  return VIEW_MENU_GROUPS.flat().map((item) => {
+    const available = !item.capability || capabilities[item.capability];
+    return {
+      id: item.id,
+      checked: available && !!view && !!item.property && (item.value === undefined ? !!view[item.property] : view[item.property] === item.value),
+      enabled: available && !!view && capabilities.active,
+    };
+  });
 }
 
 export function applyViewMenuAction(view: View, id: string, actions?: ViewMenuActions): void {

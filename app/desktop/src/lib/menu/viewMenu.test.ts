@@ -3,7 +3,7 @@ import { CoilPreviewViewState } from "../preview/coilPreviewViewState.svelte";
 import { applyViewMenuAction, VIEW_MENU_GROUPS, viewMenuItems, type ViewMenuAction, type ViewMenuState } from "./viewMenu";
 import { ViewMenuController } from "./viewMenuController";
 
-const capabilities = { active: true, polePitch: true, bandWidths: true, poleRegions: true };
+const capabilities = { active: true, polePitch: true, bandWidths: true, poleRegions: true, waveform: true };
 describe("shared View menu", () => {
   it("uses seven separated groups and a Zoom submenu without any phase/layer filters", () => {
     expect(VIEW_MENU_GROUPS).toHaveLength(7);

@@ -20,7 +20,7 @@
     { "id": "view:pole-regions", "label": "Pole regions", "property": "showPoleRegions", "capability": "poleRegions" }
   ],
   [
-    { "id": "view:waveform", "label": "Phase waveform", "property": "showWaveform" }
+    { "id": "view:waveform", "label": "Phase waveform", "property": "showWaveform", "capability": "waveform" }
   ],
   [
     { "id": "view:one-period", "label": "One electrical period", "property": "oneSection" }

@@ -1,12 +1,10 @@
-import type { DriveCheck, DriveSettings } from "../types";
+import type { CheckStatus, DriveCheck, DriveSettings } from "../types";
 import type { NativeMoveResult } from "../types/movePower";
 import { formatSi } from "../format";
 
-export type MoveCheckStatus = "pass" | "warn" | "fail" | "unknown";
-
 export interface MoveSummaryCheck {
   label: string;
-  status: MoveCheckStatus;
+  status: CheckStatus;
   reading: string;
   detail: string;
 }

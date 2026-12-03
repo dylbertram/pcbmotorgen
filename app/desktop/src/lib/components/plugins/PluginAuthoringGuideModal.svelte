@@ -1,13 +1,10 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
   import { GUIDE_TABS } from "../../guide/docs";
-  import {
-    attachBackdropScrollGuard,
-    lockPageScroll,
-  } from "../../utils/pageScrollLock";
+  import { lockDialogScroll } from "../../utils/pageScrollLock";
   import Separator from "../ui/Separator.svelte";
 
-  let { onClose, zIndex = 60 }: { onClose: () => void; zIndex?: number } = $props();
+  let { onClose }: { onClose: () => void } = $props();
 
   let open = $state(true);
   let activeTabId = $state(GUIDE_TABS[0]?.id ?? "authoring");
@@ -24,25 +21,9 @@
     activeTabId = id;
   }
 
-  // Scroll lock (Kata xy31 precedent, same helpers as the upload modal):
-  // refcounted overflow lock on <html>/<body> plus a non-passive backdrop
-  // guard. Unlike the upload dialog, the guide panel DOES scroll — it is
-  // passed as the guard's `scrollable` element, so wheel/touchmove inside
-  // the panel scrolls the guide while everything on the dimmed backdrop is
-  // blocked. Stacking over the upload modal composes: the page stays locked
-  // until BOTH modals have closed. The Bits overlay and panel are the
-  // backdrop/panel now (bound via bind:ref); Bits' own scroll lock is
-  // disabled (preventScroll={false}) so this refcounted helper stays the
-  // single source of truth the e2e suite asserts on.
+  // The guide panel can scroll while both dialogs keep the page locked.
   $effect(() => {
-    const backdrop = backdropRef;
-    if (!backdrop) return;
-    const detachGuard = attachBackdropScrollGuard(backdrop, panelRef);
-    const unlock = lockPageScroll(document);
-    return () => {
-      detachGuard();
-      unlock();
-    };
+    if (backdropRef) return lockDialogScroll(backdropRef, panelRef);
   });
 </script>
 
@@ -51,12 +32,11 @@
      globally, so the upload panel underneath stays open. -->
 <Dialog.Root bind:open onOpenChange={(o) => { if (!o) onClose(); }}>
   <Dialog.Portal>
-    <Dialog.Overlay bind:ref={backdropRef} style={`z-index: ${zIndex}`} class="fixed inset-0 z-[60] bg-black/70" />
+    <Dialog.Overlay bind:ref={backdropRef} class="fixed inset-0 z-[60] bg-black/70" />
     <Dialog.Content
       bind:ref={panelRef}
       preventScroll={false}
       aria-label="How to write a routing plugin"
-      style={`z-index: ${zIndex}`}
       class="fixed left-1/2 top-1/2 z-[60] flex max-h-[85vh] w-full max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-800 shadow-xl"
     >
       <!-- Header -->

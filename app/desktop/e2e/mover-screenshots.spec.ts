@@ -14,17 +14,9 @@ import { gotoDesignApp, openCoilPreview } from "./helpers";
  * Run with: `pnpm shot:mover` (desktop-tauri project, 1280×800).
  * Output: the run's Playwright artifacts, or MOVER_SCREENSHOT_DIR when set.
  *
- * The browser (vite dev) build runs on the mock IPC, which since kata ab30
- * returns a FIXED placeholder travel envelope — the pinned output of the
- * authority `pcbmotorgen_simulation::equilibrium::travel_envelope_over_slots`
- * for the reference build — instead of re-derived TS math. The MotionStore
- * flags that placeholder with the visible "Travel envelope unavailable —
- * backend required" warning, which this spec asserts. Frontend defaults
- * (N=12, P_e=12 mm, active area 147 mm — the copper active area is the
- * whole track) with the placeholder envelope 36 → 111 mm: span 72 mm, so
- * the drawn strip spans 0 → 72 mm at min and 75 → 147 mm at max — array
- * edges EXACTLY on the copper bounds at both endpoints, sweep = configured
- * travel (75 mm) exactly, matching the authority's output for this build.
+ * The browser build uses a fixed mock travel envelope. The test checks the
+ * estimated-travel warning, the 75 mm sweep, and the physical mover bounds
+ * printed at each endpoint.
  */
 
 const MOVER_BLOCK = 'div[aria-label="Mover position"]';
@@ -41,9 +33,7 @@ test("capture the mover at the min and max travel endpoints", async ({
   const slider = page.locator(SLIDER).first();
   await slider.waitFor({ state: "visible", timeout: 15_000 });
 
-  // Kata ab30: mock mode runs on the fixed placeholder travel envelope.
-  // The "travel envelope unavailable" warning must be VISIBLE so the
-  // placeholder numbers are never silently mistaken for real physics.
+  // The warning distinguishes the mock travel limits from a solver result.
   await expect(
     page.getByText("Travel limits are estimated. Simulation backend unavailable.").first(),
   ).toBeVisible({ timeout: 10_000 });

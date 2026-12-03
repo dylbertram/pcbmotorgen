@@ -92,10 +92,7 @@ export class PreviewMeasure {
       this.p2 = w;
       this.cursor = null;
     } else {
-      // Third click clears the locked measurement.
-      this.p1 = null;
-      this.p2 = null;
-      this.cursor = null;
+      this.clear();
     }
   }
 

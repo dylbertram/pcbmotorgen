@@ -50,7 +50,7 @@ test("a small pitch can be corrected by reducing magnet size without changing th
   await expect(page.getByRole("alert").filter({ hasText: "Magnet X length" })).toHaveCount(0);
 });
 
-test("odd magnet counts are accepted and step controls increment by one", async ({ page }) => {
+test("magnet count accepts odd steps and rejects an over-limit draft", async ({ page }) => {
   await gotoDesignApp(page);
   await page.getByRole("button", { name: "Magnets", exact: true }).click();
   const count = page.locator("#magnet-count");
@@ -70,13 +70,7 @@ test("odd magnet counts are accepted and step controls increment by one", async 
   await count.press("ArrowUp");
   await count.press("Tab");
   await expect(count).toHaveValue("5");
-});
 
-test("an over-limit magnet draft is rejected rather than clamping saved geometry", async ({ page }) => {
-  await gotoDesignApp(page);
-  await page.getByRole("button", { name: "Magnets", exact: true }).click();
-  const count = page.locator("#magnet-count");
-  await count.fill("5"); await count.press("Tab");
   await count.fill("13");
   await expect(count).toHaveAttribute("aria-invalid", "true");
   await expect(count).toHaveAttribute("aria-describedby", "magnet-count-error");

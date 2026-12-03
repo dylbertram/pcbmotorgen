@@ -9,7 +9,7 @@
   import { cadCoilNames, cadImportPreviewBounds, joinCadPreviewEndpoints } from "../../cad/cadPreview";
   import { simplifyCadLines } from "../../cad/cadSimplify";
   import { PHASE_COLORS, PREVIEW_H, PREVIEW_W } from "../../preview/previewStyle";
-  import { attachBackdropScrollGuard, lockPageScroll } from "../../utils/pageScrollLock";
+  import { lockDialogScroll } from "../../utils/pageScrollLock";
   import { baseName } from "../../utils/paths";
   import { errorMessage } from "../../utils/errorMessage";
   import { fitWorldToView, type WorldTransform } from "../../geometry/viewport";
@@ -189,13 +189,9 @@
 
   $effect(() => {
     if (!backdropRef || !dialogRef) return;
-    const detachGuard = attachBackdropScrollGuard(backdropRef, dialogRef);
-    const unlock = lockPageScroll(document);
+    const unlock = lockDialogScroll(backdropRef, dialogRef);
     dialogRef.focus();
-    return () => {
-      detachGuard();
-      unlock();
-    };
+    return unlock;
   });
 
   onDestroy(() => {

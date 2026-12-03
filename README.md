@@ -14,8 +14,9 @@ The user interface is a **Tauri + Svelte desktop app** (`pcbmotorgen` parent
 crate) backed by four independently-buildable Rust sub-crates:
 `pcbmotorgen-routing` (traces & generation), `pcbmotorgen-simulation` (all
 physics), `pcbmotorgen-dfm` (design rules + DRC diagnostics, downstream of
-routing), and `pcbmotorgen-export` (KiCad adapter + DXF exporter). There is no
-Python runtime dependency.
+routing), and `pcbmotorgen-export` (KiCad adapter + DXF exporter). The default
+workflow runs without Python. Python routing plugins and the optional DC solver
+worker require it.
 
 ---
 
@@ -56,7 +57,7 @@ git clone https://github.com/<your-handle>/pcbmotorgen.git
 cd pcbmotorgen
 
 # Desktop app (primary UI)
-cd app
+cd app/desktop
 pnpm install
 pnpm run tauri dev
 ```
@@ -74,6 +75,7 @@ pnpm build      # Production frontend build
 ```
 
 `pnpm check` uses the project's pinned checker and TypeScript dependencies, not an external `npx` environment. These checks do not establish numerical qualification or native WKWebView acceptance.
+The Playwright `desktop-tauri` project also runs in Chromium, using browser IPC mocks.
 
 ## Quick start
 
@@ -86,7 +88,7 @@ pnpm build      # Production frontend build
 ### 2. Launch the desktop app
 
 ```bash
-cd app
+cd app/desktop
 pnpm run tauri dev
 ```
 

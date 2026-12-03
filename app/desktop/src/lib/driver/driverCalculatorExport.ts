@@ -1,6 +1,6 @@
 import { calculateDriver, type DriverCalculatorInput, type DriverCalculatorSnapshot } from "./driverCalculator";
 
-export const DRIVER_MODEL_NOTES = [
+const DRIVER_MODEL_NOTES = [
   "Screening model, not hardware qualification. Constant hot phase resistance and synchronous inductance; balanced sinusoidal three-phase star currents.",
   "Force = Kf × phase-current amplitude. Phase back-EMF amplitude = Ke × speed; entered phase-peak Ke overrides the estimate (2/3) × Kf. Line-to-line peak = √3 × phase peak; line-to-line RMS = line peak / √2. Entering Ke does not infer Kf.",
   "Voltage margins compare peak line-to-line demand with bus voltage × usable bus share. The back-EMF-only speed ceiling excludes resistive and inductive drops. The loaded speed limit includes winding resistance, inductance and driver drop at target phase-current amplitude. Zero loaded speed means the bus cannot support any positive speed at that current. Missing constants remain unevaluated.",

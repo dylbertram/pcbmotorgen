@@ -5,13 +5,9 @@
 
   let {
     level,
-    role,
-    ariaLive,
     children,
   }: {
     level: Level;
-    role?: "alert" | "status";
-    ariaLive?: "assertive" | "polite";
     children?: Snippet;
   } = $props();
 
@@ -25,11 +21,9 @@
     success: { classes: "border-emerald-500/60 bg-emerald-500/10 text-emerald-200", role: "status", ariaLive: "polite" },
   };
 
-  let classes = $derived(LEVEL_TONES[level].classes);
-  let resolvedRole = $derived(role ?? LEVEL_TONES[level].role);
-  let resolvedAriaLive = $derived(ariaLive ?? LEVEL_TONES[level].ariaLive);
+  const tone = $derived(LEVEL_TONES[level]);
 </script>
 
-<div class={"rounded-md border px-4 py-2 text-sm " + classes} role={resolvedRole} aria-live={resolvedAriaLive}>
+<div class={"rounded-md border px-4 py-2 text-sm " + tone.classes} role={tone.role} aria-live={tone.ariaLive}>
   {@render children?.()}
 </div>

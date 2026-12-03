@@ -5,36 +5,22 @@
     openFileDialog,
     registerRoutingPlugin,
   } from "../../ipc";
-  import { attachBackdropScrollGuard, lockPageScroll } from "../../utils/pageScrollLock";
+  import { lockDialogScroll } from "../../utils/pageScrollLock";
   import { baseName } from "../../utils/paths";
   import { errorMessage } from "../../utils/errorMessage";
   import PluginAuthoringGuideModal from "./PluginAuthoringGuideModal.svelte";
 
-  let {
-    config,
-    onClose,
-    onLoaded,
-    zIndex = 50,
-  }: {
-    config: ConfigStore;
-    onClose: () => void;
-    onLoaded?: (id: string) => void;
-    zIndex?: number;
-  } = $props();
+  let { config, onClose }: { config: ConfigStore; onClose: () => void } = $props();
 
   let open = $state(true);
   let path = $state("");
   let name = $state("");
-  let status = $state<"idle" | "loading" | "success" | "error">("idle");
+  let status = $state<"idle" | "loading" | "error">("idle");
   let message = $state("");
   // Bits parts bind `ref` with a `null` fallback — the binding variable must
   // not be `undefined` or Svelte rejects it (props_invalid_value).
   let backdropRef: HTMLDivElement | null = $state(null);
 
-  // The in-app plugin authoring guide (kata bprp), stacked ABOVE this
-  // dialog. While it is open, Escape must close only the guide — Bits UI
-  // tracks dialog layers globally, so the topmost dialog consumes Escape
-  // and closes only itself.
   let guideOpen = $state(false);
 
   const KIND_LABEL: Record<"native" | "python", string> = {
@@ -105,9 +91,6 @@
       await config.loadRoutingPatterns();
       config.routing_pattern = newId;
       await config.loadRoutingParams(newId);
-      status = "success";
-      message = `Registered "${newId}". Selected and ready.`;
-      onLoaded?.(newId);
       onClose();
     } catch (e) {
       status = "error";
@@ -115,22 +98,8 @@
     }
   }
 
-  // Scroll lock (Kata xy31): nothing inside this dialog scrolls natively,
-  // so every wheel/touchmove on the overlay is blocked and the document is
-  // overflow-locked while the dialog is open — the page behind can never
-  // scroll. The Bits overlay IS the backdrop now (bound via bind:ref);
-  // Bits' own scroll lock is disabled (preventScroll={false}) so this
-  // refcounted helper stays the single source of truth the e2e suite
-  // asserts on.
   $effect(() => {
-    const backdrop = backdropRef;
-    if (!backdrop) return;
-    const detachGuard = attachBackdropScrollGuard(backdrop, null);
-    const unlock = lockPageScroll(document);
-    return () => {
-      detachGuard();
-      unlock();
-    };
+    if (backdropRef) return lockDialogScroll(backdropRef);
   });
 </script>
 
@@ -139,12 +108,10 @@
     <Dialog.Overlay
       bind:ref={backdropRef}
       class="fixed inset-0 z-50 bg-black/60"
-      style={`z-index: ${zIndex}`}
     />
     <Dialog.Content
       preventScroll={false}
       aria-label="Load new generator"
-      style={`z-index: ${zIndex}`}
       class="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-slate-700 bg-slate-800 shadow-xl"
     >
       <!-- Header -->
@@ -216,10 +183,6 @@
           <div class="rounded-md border border-rose-500/60 bg-rose-500/10 px-3 py-2 text-sm text-rose-200 whitespace-pre-wrap break-words">
             {message}
           </div>
-        {:else if status === "success"}
-          <div class="rounded-md border border-emerald-500/60 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
-            {message}
-          </div>
         {:else if status === "loading"}
           <p class="text-xs text-slate-400 animate-pulse">Probing generator against the current layout…</p>
         {/if}
@@ -255,9 +218,7 @@
   </Dialog.Portal>
 </Dialog.Root>
 
-<!-- Stacked plugin authoring guide (kata bprp). Sibling of the upload
-     dialog (outside its Dialog.Root) so it paints above it; the
-     refcounted scroll lock composes. -->
+<!-- A sibling dialog lets the guide handle Escape before the upload dialog. -->
 {#if guideOpen}
-  <PluginAuthoringGuideModal zIndex={zIndex + 10} onClose={() => (guideOpen = false)} />
+  <PluginAuthoringGuideModal onClose={() => (guideOpen = false)} />
 {/if}

@@ -228,7 +228,7 @@ test("workspace contains drawing controls at desktop and phone widths", async ({
   }
 });
 
-test("position controls stay aligned and waveform lives in the simulation dock", async ({ page }) => {
+test("position controls stay aligned when opening Force results", async ({ page }) => {
   const view = await workspace(page);
   const position = view.getByRole("spinbutton", { name: "Mover position (mm)", exact: true });
   const slider = view.getByRole("slider", { name: "Mover position slider (mm)", exact: true });

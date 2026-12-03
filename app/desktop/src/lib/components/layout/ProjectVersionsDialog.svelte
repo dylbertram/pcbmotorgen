@@ -4,7 +4,7 @@
   import { confirm } from "@tauri-apps/plugin-dialog";
   import { isTauriAvailable } from "../../ipc/core";
   import type { ProjectStore } from "../../stores/project.svelte";
-  import { attachBackdropScrollGuard, lockPageScroll } from "../../utils/pageScrollLock";
+  import { lockDialogScroll } from "../../utils/pageScrollLock";
 
   let { projects, creating = false, onClose }: {
     projects: ProjectStore;
@@ -23,9 +23,7 @@
 
   $effect(() => {
     if (!backdropRef) return;
-    const detach = attachBackdropScrollGuard(backdropRef, panelRef);
-    const unlock = lockPageScroll(document);
-    return () => { detach(); unlock(); };
+    return lockDialogScroll(backdropRef, panelRef);
   });
 
   function selectVersion(id: number): void {
