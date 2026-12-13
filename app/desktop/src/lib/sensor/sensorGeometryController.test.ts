@@ -14,6 +14,24 @@ describe("SensorGeometryController", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
+  it("saves independent drill and ring edits and sends them to the preview", async () => {
+    const store = new SensorStore();
+    store.setVia(false, 0.3, 0.2);
+    store.setVia(true, 0.35, 0.25);
+    store.set("via_plating_um", 35);
+    const restored = new SensorStore();
+    restored.apply(store.toIpc());
+    const generate = vi.fn().mockResolvedValue({});
+    const controller = new SensorGeometryController(restored, generate);
+    controller.update(true);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({
+      via_drill_mm: 0.3, via_size_mm: 0.7, via_plating_um: 35,
+      tx_via_drill_mm: 0.35, tx_via_size_mm: 0.85,
+    }));
+    controller.dispose();
+  });
+
   it("debounces requests and publishes only the current configuration", async () => {
     const store = new SensorStore();
     const result = {} as SensorGeometry;

@@ -18,6 +18,21 @@ VTU = '''<VTKFile><UnstructuredGrid><Piece>
 
 
 class VtuTest(unittest.TestCase):
+    def test_bad_connectivity_cannot_alias_last_point_or_truncate_cell(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'invalid.vtu'
+            for old, new in [('0 1 2 3', '0 1 2 -1'), ('>4</DataArray>', '>5</DataArray>')]:
+                path.write_text(VTU.replace(old, new))
+                with self.assertRaisesRegex(ValueError, 'Invalid VTU'):
+                    sample_vector(path, [[0.1, 0.2, 0.3]])
+
+    def test_raw_getdp_cannot_borrow_missing_coordinate_from_field(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'invalid.pos'
+            path.write_text('VS(0,0,0,1,0,0,0,1,0,0,0){1,0,0,1,1,0,1,2,0,1,0,3,1};')
+            with self.assertRaisesRegex(ValueError, 'four coordinates'):
+                sample_vector(path, [[0.1, 0.2, 0.3]])
+
     def test_element_field_is_not_replaced_by_nodal_projection(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'element.vtu'

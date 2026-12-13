@@ -84,7 +84,12 @@ def main():
                     failures.append(f"{name} {first}->{second} {key}: {delta:.2%} > 2%")
         if name == "drag":
             for tag, values in runs.items():
-                ratio = values["loss_stack"] / (values["Fx_stack"] * 20)
+                power = values["Fx_stack"] * 20
+                loss = values["loss_stack"]
+                if not (math.isfinite(power) and power > 0 and math.isfinite(loss) and loss > 0):
+                    failures.append(f"drag {tag}: expected positive finite drag power and Joule loss")
+                    continue
+                ratio = loss / power
                 if abs(ratio - 1) > 0.02:
                     failures.append(f"drag {tag}: Joule/drag power ratio {ratio}")
         report["cases"][name] = {"results": runs, "relative_changes": changes}

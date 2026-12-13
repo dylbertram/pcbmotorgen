@@ -7,6 +7,8 @@ use pcbmotorgen_routing::SensorConfig;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+pub const COIL_FORMAT_VERSION: u32 = 1;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DocumentKind {
@@ -107,7 +109,7 @@ struct CoilFile {
 pub fn serialize_document(archive: &ProjectArchive, kind: DocumentKind) -> Result<String, String> {
     serde_json::to_string_pretty(&CoilFile {
         format: "pcbmotorgen-coil".into(),
-        format_version: 1,
+        format_version: COIL_FORMAT_VERSION,
         document_type: kind,
         app_version: archive.app_version.clone(),
         saved_at_unix_ms: archive.saved_at_unix_ms,
@@ -122,7 +124,7 @@ pub fn serialize_document(archive: &ProjectArchive, kind: DocumentKind) -> Resul
 
 pub fn parse_document(json: &str, expected: DocumentKind) -> Result<ProjectArchive, String> {
     let file: CoilFile = serde_json::from_str(json).map_err(|e| format!("Invalid coil document: {e}"))?;
-    if file.format != "pcbmotorgen-coil" || file.format_version != 1 {
+    if file.format != "pcbmotorgen-coil" || file.format_version != COIL_FORMAT_VERSION {
         return Err("Unsupported coil format. Update pcbmotorgen to open newer files.".into());
     }
     if file.document_type != expected || file.versions.iter().any(|v| v.state.kind() != expected) {

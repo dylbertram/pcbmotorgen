@@ -64,8 +64,13 @@ export function buildCoilScene(geometry: CadGeometry | null, copperThicknessMm: 
 
 export type CoilScene = NonNullable<ReturnType<typeof buildCoilScene>>;
 
-/** A through-barrel does not imply a pad on every layer it crosses. */
-export function connectedViaPads(scene: CoilScene, paths: CopperPath[], diameter: number): CopperPad[] {
+/** Barrel ends always have rings. Intermediate layers need same-net copper contact. */
+export function viaPads(
+  scene: CoilScene,
+  paths: CopperPath[],
+  diameter: number,
+  isVisible: (net: string, layer: number) => boolean = () => true,
+): CopperPad[] {
   const byLayerNet = new Map<string, CopperPath[]>();
   for (const path of paths) {
     const key = JSON.stringify([path.layer, path.net]);
@@ -92,9 +97,12 @@ export function connectedViaPads(scene: CoilScene, paths: CopperPath[], diameter
   }
   return scene.vias.flatMap(via => {
     const pads: CopperPad[] = [];
-    for (let layer = Math.min(via.from_layer, via.to_layer); layer <= Math.max(via.from_layer, via.to_layer); layer++) {
+    const first = Math.min(via.from_layer, via.to_layer);
+    const last = Math.max(via.from_layer, via.to_layer);
+    for (let layer = first; layer <= last; layer++) {
+      if (!isVisible(via.net, layer)) continue;
       const candidates = byLayerNet.get(JSON.stringify([layer, via.net]));
-      if (candidates?.some(path => touches(path, via.points[0]))) {
+      if (layer === first || layer === last || candidates?.some(path => touches(path, via.points[0]))) {
         pads.push({ point: via.points[0].clone().setY(scene.layerY[layer]), thickness: scene.thicknessByLayer[layer], layer, net: via.net });
       }
     }

@@ -39,6 +39,21 @@ async function expectRenderedCount(page: Page, count: number) {
   await expect(page.getByTestId("coil-iso")).toHaveAttribute("data-segments", String(paths));
 }
 
+test("changing magnet thickness refreshes travel limits without rerouting copper", async ({ page }) => {
+  await holdBackgroundWork(page);
+  const previews = await page.evaluate(() => {
+    const work = (window as any).previewWork;
+    work.envelopes[0].resolve({ min_position_m: 0.04, max_position_m: 0.1, rest_phase_m: 0.01, electrical_period_m: 0.012 });
+    return work.previews.length;
+  });
+  const position = page.getByRole("spinbutton", { name: "Mover position (mm)" });
+  await expect(position).toHaveAttribute("max", "100");
+  await page.getByRole("spinbutton", { name: /^Z Thickness/ }).fill("4.25");
+  await expect.poll(() => page.evaluate(() => (window as any).previewWork.envelopes[1]?.config.magnet_height_m)).toBeCloseTo(0.00425, 8);
+  await expect(position).not.toHaveAttribute("max", "100");
+  expect(await page.evaluate(() => (window as any).previewWork.previews.length)).toBe(previews);
+});
+
 test("3D trace updates start immediately while DRC and equilibrium remain unresolved", async ({ page }) => {
   await holdBackgroundWork(page);
   const now = new Date("2026-10-31T12:00:00Z");

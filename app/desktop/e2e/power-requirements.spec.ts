@@ -56,13 +56,17 @@ async function syntheticMove(page: Page) {
       import { mockDriveAnalysis } from '/src/lib/ipc/driveAnalysisMock.ts';
       import { mockForceSweep } from '/src/lib/ipc/forceSweepMock.ts';
       export async function evaluateForceSweep(c) { return mockForceSweep(c); }
-      export async function analyzeDrive(c,s,k) { return mockDriveAnalysis(c,s,k); }`,
+      export async function analyzeDrive(c,s,k) {
+        if (window.__holdWinding) await new Promise(resolve => window.addEventListener('release-winding', resolve, {once:true}));
+        return mockDriveAnalysis(c,s,k);
+      }`,
   }));
   await page.route(/\/src\/lib\/ipc\/movePower\.ts(?:\?t=\d+)?$/, route => route.fulfill({
     contentType: "application/javascript",
     body: `import { mockDriveAnalysis } from '/src/lib/ipc/driveAnalysisMock.ts';
       export async function cancelMovePower(id) { window.__cancelledMove = id; return true; }
       export async function evaluateMovePower(id, inputs) {
+        window.__moveStarted = true;
         if (window.__holdMove) { window.__moveWaiting = true; await new Promise(resolve => window.addEventListener('release-move', resolve, {once:true})); }
         const p = inputs.move_request.profile;
         const estimate = inputs.move_request.loss_model != null;
@@ -162,6 +166,21 @@ test("calculate produces a readable estimate, saves an HTML report, and exports 
   await expect(page.getByText("Engineering estimate", { exact: true })).toBeVisible();
   await expect(page.getByText("Energy per move", { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("move-report.png"), fullPage: true });
+});
+
+test("editing a move during winding analysis discards the old request", async ({ page }) => {
+  await syntheticMove(page);
+  await gotoDesignApp(page);
+  const panel = await openMove(page);
+  await page.evaluate(() => { (window as any).__holdWinding = true; });
+  const calculate = panel.getByRole("button", { name: "Calculate power", exact: true });
+  await calculate.click();
+  await expect(panel.getByText("Reading the active winding")).toBeVisible();
+  await panel.getByRole("spinbutton", { name: "Move duration in seconds" }).fill("0.75");
+  await expect(calculate).toBeEnabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("release-winding")));
+  expect(await page.evaluate(() => !!(window as any).__moveStarted)).toBe(false);
+  await expect(panel.getByRole("spinbutton", { name: "Move duration in seconds" })).toHaveValue("0.75");
 });
 
 test("a cancelled move never publishes a late result", async ({ page }) => {

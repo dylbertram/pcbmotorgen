@@ -19,6 +19,9 @@ describe("numeric draft validation", () => {
 
   it("retains epsilon tolerance and ignores non-finite bounds", () => {
     expect(validateNumberDraft("4.0000000005", { integer: false, multipleOf: 2 }).error).toBeNull();
+    expect(validateNumberDraft("4.000001", { integer: false, multipleOf: 2 }).value).toBeNull();
+    expect(validateNumberDraft("1.3", { integer: false, multipleOf: 0.5 }).value).toBeNull();
+    expect(validateNumberDraft("2.5", { integer: false, multipleOf: 0.5 }).value).toBe(2.5);
     expect(validateNumberDraft("-3.5", { integer: false, min: NaN, max: Infinity }))
       .toEqual({ value: -3.5, error: null });
   });

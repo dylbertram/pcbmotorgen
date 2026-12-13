@@ -34,7 +34,7 @@ export interface MoveSummary {
   omissions: string[];
   exclusions: string[];
   lossReferences: string[];
-  notes: string[];
+  timeStep: string;
   hasCompleteModel: boolean;
 }
 
@@ -77,36 +77,15 @@ export function summariseMove(result: NativeMoveResult, options: MoveSummaryOpti
   const demand = result.result.demand;
   const settings: DriveSettings = result.inputs.drive;
   const source = demand.source;
-  const complete = demand.source_model_scope === "engineering_estimate" || demand.source_model_scope === "declared_loss_model";
+  const complete = !!source && (demand.source_model_scope === "engineering_estimate" || demand.source_model_scope === "declared_loss_model");
   const scope: MoveSummary["scope"] = demand.samples.length === 0 ? "Unavailable" : complete ? "Engineering estimate" : "Partial estimate";
 
-  // With no complete loss model the native result still provides motor and
-  // FET-conduction demand. Present that explicitly rather than as a total.
   const duration = demand.profile.duration_s;
-  const timePower = (i: number) => {
-    const s = demand.samples[i];
-    return source ? (s.required_source_power_w ?? 0) : s.partial_dc_link_power_w;
-  };
-  let peak = 0;
-  let energy = 0;
-  for (let i = 0; i < demand.samples.length; i++) {
-    const value = timePower(i);
-    if (value > peak) peak = value;
-    if (i > 0) {
-      const a = demand.samples[i - 1], b = demand.samples[i];
-      energy += (timePower(i - 1) + value) / 2 * (b.time_s - a.time_s);
-    }
-  }
-  const peakPowerW = source?.sampled_positive_peak_power_w ?? peak;
-  const averagePowerW = source?.average_power_w ?? (duration > 0 ? energy / duration : 0);
-  const netEnergyJ = source?.net_energy_j ?? energy;
-  const peakSupplyA = demand.electrical.source_voltage_v > 0 ? peakPowerW / demand.electrical.source_voltage_v : 0;
   const phasePeakWithRipple = demand.sampled_phase_peak_including_declared_ripple_a;
 
-  const peakLineV = Math.max(...demand.samples.map(s => s.required_line_voltage_v));
-  const voltageLimited = demand.limiting_factors.some(f => f.startsWith("Required line voltage"));
-  const regenerates = demand.samples.some(s => (s.required_source_power_w ?? 0) < 0);
-  const regenerationBlocked = demand.limiting_factors.some(f => f.startsWith("Source cannot absorb"));
+  const peakLineV = demand.samples.reduce((peak, s) => Math.max(peak, s.required_line_voltage_v), 0);
+  const voltageLimited = peakLineV > demand.electrical.source_voltage_v + 1e-12;
+  const regenerates = demand.samples.some(s => (s.required_source_power_w ?? 0) < -1e-12);
   const phasePeak = Math.max(demand.sampled_phase_peak_a, phasePeakWithRipple ?? 0);
 
   const checks: MoveSummaryCheck[] = [
@@ -119,6 +98,10 @@ export function summariseMove(result: NativeMoveResult, options: MoveSummaryOpti
         : "Sampled phase-command span stays within the declared DC link for this imposed move.",
     },
   ];
+  if (!demand.feasible) checks.unshift({
+    label: "Motion tracking", status: "fail", reading: "Imposed demand only",
+    detail: demand.limiting_factors.join(". "),
+  });
   const [overlapMin, overlapMax] = result.result.full_overlap_bounds_m;
   const lowest = Math.min(demand.profile.start_m, demand.profile.end_m);
   const highest = Math.max(demand.profile.start_m, demand.profile.end_m);
@@ -149,7 +132,7 @@ export function summariseMove(result: NativeMoveResult, options: MoveSummaryOpti
   if (regenerates) {
     checks.push({
       label: "Returned energy",
-      status: regenerationBlocked ? "fail" : demand.electrical.source_accepts_regeneration ? "pass" : "unknown",
+      status: demand.electrical.source_accepts_regeneration ? "pass" : "fail",
       reading: demand.electrical.source_accepts_regeneration ? "Source declared able to absorb return" : "Source declared unable to absorb return",
       detail: "Negative demand occurs during braking in this imposed move. No capacitor or clamp transient is modelled.",
     });
@@ -177,31 +160,32 @@ export function summariseMove(result: NativeMoveResult, options: MoveSummaryOpti
     scopeText: scope === "Engineering estimate"
       ? "Estimated from the active copper and the documented driver/ripple assumptions. Sampled peak, not a guaranteed maximum."
       : scope === "Partial estimate"
-        ? "Motor and FET conduction only. Switching, inductor and board losses are missing, so this is not total supply demand."
+        ? source ? "The declared scenario omits losses. Its values are not total supply demand."
+          : "The trace shows motor and FET conduction demand, not total supply demand. The model returned no supply totals."
         : "No usable move result is available.",
     headline: {
-      peakPower: watts(peakPowerW),
-      averagePower: watts(averagePowerW),
-      energy: joules(netEnergyJ),
-      peakSupplyCurrent: amps(peakSupplyA),
+      peakPower: source ? watts(source.sampled_positive_peak_power_w) : "Unknown",
+      averagePower: source ? watts(source.average_power_w) : "Unknown",
+      energy: source ? joules(source.net_energy_j) : "Unknown",
+      peakSupplyCurrent: source ? amps(source.sampled_positive_peak_current_a) : "Unknown",
     },
     motion: {
       distance: `${(Math.abs(demand.requested_distance_m) * 1000).toFixed(1)} mm`,
       duration: `${formatSi(duration, "s")}`,
       peakSpeed: `${demand.sampled_requested_peak_speed_m_s.toFixed(3)} m/s`,
-      peakAcceleration: `${demand.sampled_requested_positive_acceleration_m_s2.toFixed(2)} m/s²`,
-      peakForce: `${Math.max(...demand.samples.map(s => Math.abs(s.motor_force_n))).toFixed(3)} N`,
+      peakAcceleration: `${Math.max(demand.sampled_requested_positive_acceleration_m_s2, -demand.sampled_requested_negative_acceleration_m_s2).toFixed(2)} m/s²`,
+      peakForce: `${demand.samples.reduce((peak, s) => Math.max(peak, Math.abs(s.motor_force_n)), 0).toFixed(3)} N`,
     },
     electrical: {
       phasePeak: amps(demand.sampled_phase_peak_a),
       phasePeakIncludingRipple: phasePeakWithRipple === null ? null : amps(phasePeakWithRipple),
-      phaseCurrentVersusSupply: "Phase current drives the winding. Supply current at the DC link is lower because the required winding voltage is a fraction of the bus voltage.",
+      phaseCurrentVersusSupply: "Phase current drives the winding. Supply current is the modeled DC-link power divided by the link voltage.",
     },
     checks,
     omissions,
     exclusions: options.exclusions ?? [],
     lossReferences: demand.electrical.loss_model ? [demand.electrical.loss_model.reference, demand.electrical.loss_model.ripple.reference] : [],
-    notes: demand.notes,
+    timeStep: formatSi(demand.actual_time_step_s, "s"),
     hasCompleteModel: complete,
   };
 }

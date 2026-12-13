@@ -109,17 +109,16 @@ export function moveFormIssues(form: MoveFormInput, design: MoveDesignDefaults):
     }
   }
   if (!finite(durationS) || durationS <= 0) issues.push("Set a move duration greater than zero.");
-  if (form.loadMode === "custom") {
-    if (!finite(massG) || massG <= 0) issues.push("Set the moving mass in grams.");
-    if (!finite(frictionN) || frictionN < 0) issues.push("Set sliding friction in newtons (zero is allowed).");
-  }
+  const load = form.loadMode === "custom" ? { massG, frictionN } : design;
+  if (!finite(load.massG) || load.massG <= 0) issues.push("Set the moving mass in grams.");
+  if (!finite(load.frictionN) || load.frictionN < 0) issues.push("Set sliding friction in newtons (zero is allowed).");
   if (!finite(advanced.electricalAngleRad)) issues.push("Set the controller electrical reference in radians.");
   if (!Number.isInteger(advanced.forcePositions) || advanced.forcePositions < 2 || advanced.forcePositions > 513)
     issues.push("Use between 2 and 513 force-map positions.");
-  if (advanced.timeStepS !== null) {
-    if (!finite(advanced.timeStepS) || advanced.timeStepS <= 0) issues.push("Set a positive time step, or leave it automatic.");
-    else if (finite(durationS) && durationS / advanced.timeStepS > 20_000) issues.push("The time step gives more than 20,000 samples; increase it.");
-  }
+  const step = advanced.timeStepS ?? (finite(durationS) ? automaticTimeStep(durationS) : null);
+  if (step !== null && (!finite(step) || step <= 0)) issues.push("Set a positive time step, or leave it automatic.");
+  else if (step !== null && finite(durationS) && durationS / step > 200_000)
+    issues.push("The move exceeds 200,000 intervals. Increase the time step or shorten the move.");
   for (const [label, value] of [["initial speed", advanced.initialVelocityMPerS], ["final speed", advanced.finalVelocityMPerS],
     ["damping", advanced.dampingNsPerM], ["external load", advanced.externalLoadN]] as const) {
     if (!finite(value)) issues.push(`Set ${label} to a finite number.`);
@@ -133,18 +132,12 @@ function massIncludes(form: MoveFormInput, design: MoveDesignDefaults): string {
   return `Custom move load of ${round(form.massG ?? 0, 3)} g; assembly coverage stated by the user, not independently established`;
 }
 
-export interface MoveContext {
-  design: MoveDesignDefaults;
-  /** Optional advanced override for the controller reference. */
-  timeStepS?: number | null;
-}
-
 /**
  * Convert the visible form to the native request exactly once. Positions are
  * relative to the start of travel; the native model uses the first magnet
  * centre as its absolute origin.
  */
-export function buildMoveRequest(form: MoveFormInput, context: MoveContext): RoutedMoveRequest {
+export function buildMoveRequest(form: MoveFormInput, context: { design: MoveDesignDefaults }): RoutedMoveRequest {
   const issues = moveFormIssues(form, context.design);
   if (issues.length) throw new Error(issues.join(" "));
   const baseMm = context.design.magnetWidthMm / 2;
@@ -152,7 +145,7 @@ export function buildMoveRequest(form: MoveFormInput, context: MoveContext): Rou
   const massG = form.loadMode === "design" ? context.design.massG : form.massG;
   const friction = form.loadMode === "design" ? context.design.frictionN : form.frictionN;
   if (!finite(massG) || !finite(friction)) throw new Error("The selected load is unavailable. Enter a custom mass and friction.");
-  const step = context.timeStepS ?? form.advanced.timeStepS ?? automaticTimeStep(durationS);
+  const step = form.advanced.timeStepS ?? automaticTimeStep(durationS);
   const profile: MoveProfile = {
     start_m: (baseMm + fromMm) / 1000,
     end_m: (baseMm + toMm) / 1000,

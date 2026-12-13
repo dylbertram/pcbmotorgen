@@ -101,6 +101,11 @@ pub(super) fn stack_and_terminate(
             "cannot resolve the braid's top-to-next-via Y pitch"))?;
     let extend = |p: Point, dx_dy: f64, y: f64| Point::new(p.x + dx_dy * (y - p.y), y);
     let last = ctx.num_layers - 1;
+    let mut star_junction = crate::model::StarJunction {
+        driver_leads: Vec::new(),
+        leads: Vec::new(),
+        bus: Vec::new(),
+    };
     for (i, (net, _, brk, outward)) in openings.iter().enumerate() {
         let driver_break = shifted(*brk, 0);
         let k = (outward.x / outward.y).abs();
@@ -110,6 +115,7 @@ pub(super) fn stack_and_terminate(
         // along the following odd layer. No full barrel shares another step.
         let driver = extend(driver_break, -k, y);
         trace(geometry, net, last, driver_break, driver);
+        star_junction.driver_leads.push(geometry.segments.len());
         trace(geometry, net, last, driver, Point::new(0.0, y));
         for stage in 0..pairs - 1 {
             let from = shifted(*brk, stage);
@@ -128,13 +134,16 @@ pub(super) fn stack_and_terminate(
         }
         let end = shifted(*brk, pairs - 1);
         let neutral = Point::new(end.x, end.y + row_pitch);
+        star_junction.leads.push(geometry.segments.len());
         trace(geometry, net, 0, end, neutral);
         if i + 1 < openings.len() {
             let next = shifted(openings[i + 1].2, pairs - 1);
             let owner = if i == 0 { *net } else { openings[i + 1].0 };
+            star_junction.bus.push(geometry.segments.len());
             trace(geometry, owner, 0, neutral, Point::new(next.x, neutral.y));
         }
     }
+    geometry.star_junction = Some(star_junction);
     Ok(())
 }
 

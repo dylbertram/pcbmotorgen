@@ -3,6 +3,29 @@ use std::collections::BTreeMap;
 use crate::coil::{CoilArc, CoilSegment, PhaseCoil};
 use crate::model::RoutingResult;
 
+#[derive(Default)]
+struct CoilGroups<'a> {
+    phases: BTreeMap<&'a str, u32>,
+    coils: BTreeMap<(u32, u32), PhaseCoil>,
+}
+
+impl<'a> CoilGroups<'a> {
+    fn coil(&mut self, layer_idx: u32, net: &'a str, pattern_id: &str) -> &mut PhaseCoil {
+        // Number phases in encounter order, then emit coils in layer/phase order.
+        let next = self.phases.len() as u32;
+        let phase_idx = *self.phases.entry(net).or_insert(next);
+        self.coils
+            .entry((layer_idx, phase_idx))
+            .or_insert_with(|| PhaseCoil {
+                layer_idx,
+                phase_idx,
+                phase_name: net.to_owned(),
+                pattern_id: pattern_id.to_owned(),
+                ..PhaseCoil::default()
+            })
+    }
+}
+
 /// Adapt a validated [`RoutingResult`] into the [`PhaseCoil`] presentation used
 /// by the preview and the force model.
 ///
@@ -11,85 +34,46 @@ use crate::model::RoutingResult;
 /// Vias retain exact spans as well as legacy preview positions. A single
 /// per-coil layer pair cannot represent mixed pair/full-stack barrels.
 pub fn routing_result_to_phase_coils(result: &RoutingResult, pattern_id: &str) -> Vec<PhaseCoil> {
-    // key: (layer, net) -> coil index
-    let mut coils: Vec<PhaseCoil> = Vec::new();
-    let mut index: BTreeMap<(u32, String), usize> = BTreeMap::new();
-
     // The legacy force model consumes straight conductors. Keep the routing
     // model untouched and tessellate spline copies only at this boundary.
     let sampled: Vec<_> = result
         .splines
         .iter()
         .flat_map(|s| {
-            let length: f64 = s
-                .control_points
-                .windows(2)
-                .map(|p| p[0].distance_to(p[1]))
-                .sum();
+            let length = s.control_polygon_length_mm();
             s.tessellate((length / 10_000.0).max(0.25))
                 .expect("routing splines must be validated before adapting to coils")
         })
         .collect();
+    let mut groups = CoilGroups::default();
     for s in result.segments.iter().chain(&sampled) {
-        let key = (s.layer, s.net.clone());
-        let idx = *index.entry(key.clone()).or_insert_with(|| {
-            coils.push(PhaseCoil {
-                layer_idx: s.layer,
-                phase_name: s.net.clone(),
-                pattern_id: pattern_id.to_string(),
-                ..PhaseCoil::default()
+        groups
+            .coil(s.layer, &s.net, pattern_id)
+            .segments
+            .push(CoilSegment {
+                start: (s.start.x, s.start.y),
+                end: (s.end.x, s.end.y),
+                is_active: s.is_active,
             });
-            coils.len() - 1
-        });
-        coils[idx].segments.push(CoilSegment {
-            start: (s.start.x, s.start.y),
-            end: (s.end.x, s.end.y),
-            is_active: s.is_active,
-        });
     }
 
     for c in &result.curves {
-        let key = (c.layer, c.net.clone());
-        let idx = *index.entry(key.clone()).or_insert_with(|| {
-            coils.push(PhaseCoil {
-                layer_idx: c.layer,
-                phase_name: c.net.clone(),
-                pattern_id: pattern_id.to_string(),
-                ..PhaseCoil::default()
+        groups
+            .coil(c.layer, &c.net, pattern_id)
+            .corner_arcs
+            .push(CoilArc {
+                start: (c.start.x, c.start.y),
+                mid: (c.mid.x, c.mid.y),
+                end: (c.end.x, c.end.y),
+                is_active: c.is_active,
             });
-            coils.len() - 1
-        });
-        coils[idx].corner_arcs.push(CoilArc {
-            start: (c.start.x, c.start.y),
-            mid: (c.mid.x, c.mid.y),
-            end: (c.end.x, c.end.y),
-            is_active: c.is_active,
-        });
     }
 
     for v in &result.vias {
-        let key = (v.from_layer, v.net.clone());
-        let idx = *index.entry(key).or_insert_with(|| {
-            coils.push(PhaseCoil {
-                layer_idx: v.from_layer,
-                phase_name: v.net.clone(),
-                pattern_id: pattern_id.to_string(),
-                ..PhaseCoil::default()
-            });
-            coils.len() - 1
-        });
-        coils[idx].routed_vias.push(v.clone());
-        coils[idx].center_via_positions.push((v.position.x, v.position.y));
+        let coil = groups.coil(v.from_layer, &v.net, pattern_id);
+        coil.routed_vias.push(v.clone());
+        coil.center_via_positions.push((v.position.x, v.position.y));
     }
 
-    // Assign a distinct enumerated phase_idx per distinct net for stability.
-    let mut phase_map: BTreeMap<String, u32> = BTreeMap::new();
-    for coil in &mut coils {
-        let next = phase_map.len() as u32;
-        let pid = *phase_map.entry(coil.phase_name.clone()).or_insert(next);
-        coil.phase_idx = pid;
-    }
-
-    coils.sort_by_key(|c| (c.layer_idx, c.phase_idx));
-    coils
+    groups.coils.into_values().collect()
 }

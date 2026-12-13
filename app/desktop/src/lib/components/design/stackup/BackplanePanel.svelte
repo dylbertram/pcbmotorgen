@@ -29,7 +29,6 @@
   import NumberField from "../../ui/NumberField.svelte";
   import StackupDimensions from "./StackupDimensions.svelte";
   import PcbStackupEditor from "./PcbStackupEditor.svelte";
-  import CopperPanel from "./CopperPanel.svelte";
   import PeriodicReferencePanel from "./PeriodicReferencePanel.svelte";
   import HousingMotionPanel from "./HousingMotionPanel.svelte";
 
@@ -60,6 +59,9 @@
     "min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400";
   const buttonClass =
     "shrink-0 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-slate-200 hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-40";
+  const id = $props.id();
+  const backplaneLayersHeading = `${id}-backplane`;
+  const housingHeading = `${id}-housing`;
 
   // The store holds metres and the fields show millimetres. Rounding trims
   // float noise (0.35e-3 * 1e3 is not exactly 0.35).
@@ -156,12 +158,13 @@
 
   <StackupDimensions {config} />
 
-  <CopperPanel {config} />
   <PcbStackupEditor {config} />
+
+  <section aria-labelledby={backplaneLayersHeading} class="mt-4 space-y-2 border-t border-slate-700 pt-3">
+    <h3 id={backplaneLayersHeading} class="text-xs font-semibold text-slate-300">Backplane layers</h3>
 
   {#if !backplane}
     <button type="button" class={buttonClass} onclick={addBackplane}>Add backplane</button>
-    <button type="button" class={buttonClass} onclick={addHousingOnly}>Add housing only</button>
   {:else}
     <div class="space-y-2">
       <p class="text-[11px] leading-relaxed text-slate-400">
@@ -256,7 +259,6 @@
           </li>
         {/each}
       </ol>
-      <PeriodicReferencePanel {config} />
       {#if hasFlexSheet}
         <p class="text-[11px] leading-relaxed text-slate-400">
           Use ferrite thickness only, excluding adhesive and cover film.
@@ -265,8 +267,14 @@
 
       <button type="button" class={buttonClass} disabled={backplane.layers.length >= BACKPLANE_MAX_LAYERS} onclick={addLayer}>Add layer</button>
     </div>
+  {/if}
+  </section>
 
-    <div class="mt-3 space-y-2.5 border-t border-slate-700/70 pt-2.5">
+  <section aria-labelledby={housingHeading} class="mt-3 space-y-2.5 border-t border-slate-700 pt-3">
+    <h3 id={housingHeading} class="text-xs font-semibold text-slate-300">Housing</h3>
+    {#if !backplane}
+      <button type="button" class={buttonClass} onclick={addHousingOnly}>Add housing only</button>
+    {:else}
       <label class="flex items-center gap-2 text-xs text-slate-300">
         <input
           type="checkbox"
@@ -343,7 +351,14 @@
       <button type="button" class={buttonClass} onclick={() => setBackplane(null)}>
         Remove backplane
       </button>
-    </div>
+    {/if}
+  </section>
+
+  {#if backplane}
+    <details class="mt-3 border-t border-slate-700 pt-3">
+      <summary class="cursor-pointer rounded text-xs font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400">Advanced</summary>
+      <PeriodicReferencePanel {config} />
+    </details>
   {/if}
 
   {#if backplane && backplaneAnalysis}

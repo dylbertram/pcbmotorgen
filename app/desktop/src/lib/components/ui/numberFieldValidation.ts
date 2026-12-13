@@ -1,5 +1,3 @@
-import { isMultipleOf } from "./numberValidation";
-
 interface NumberFieldConstraints {
   integer: boolean;
   min?: number;
@@ -22,8 +20,12 @@ export function validateNumberDraft(
   if (max !== undefined && Number.isFinite(max) && parsed > max) {
     return { value: null, error: `Value must be at most ${max}.` };
   }
-  if (multipleOf !== undefined && !isMultipleOf(parsed, multipleOf)) {
-    return { value: null, error: `Value must be a multiple of ${multipleOf}.` };
+  if (multipleOf !== undefined && Number.isFinite(multipleOf) && multipleOf > 0) {
+    // Match the routing validator's absolute tolerance.
+    const scaled = parsed / multipleOf;
+    if (Math.abs(Math.round(scaled) - scaled) * multipleOf > 1e-9) {
+      return { value: null, error: `Value must be a multiple of ${multipleOf}.` };
+    }
   }
   return { value: parsed, error: null };
 }

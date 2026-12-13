@@ -327,6 +327,20 @@ fn trajectory(p: &MoveProfile, u: f64) -> (f64, f64, f64) {
     )
 }
 
+/// Quintic acceleration factors as u(1-u)(6a - 20cu)/T². The sole
+/// interior velocity extremum can lie between two positive samples.
+fn reverses(p: &MoveProfile) -> bool {
+    let d = p.end_m - p.start_m;
+    let direction = d.signum();
+    let v0 = p.initial_velocity_m_s * p.duration_s;
+    let v1 = p.final_velocity_m_s * p.duration_s;
+    let a = 10.0 * d - 6.0 * v0 - 4.0 * v1;
+    let c = 6.0 * d - 3.0 * v0 - 3.0 * v1;
+    let u = 0.3 * a / c;
+    p.initial_velocity_m_s * direction < 0.0 || p.final_velocity_m_s * direction < 0.0
+        || (u > 0.0 && u < 1.0 && trajectory(p, u).1 * direction < -1e-12)
+}
+
 fn kf_at(map: &[ForceConstantPoint], x: f64) -> Result<f64, String> {
     if x < map[0].position_m - 1e-12 || x > map.last().unwrap().position_m + 1e-12 {
         return Err(
@@ -414,7 +428,12 @@ pub fn evaluate_move_with_cancel(
     let dt = p.duration_s / n as f64;
     let mut samples = Vec::with_capacity(n + 1);
     let mut factors = Vec::new();
-    let mut source_supported = true;
+    limit(
+        &mut factors,
+        reverses(p),
+        "Internal reversal is unsupported; split into separate forward and reverse moves",
+    );
+    let mut source_supported = factors.is_empty();
     let r_dc = e
         .phase_model
         .as_ref()
@@ -493,11 +512,6 @@ pub fn evaluate_move_with_cancel(
                 )
             },
         ) + ripple_energy;
-        limit(
-            &mut factors,
-            v * (p.end_m - p.start_m) < -1e-12,
-            "Internal reversal is unsupported; split into separate forward and reverse moves",
-        );
         limit(
             &mut factors,
             x < p.travel_min_m - 1e-12 || x > p.travel_max_m + 1e-12,

@@ -287,6 +287,7 @@ impl RoutingPattern for InfinityBraidPattern {
             pole_regions: geometry.pole_regions,
             leg_grid,
             phase_bands: geometry.phase_bands,
+            star_junction: geometry.star_junction,
             ..Default::default()
         })
     }
@@ -434,6 +435,7 @@ struct BraidGeometry {
     vias: Vec<Via>,
     pole_regions: Vec<PoleRegion>,
     phase_bands: Vec<PhaseBand>,
+    star_junction: Option<crate::model::StarJunction>,
 }
 
 /// Emit the per-phase diamond geometry: two segment layers (top / bottom),
@@ -460,6 +462,7 @@ fn braid_geometry(
         vias: Vec::new(),
         pole_regions: Vec::new(),
         phase_bands: Vec::new(),
+        star_junction: None,
     };
     // Per phase: net, break point, and the outward direction of its layer-0
     // trace through the break.

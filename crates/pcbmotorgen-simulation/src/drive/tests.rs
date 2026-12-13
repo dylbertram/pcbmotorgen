@@ -216,6 +216,12 @@ fn signed_branch_currents_obey_kirchhoff_and_power_balance() {
     let mut shorted_terminals = net.clone();
     shorted_terminals.star.push(0);
     assert!(!solve_network(&shorted_terminals, &resistances).connected);
+    let mut invalid = net.clone();
+    invalid.terminal.push(net.node_count);
+    assert!(!solve_network(&invalid, &resistances).connected);
+    invalid = net.clone();
+    invalid.edges[0].b = net.node_count;
+    assert!(!solve_network(&invalid, &resistances).connected);
 }
 
 #[test]
@@ -610,6 +616,45 @@ fn solved_force_is_invariant_to_stored_segment_direction() {
     }
 }
 
+#[test]
+fn unequal_phase_heating_matches_branch_loss_instead_of_tripling_the_worst_phase() {
+    let mut route = RoutingResult::default();
+    for (name, length) in [("A", 10.0), ("B", 20.0), ("C", 30.0)] {
+        route.segments.push(seg(0.0, length, length, length, 0, name));
+    }
+    let cfg = sim();
+    let settings = DriveSettings::default();
+    let analysis = analyze_drive(&cfg, &route, &settings, None);
+    let heat = crate::visualization::copper_loss(&cfg, &route, &settings, &Default::default(), cfg.max_current_a).unwrap();
+    let resistance = rho_cu_at(settings.winding_temp_c) * 0.06 / (cfg.min_trace_m * oz_to_m(1.0));
+    assert!((analysis.copper_loss_w - 0.5 * cfg.max_current_a.powi(2) * resistance).abs() < 1e-12);
+    assert!((analysis.copper_loss_w - heat.total_loss_w).abs() < 1e-12);
+}
+
+#[test]
+fn invalid_copper_cannot_become_a_short_or_a_partial_depth_fallback() {
+    use crate::magnetic::{CommutationMode, ForceEvaluator};
+    let cfg = sim();
+    let route = two_strand_fixture();
+    let solve = |settings: &DriveSettings, hints: &DriveGeometryHints| {
+        ForceEvaluator::new(2, 1, CommutationMode::PhaseAOnly, 0.0)
+            .with_routed_currents(&route, &cfg, settings, hints)
+    };
+    for plating in [0.0, -0.001, cfg.min_via_annular_ring_m * 2.0] {
+        let settings = DriveSettings { via_plating_m: plating, ..Default::default() };
+        assert!(solve(&settings, &Default::default()).is_err());
+        assert!(settings.validate_drive(&cfg).is_err());
+    }
+    let partial = DriveGeometryHints { layer_z_m: vec![0.0], ..Default::default() };
+    assert!(solve(&Default::default(), &partial).is_err());
+    let hints = DriveGeometryHints { layer_z_m: vec![0.0002, -0.003], ..Default::default() };
+    let settings = DriveSettings::default();
+    let analysis = analyze_drive_with(&cfg, &route, &settings, None, &hints);
+    let expected = via_resistance_ohm(cfg.min_via_drill_m, settings.via_plating_m,
+        0.0032, rho_cu_at(settings.winding_temp_c));
+    assert!((analysis.via_resistance_each_ohm - expected).abs() < 1e-14);
+}
+
 fn sim() -> SimulationInput {
     SimulationInput {
         num_layers: 2,
@@ -971,6 +1016,9 @@ fn picked_terminals_override_the_inferred_ones() {
     let explicit = &extract_phase_networks_with_terminals(&r, &picked)[0];
     assert_eq!(explicit.terminal, inferred.star);
     assert_eq!(explicit.star, inferred.terminal);
+    let stale = std::collections::BTreeMap::from([("A".to_string(), vec![pick(0.0), pick(50.0)])]);
+    let invalid = &extract_phase_networks_with_terminals(&r, &stale)[0];
+    assert!(!solve_network(invalid, &vec![1.0; invalid.edges.len()]).connected);
     let a = analyze_drive_with(&sim(), &r, &DriveSettings::default(), None, &DriveGeometryHints {
         layer_z_m: vec![0.0, 1.6e-3],
         terminals: picked,

@@ -3,80 +3,73 @@
 use crate::model::Point;
 
 use super::diamonds::PeriodEndpoints;
-use super::peaks_valleys::{bottom_valleys, top_peaks};
+use super::peaks_valleys::mirrored_pairs;
+
+fn internal_segments(period: &PeriodEndpoints) -> impl Iterator<Item = (Point, Point)> + '_ {
+    // The final peak belongs to an end or inter-period connection.
+    let peaks = &period.peaks[..period.peaks.len().saturating_sub(1)];
+    mirrored_pairs(peaks).chain(mirrored_pairs(&period.valleys))
+}
 
 pub(crate) fn compute_top_layer_segments(obj: &[PeriodEndpoints]) -> Vec<(Point, Point)> {
-    let n_periods = obj.len();
-    let left = obj[0].left.clone();
-    let right = obj[n_periods - 1].right.clone();
     let mut segs = Vec::new();
-    for n in 0..n_periods {
-        let peaks = &obj[n].peaks;
-        let valleys = &obj[n].valleys;
-        let next_valleys = if n < n_periods - 1 { &obj[n + 1].valleys } else { &EMPTY[..0] };
-        segs.extend(top_peaks(peaks));
-        segs.extend(bottom_valleys(valleys));
+    for (n, period) in obj.iter().enumerate() {
+        let peaks = &period.peaks;
+        let valleys = &period.valleys;
+        segs.extend(internal_segments(period));
         if n == 0 {
-            segs.extend(left_to_valley(&left, valleys));
-            segs.extend(peak_to_next_valley(peaks, next_valleys));
-        } else if n == n_periods - 1 {
-            segs.extend(peak_to_right(peaks, &right));
+            segs.extend(period.left.iter().copied().zip(valleys.iter().copied()));
+        }
+        if let Some(next) = obj.get(n + 1) {
+            segs.extend(peak_to_next_valley(peaks, &next.valleys));
         } else {
-            segs.extend(peak_to_next_valley(peaks, next_valleys));
+            segs.extend(to_right(peaks, &period.right));
         }
     }
     segs
 }
 
 pub(crate) fn compute_bottom_layer_segments(obj: &[PeriodEndpoints]) -> Vec<(Point, Point)> {
-    let n_periods = obj.len();
-    let left = obj[0].left.clone();
-    let right = obj[n_periods - 1].right.clone();
     let mut segs = Vec::new();
-    for n in 0..n_periods {
-        let peaks = &obj[n].peaks;
-        let valleys = &obj[n].valleys;
-        let next_peaks = if n < n_periods - 1 { &obj[n + 1].peaks } else { &EMPTY[..0] };
-        segs.extend(top_peaks(peaks));
-        segs.extend(bottom_valleys(valleys));
+    for (n, period) in obj.iter().enumerate() {
+        let peaks = &period.peaks;
+        let valleys = &period.valleys;
+        segs.extend(internal_segments(period));
         if n == 0 {
-            segs.extend(left_to_peak(&left, peaks));
-            segs.extend(valley_to_next_peak(valleys, next_peaks));
-        } else if n == n_periods - 1 {
-            segs.extend(valley_to_right(valleys, &right));
+            segs.extend(left_to_peak(&period.left, peaks));
+        }
+        if let Some(next) = obj.get(n + 1) {
+            segs.extend(valley_to_next_peak(valleys, &next.peaks));
         } else {
-            segs.extend(valley_to_next_peak(valleys, next_peaks));
+            segs.extend(to_right(valleys, &period.right));
         }
     }
     segs
 }
 
-static EMPTY: [Point; 0] = [];
-
-pub(crate) fn peak_to_next_valley(peaks: &[Point], next_valleys: &[Point]) -> Vec<(Point, Point)> {
-    let mut segs = Vec::new();
-    let n = peaks.len();
-    for i in 0..(n / 2 + 1) {
-        let start_idx = i + n / 2 - 1;
-        segs.push((peaks[start_idx], next_valleys[i]));
-    }
-    segs
+fn peak_to_next_valley(peaks: &[Point], next_valleys: &[Point]) -> Vec<(Point, Point)> {
+    let half = peaks.len() / 2;
+    peaks[half - 1..]
+        .iter()
+        .copied()
+        .zip(next_valleys[..=half].iter().copied())
+        .collect()
 }
 
-pub(crate) fn valley_to_next_peak(valleys: &[Point], next_peaks: &[Point]) -> Vec<(Point, Point)> {
-    let mut segs = Vec::new();
+fn valley_to_next_peak(valleys: &[Point], next_peaks: &[Point]) -> Vec<(Point, Point)> {
     let n = valleys.len();
-    for i in 0..(n / 2) {
-        let start_idx = i + n / 2;
-        segs.push((valleys[start_idx], next_peaks[i]));
-    }
+    let mut segs: Vec<_> = valleys[n / 2..]
+        .iter()
+        .copied()
+        .zip(next_peaks[..n / 2].iter().copied())
+        .collect();
     // Python used `valleys[-1], next_peaks[-1]` — the LAST element of each,
     // regardless of differing lengths.
     segs.push((valleys[n - 1], next_peaks[next_peaks.len() - 1]));
     segs
 }
 
-pub(crate) fn left_to_peak(left: &[Point], peaks: &[Point]) -> Vec<(Point, Point)> {
+fn left_to_peak(left: &[Point], peaks: &[Point]) -> Vec<(Point, Point)> {
     let mut segs = Vec::new();
     let n = left.len();
     for i in 0..(n - 1) {
@@ -89,35 +82,15 @@ pub(crate) fn left_to_peak(left: &[Point], peaks: &[Point]) -> Vec<(Point, Point
     segs
 }
 
-pub(crate) fn left_to_valley(left: &[Point], valleys: &[Point]) -> Vec<(Point, Point)> {
-    let mut segs = Vec::new();
-    let n = left.len();
-    for i in 0..n {
-        segs.push((left[i], valleys[i]));
-    }
-    segs
-}
-
-pub(crate) fn peak_to_right(peaks: &[Point], right: &[Point]) -> Vec<(Point, Point)> {
-    let mut segs = Vec::new();
-    let n = right.len();
-    let peaks_rev: Vec<Point> = peaks.iter().rev().copied().collect();
-    let right_rev: Vec<Point> = right.iter().rev().copied().collect();
-    for i in 0..n {
-        segs.push((peaks_rev[i], right_rev[i]));
-    }
-    segs
-}
-
-pub(crate) fn valley_to_right(valleys: &[Point], right: &[Point]) -> Vec<(Point, Point)> {
-    let mut segs = Vec::new();
-    let n = right.len();
-    let valleys_rev: Vec<Point> = valleys.iter().rev().copied().collect();
-    let right_rev: Vec<Point> = right.iter().rev().copied().collect();
-    for i in 0..n {
-        segs.push((valleys_rev[i], right_rev[i]));
-    }
-    segs
+fn to_right<'a>(
+    points: &'a [Point],
+    right: &'a [Point],
+) -> impl Iterator<Item = (Point, Point)> + 'a {
+    points
+        .iter()
+        .rev()
+        .copied()
+        .zip(right.iter().rev().copied())
 }
 
 #[cfg(test)]
@@ -142,6 +115,23 @@ mod tests {
             expects_continuous: false,
             params,
             ..RoutingContext::default()
+        }
+    }
+
+    #[test]
+    fn single_period_connects_both_ends_on_each_layer() {
+        let diamonds = compute_diamonds(0.0, 15.0, 1, 5, -1.0, 10.0);
+        let (periods, _) = compute_endpoints(&diamonds);
+        for runs in [
+            compute_top_layer_segments(&periods),
+            compute_bottom_layer_segments(&periods),
+        ] {
+            for left in &periods[0].left {
+                assert!(runs.iter().any(|(start, _)| start == left));
+            }
+            for right in &periods[0].right {
+                assert!(runs.iter().any(|(_, end)| end == right));
+            }
         }
     }
 

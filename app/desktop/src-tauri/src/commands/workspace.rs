@@ -108,21 +108,20 @@ fn manifest(
 
 fn read_workspace(path: &str) -> Result<WorkspaceLoad, String> {
     let json = std::fs::read_to_string(path).map_err(|e| format!("Could not open workspace: {e}"))?;
-    let value: serde_json::Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
-    let path = absolute(Path::new(path))?;
-    let workspace: WorkspaceFile = serde_json::from_value(value)
+    let workspace: WorkspaceFile = serde_json::from_str(&json)
         .map_err(|e| format!("Invalid workspace: {e}"))?;
+    let path = absolute(Path::new(path))?;
     if workspace.format != "pcbmotorgen-workspace" || workspace.format_version != 1 {
         return Err("Unsupported workspace format. Update pcbmotorgen to open newer files.".into());
     }
     let base = path.parent().ok_or("Workspace has no folder")?;
     let resolve = |p: &str| -> Result<String, String> {
-        if Path::new(p).is_absolute() {
+        let reference = Path::new(p);
+        if reference.has_root() || matches!(reference.components().next(), Some(Component::Prefix(_))) {
             return Err("Workspace references must be relative paths.".into());
         }
-        let resolved = absolute(&base.join(p))?;
+        let resolved = absolute(&base.join(reference))?;
         let resolved = std::fs::canonicalize(&resolved).unwrap_or(resolved);
-        DocumentKind::from_path(&resolved)?;
         Ok(resolved.to_string_lossy().into_owned())
     };
     let files: Vec<_> = workspace
@@ -283,6 +282,8 @@ mod tests {
             ("format", serde_json::json!("foreign")),
             ("format_version", serde_json::json!(2)),
             ("files", serde_json::json!(["motor.pmmotor", "motor.pmmotor"])),
+            ("files", serde_json::json!(["motor.pmmotor", "sub/../motor.pmmotor"])),
+            ("files", serde_json::json!(["motor.pmmotor", "notes.txt"])),
             ("files", serde_json::json!(["/absolute.pmmotor"])),
             ("active_file", serde_json::json!("other.pmsensor")),
         ] {

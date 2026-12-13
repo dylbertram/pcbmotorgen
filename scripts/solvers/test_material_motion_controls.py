@@ -1,7 +1,6 @@
 import copy
 import unittest
 
-import numpy as np
 
 from audit_material_motion_controls import control_axis,changes,trace_checks
 

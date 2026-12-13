@@ -77,6 +77,13 @@ impl RouteSpline {
         Point::new(p[0] / p[2], p[1] / p[2])
     }
 
+    pub(crate) fn control_polygon_length_mm(&self) -> f64 {
+        self.control_points
+            .windows(2)
+            .map(|p| p[0].distance_to(p[1]))
+            .sum()
+    }
+
     /// For consumers without spline support, sample each nonzero knot span.
     /// The control-polygon length bounds how much detail must be retained.
     pub fn tessellate(&self, step_mm: f64) -> Result<Vec<RouteSegment>, String> {
@@ -84,12 +91,7 @@ impl RouteSpline {
         if !step_mm.is_finite() || step_mm <= 0.0 {
             return Err("Spline sampling step must be positive and finite".into());
         }
-        let length: f64 = self
-            .control_points
-            .windows(2)
-            .map(|p| p[0].distance_to(p[1]))
-            .sum();
-        let count = (length / step_mm).ceil().max(1.0);
+        let count = (self.control_polygon_length_mm() / step_mm).ceil().max(1.0);
         if !count.is_finite() || count > 100_000.0 {
             return Err("Spline exceeds the sampling limit".into());
         }

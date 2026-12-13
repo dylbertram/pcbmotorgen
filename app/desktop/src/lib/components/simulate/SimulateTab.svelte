@@ -48,6 +48,7 @@
   const dockId = $props.id();
   let drag: { pointer: number; y: number; height: number } | null = null;
   const coilEnds = $derived(cadGeometry ? inferMissingCoilEnds(cadGeometry) : null);
+  const mappingProblems = $derived(cadGeometry ? cadMappingProblems(cadGeometry, config.phases, config.min_trace_mm) : []);
   let dock = $state<HTMLElement | null>(null);
   const scrollOffsets: Record<string, number> = {};
   let restoringScroll = false;
@@ -156,7 +157,9 @@
         <button type="button" onclick={onRun} disabled={!active || !canRun || loading || !onRun}
           class="rounded border border-emerald-600 px-3 py-1.5 text-emerald-200 hover:bg-emerald-950 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">{loading ? "Running simulations…" : "Run simulations"}</button>
         <label class="flex items-center gap-2"><input type="checkbox" bind:checked={autoSimulation} class="accent-emerald-400" /> Auto-run on edits</label>
-        <p role="status">{!canRun ? "Resolve the design and coil-end warnings to run." : loading ? "Calculating the active geometry." : sweep ? "Results for the active geometry." : "Run to calculate thrust over travel."}</p>
+        <p role="status">{!canRun ? "Resolve the design and coil-end warnings to run." : loading ? "Calculating the active geometry." : sweep ? "Results for the active geometry." : "Run to calculate thrust over travel."}
+          {#if sweep && !powerInput.native}<span class="text-amber-300">Browser demo uses sample forces.</span>{/if}
+        </p>
       </div>
     {/if}
     <Tabs.Content value="move" data-dock-panel="move" class="min-h-0 flex-1 overflow-auto p-3">
@@ -197,10 +200,10 @@
           {#if onSelectEnds}<button type="button" onclick={onSelectEnds} class="rounded border border-slate-600 px-2 py-1 hover:bg-slate-800">Review</button>{/if}
         </div>
       </div>
-    {:else if cadMappingProblems(cadGeometry, config.phases, config.min_trace_mm).length}
+    {:else if mappingProblems.length}
       <div class="mb-3 rounded border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs text-amber-200" role="alert">
         <p>Update the imported geometry before simulating.</p>
-        <ul>{#each cadMappingProblems(cadGeometry, config.phases, config.min_trace_mm) as problem (problem)}<li>{problem}</li>{/each}</ul>
+        <ul>{#each mappingProblems as problem (problem)}<li>{problem}</li>{/each}</ul>
       </div>
     {/if}
   {/if}

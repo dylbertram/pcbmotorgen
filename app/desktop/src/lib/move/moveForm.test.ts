@@ -86,7 +86,13 @@ describe("move form", () => {
 
     const timing = defaultMoveForm(design);
     timing.advanced.timeStepS = 1e-7;
-    expect(moveFormIssues(timing, design).join(" ")).toContain("20,000 samples");
+    expect(moveFormIssues(timing, design).join(" ")).toContain("200,000 intervals");
+    timing.advanced.timeStepS = 0.00001;
+    expect(moveFormIssues(timing, design)).toEqual([]);
+    timing.advanced.timeStepS = null;
+    timing.durationS = 201;
+    expect(moveFormIssues(timing, design).join(" ")).toContain("200,000 intervals");
+    expect(moveFormIssues(form, { ...design, massG: 0 }).join(" ")).toContain("moving mass");
 
     const custom = defaultMoveForm(design);
     custom.loadMode = "custom";

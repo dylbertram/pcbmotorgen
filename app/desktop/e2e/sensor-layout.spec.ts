@@ -18,12 +18,13 @@ async function checkFields(page: Page) {
   }));
   expect(failures).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
-  const last = settings.getByRole("spinbutton", { name: "TX via size (mm)", exact: true });
+  const last = settings.getByRole("spinbutton", { name: "TX annular ring width (mm)", exact: true });
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
-  await last.fill("0.7");
+  await last.fill("0.25");
   await last.press("Tab");
-  await expect(last).toHaveValue("0.7");
+  await expect(last).toHaveValue("0.25");
+  await expect(settings.getByText("0.700 mm", { exact: true })).toBeVisible();
 }
 
 test("sensor fields and preview reflow without clipping at full and narrow widths", async ({ page }, info) => {
@@ -49,7 +50,7 @@ test("sensor panes reflow to the width of a split editor rather than the window"
     const preview = (await group.getByRole("complementary", { name: "Coil preview panel", exact: true }).boundingBox())!;
     const settings = (await group.locator("#sensor-settings-scroll").boundingBox())!;
     expect(settings.y).toBeGreaterThanOrEqual(preview.y + preview.height - 1);
-    const last = group.getByRole("spinbutton", { name: "TX via size (mm)", exact: true });
+    const last = group.getByRole("spinbutton", { name: "TX annular ring width (mm)", exact: true });
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport();
     expect(await group.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);

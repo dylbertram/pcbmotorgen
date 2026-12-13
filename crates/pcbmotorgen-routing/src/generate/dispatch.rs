@@ -279,8 +279,8 @@ fn inferred_infinity_period(ctx: &RoutingContext) -> (Option<f64>, Option<u32>) 
     let phases = ctx.phases.max(1) as i64;
     let strands = (ctx.param("num_strands", 5.0) as i64).max(2);
     let periods = (ctx.param("n_periods", 4.0) as i64).max(1);
-    let offset = total / ((periods + 1) * strands * phases - 1) as f64 * -1.0;
-    let phase_span = total - ((offset * strands as f64 * -1.0) * phases as f64) - offset;
+    let step = total / ((periods + 1) * strands * phases - 1) as f64;
+    let phase_span = total - step * strands as f64 * phases as f64 + step;
     (Some(phase_span / periods as f64), Some(periods as u32))
 }
 

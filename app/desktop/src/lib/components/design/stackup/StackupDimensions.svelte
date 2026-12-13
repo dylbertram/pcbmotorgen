@@ -14,14 +14,6 @@
       <span>Air gap (mm)<HelpTag label="About air gap" tip="Clearance from the top of the PCB to the magnets. A smaller gap increases field strength." /></span>
       <NumberField id="air-gap" value={config.air_gap_mm} min={0} step={0.05} ariaLabel="Air gap (mm)" class={fieldClass} onCommit={(value) => (config.air_gap_mm = value)} />
     </label>
-    <label class="flex items-center justify-between gap-2 text-xs text-slate-300">
-      <span>PCB thickness (mm)</span>
-      {#if config.pcb_stackup_mm}
-        <output aria-label="PCB thickness (mm)" class="font-mono text-emerald-200">{Number(config.pcb_thickness_mm.toPrecision(6))} mm</output>
-      {:else}
-        <NumberField id="pcb-thickness" value={config.pcb_thickness_mm} min={0.1} step={0.1} ariaLabel="PCB thickness (mm)" class={fieldClass} onCommit={(value) => (config.pcb_thickness_mm = value)} />
-      {/if}
-    </label>
   </div>
   <div class="mx-auto w-full max-w-[160px]"><TravelStackupView {config} /></div>
 </div>

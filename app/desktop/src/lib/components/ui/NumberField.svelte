@@ -2,11 +2,8 @@
   import { validateNumberDraft } from "./numberFieldValidation";
 
   /**
-   * A numeric text field that keeps the last committed value in the parent
-   * store while the user is editing. Invalid drafts stay local to this
-   * component, so an empty string, NaN, an out-of-range value, or an
-   * off-multiple value (when `multipleOf` is set) can never reach
-   * ConfigStore.
+   * Invalid numeric drafts stay local. Fields that trigger expensive
+   * updates can also defer valid edits until Enter or blur.
    */
   interface NumberFieldProps {
     value: number;
@@ -14,13 +11,11 @@
     max?: number;
     step?: number;
     integer?: boolean;
-    /** Valid values are multiples of this (epsilon-tolerant, mirroring the
-     *  routing crate's 1e-9 discipline). An off-multiple draft stays local
-     *  and is shown as invalid — it can never be committed. */
     multipleOf?: number;
     id?: string;
     ariaLabel?: string;
     disabled?: boolean;
+    deferCommit?: boolean;
     class?: string;
     onCommit: (value: number) => void;
   }
@@ -37,6 +32,7 @@
     id,
     ariaLabel,
     disabled = false,
+    deferCommit = false,
     class: inputClass = "",
     onCommit,
   }: NumberFieldProps = $props();
@@ -45,38 +41,32 @@
   let errorId = $derived(`${inputId}-error`);
 
   let draftOverride = $state<string | null>(null);
-  let error = $state<string | null>(null);
-  let draft = $derived(draftOverride ?? formatValue(value));
-
-  function formatValue(valueToFormat: number): string {
-    return Number.isFinite(valueToFormat) ? String(valueToFormat) : "";
-  }
+  const draft = $derived(draftOverride ?? (Number.isFinite(value) ? String(value) : ""));
+  const result = $derived(draftOverride === null ? null : validateNumberDraft(draftOverride, { integer, min, max, multipleOf }));
+  const error = $derived(result?.error);
 
   function handleInput(event: Event): void {
-    const raw = (event.currentTarget as HTMLInputElement).value;
-    draftOverride = raw;
+    draftOverride = (event.currentTarget as HTMLInputElement).value;
+    if (!deferCommit && result?.value != null) onCommit(result.value);
+  }
 
-    const result = validateNumberDraft(raw, { integer, min, max, multipleOf });
-    error = result.error;
-    if (result.value === null) return;
-
-    onCommit(result.value);
+  function commitDeferredDraft(): void {
+    if (!deferCommit || disabled || result?.value == null) return;
+    if (result.value !== value) onCommit(result.value);
+    draftOverride = null;
   }
 
   function handleBlur(): void {
-    // An invalid draft never touched the store. Restore the current store
-    // value when editing ends; while focused, the red error state remains
-    // visible so the user can correct it without losing the last valid value.
+    commitDeferredDraft();
     draftOverride = null;
-    error = null;
   }
 
   let inputClasses = $derived(
     [
-      "rounded-md border px-3 py-1.5 text-sm focus:outline-none",
+      "max-w-full rounded-md border px-3 py-1.5 text-sm tabular-nums transition-colors focus:outline-none focus:ring-2",
       error
-        ? "border-rose-500 bg-rose-500/10 text-rose-100 focus:border-rose-400"
-        : "border-slate-700 bg-slate-800 text-slate-100 focus:border-emerald-500",
+        ? "border-rose-500 bg-rose-500/10 text-rose-100 focus:ring-rose-500/25"
+        : "border-slate-700 bg-slate-800 text-slate-100 enabled:hover:border-slate-500 enabled:focus:border-emerald-500 focus:ring-emerald-500/25",
       inputClass,
       disabled ? "cursor-not-allowed opacity-60" : "",
     ]
@@ -94,11 +84,14 @@
     max={max}
     step={step}
     aria-label={ariaLabel}
-    aria-invalid={error !== null}
+    aria-invalid={!!error}
     aria-describedby={error ? errorId : undefined}
     disabled={disabled}
     class={inputClasses}
     oninput={handleInput}
+    onkeydown={(event) => {
+      if (event.key === "Enter") commitDeferredDraft();
+    }}
     onblur={handleBlur}
   />
   {#if error}

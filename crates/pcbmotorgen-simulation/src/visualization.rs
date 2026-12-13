@@ -4,7 +4,7 @@
 //! averaged at an explicit RMS-equivalent winding-phase current, not temperature.
 use crate::{
     drive::{
-        extract_phase_networks_with_terminals, rho_cu_at, solve_network, via_resistance_ohm,
+        extract_phase_networks_with_terminals, edge_resistances, solve_network,
         DriveGeometryHints, DriveSettings, EdgeKind,
     },
     physics, MagnetArray, SimulationInput,
@@ -284,24 +284,7 @@ pub fn copper_loss(
                 .into(),
         );
     }
-    let rho = rho_cu_at(settings.winding_temp_c);
-    if [
-        rho,
-        sim.min_trace_m,
-        settings.outer_copper_oz,
-        settings.inner_copper_oz,
-        settings.via_plating_m,
-    ]
-    .iter()
-    .any(|x| !x.is_finite() || *x <= 0.)
-        || !settings.winding_temp_c.is_finite()
-        || settings.via_plating_m > sim.min_via_annular_ring_m
-    {
-        return Err(
-            "Actual copper width, weights, plating and resistivity must be positive and finite"
-                .into(),
-        );
-    }
+    settings.validate_copper(sim)?;
     let networks = extract_phase_networks_with_terminals(routing, &hints.terminals);
     if networks.is_empty() {
         return Err("No actual connected copper networks for a loss preview".into());
@@ -313,23 +296,7 @@ pub fn copper_loss(
         if network.node_count > 2048 || edges.len() + network.edges.len() > EDGE_CAP {
             return Err("Loss preview exceeds the bounded graph resource cap".into());
         }
-        let resistances = network
-            .edges
-            .iter()
-            .map(|e| match &e.kind {
-                EdgeKind::Trace {
-                    layer, length_m, ..
-                } => {
-                    rho * length_m / (sim.min_trace_m * crate::drive::copper_thickness_m(*layer, sim, settings))
-                }
-                EdgeKind::Via { layers, .. } => via_resistance_ohm(
-                    sim.min_via_drill_m,
-                    settings.via_plating_m,
-                    hints.via_length_m(sim, *layers),
-                    rho,
-                ),
-            })
-            .collect::<Vec<_>>();
+        let resistances = edge_resistances(&network, sim, settings, hints);
         let solved = solve_network(&network, &resistances);
         if !solved.connected || solved.resistance_ohm <= 0. || !solved.resistance_ohm.is_finite() {
             return Err(format!(

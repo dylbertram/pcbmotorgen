@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import magpylib as magpy
 from check_finite_plate import OBSERVATIONS
+from check_free_space import validate_field_table
 
 
 def digest(path):
@@ -35,21 +36,28 @@ def load(work, summary_name):
     if report.get('status')!='comparison-only' or report.get('failures'):
         raise ValueError(f'Incomplete or failed finite diagnostic: {path}')
     fields={}
-    for name in ['bare','linear','nonlinear']:
+    for mode,name in enumerate(['bare','linear','nonlinear']):
         run=report['runs'][name]
-        for file,checksum in run.get('input_sha256',run.get('sha256',{})).items():
+        checksums=run.get('input_sha256',run.get('sha256',{}))
+        if not {'request.json','plate.msh'} <= checksums.keys():
+            raise ValueError(f'Missing archived request or mesh checksum: {name}')
+        for file,checksum in checksums.items():
             if digest(work/name/file)!=checksum:
                 raise ValueError(f'Changed archived input/output: {work/name/file}')
+        if json.loads((work/name/'request.json').read_text()) != dict(report['request'],mode=mode):
+            raise ValueError(f'Archived request mismatch: {name}')
         file=work/name/('postprocessed-field.txt' if summary_name=='postprocessed-summary.json' else 'field.txt')
+        # Older summaries only recorded the centre sample and input hashes.
+        if 'field_sha256' in run and digest(file)!=run['field_sha256']:
+            raise ValueError(f'Changed archived field: {file}')
         fields[name]=np.loadtxt(file)
-        if fields[name].shape!=(25,6) or not np.isfinite(fields[name]).all():
-            raise ValueError(f'Invalid field table: {file}')
-        np.testing.assert_allclose(fields[name][:,:3],OBSERVATIONS,atol=1e-14,rtol=0)
-        if abs(fields[name][12,5]-run['centre_bz_t'])>1e-10:
+        validate_field_table(fields[name],OBSERVATIONS)
+        if not abs(fields[name][12,5]-run['centre_bz_t'])<=1e-10:
             raise ValueError('Field table does not match the archived result')
     magnet=magpy.magnet.Cuboid(dimension=(0.005,0.005,0.003),polarization=(0,0,1.34),position=(0,0,0.0028))
     expected=magnet.getB(OBSERVATIONS)
-    if np.linalg.norm(fields['bare'][:,3:]-expected)/np.linalg.norm(expected)>0.05:
+    if not 0 <= report['runs']['bare']['magpylib_vector_error'] <= 0.05 or \
+            np.linalg.norm(fields['bare'][:,3:]-expected)/np.linalg.norm(expected)>0.05:
         raise ValueError('Bare Magpylib field gate failed on archived samples')
     return report,fields
 
@@ -124,9 +132,6 @@ def main():
         for report in forces[tag].values():
             if report['source_summary_sha256']!=digest(work/summary):
                 raise ValueError('Force report belongs to a different field solve')
-        if tag!='coarse':
-            if sources[tag]['runs']['bare']['magpylib_vector_error']>0.05:
-                raise ValueError('Bare Magpylib field gate failed')
         hashes[tag]={'summary':digest(work/summary),'geometry':digest(work/'finite_plate.geo')}
         prefix='force-element' if sources[tag]['request']['backend']=='elmer' else 'force'
         for n in forces[tag]:hashes[tag][f'force_n{n}']=digest(work/f'{prefix}-n{n}.json')

@@ -121,8 +121,11 @@ pub(crate) fn commutation_currents(
     let i_pk = config.max_current_a;
 
     if commutation == CommutationMode::PhaseAOnly {
+        // Legacy patterns may use arbitrary net names. Only those need the
+        // first-slot convention; A/B/C coils can arrive in any layer order.
+        let selected = if phase_labels.contains(&"A") { Some(&"A") } else { phase_labels.first() };
         return phase_labels.iter().map(|label| {
-            if Some(label) == phase_labels.first() { i_pk } else { 0.0 }
+            if Some(label) == selected { i_pk } else { 0.0 }
         }).collect();
     }
 
@@ -251,6 +254,9 @@ mod tests {
         assert!((currents[0] - 1.0).abs() < 1e-9);
         assert!((currents[1] - 0.0).abs() < 1e-9);
         assert!((currents[2] - 0.0).abs() < 1e-9);
+        let layered = commutation_currents(CommutationMode::PhaseAOnly, 0.0,
+            &SimulationInput::default(), 0.0, &["C", "A", "B", "A"]);
+        assert_eq!(layered, [0.0, 1.0, 0.0, 1.0]);
     }
 
     /// Pin the serde wire names (`rename_all = "snake_case"`): the coordinated

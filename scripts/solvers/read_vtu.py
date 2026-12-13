@@ -31,7 +31,14 @@ def _read_vtu(path, name):
     key = name.casefold().replace("_", " ")
     cells = {a.get("Name"): values(a) for a in piece.findall("./Cells/DataArray")}
     offsets = np.r_[0, cells["offsets"]]
-    tetra = np.array([cells["connectivity"][offsets[i]:offsets[i+1]]
+    connectivity = cells["connectivity"]
+    if (len(offsets) != len(cells["types"]) + 1 or offsets[-1] != len(connectivity)
+            or np.any(offsets[1:] <= offsets[:-1]) or not np.issubdtype(offsets.dtype, np.integer)):
+        raise ValueError("Invalid VTU cell offsets")
+    if (not np.issubdtype(connectivity.dtype, np.integer) or np.any(connectivity < 0)
+            or np.any(connectivity >= len(points)) or not np.isfinite(points).all()):
+        raise ValueError("Invalid VTU point coordinates or connectivity")
+    tetra = np.array([connectivity[offsets[i]:offsets[i+1]]
                       for i, kind in enumerate(cells["types"]) if kind == 10])
     if tetra.ndim != 2 or tetra.shape[1] != 4:
         raise ValueError("Expected linear tetrahedra")
@@ -56,11 +63,13 @@ def _vector_mesh(path, modified_ns, size, name):
         entries=re.findall(r'VS\(([^)]+)\)\{([^}]+)\};',Path(path).read_text())
         if not entries:
             raise ValueError('Expected vector tetrahedra in ASCII Gmsh output')
-        data=np.array([np.fromstring(coords+','+field,sep=',') for coords,field in entries])
-        if data.shape[1]!=24 or not np.isfinite(data).all():
+        vertices=np.array([np.fromstring(coords,sep=',') for coords,_ in entries])
+        fields=np.array([np.fromstring(field,sep=',') for _,field in entries])
+        if (vertices.shape[1]!=12 or fields.shape[1]!=12
+                or not np.isfinite(vertices).all() or not np.isfinite(fields).all()):
             raise ValueError('Expected four coordinates and four vectors per tetrahedron')
-        vertices=data[:,:12].reshape(-1,4,3)
-        fields=data[:,12:].reshape(-1,4,3)
+        vertices=vertices.reshape(-1,4,3)
+        fields=fields.reshape(-1,4,3)
     else:
         vertices,fields=_read_vtu(path,name)
     lo, hi = vertices.min(axis=1), vertices.max(axis=1)

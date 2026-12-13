@@ -370,8 +370,9 @@ export class CoilPreviewRenderer {
       const labelY = r.y + tick + 0.0004;
       w.globalAlpha = 0.95;
       w.setLineDash([]);
-      w.strokeStyle = "#a5b4fc"; // indigo-300: ruler line
-      w.fillStyle = "#cbd5e1";
+      const light = typeof document !== "undefined" && document.documentElement.dataset.theme === "light";
+      const rulerColor = light ? "#0369a1" : "#7dd3fc";
+      w.strokeStyle = rulerColor;
       w.lineWidth = 1.4 / s;
       // Double-ended baseline between the two magnet centres.
       w.beginPath();
@@ -384,7 +385,7 @@ export class CoilPreviewRenderer {
       w.lineTo(r.x2, r.y + tick);
       w.stroke();
       // Centre markers at each end.
-      w.fillStyle = "#a5b4fc";
+      w.fillStyle = rulerColor;
       for (const x of [r.x1, r.x2]) {
         w.beginPath();
         w.arc(x, r.y, 0.00035, 0, Math.PI * 2);
@@ -396,7 +397,7 @@ export class CoilPreviewRenderer {
         `${r.label} ${formatMetresMm(r.pitchM)}`,
         (r.x1 + r.x2) / 2,
         labelY,
-        "#cbd5e1",
+        light ? "#334155" : "#cbd5e1",
       );
     }
 

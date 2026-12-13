@@ -4,7 +4,7 @@
     isVisible,
     onToggle,
   }: {
-    layers: { idx: number }[];
+    layers: { idx: number; label: string }[];
     isVisible: (layerIdx: number) => boolean;
     onToggle: (layerIdx: number) => void;
   } = $props();
@@ -25,11 +25,8 @@
           class="accent-emerald-500"
           aria-label={`Show layer ${layer.idx}`}
         />
-        <span
-          class="inline-block w-2.5 h-2.5 rounded-full"
-          style={`background-color: #94a3b8; opacity: ${isVisible(layer.idx) ? 1 : 0.35}`}
-        ></span>
-        <span>Layer {layer.idx}</span>
+        <span class="w-4 border-t-2" class:border-dashed={layer.idx === 1} aria-hidden="true"></span>
+        <span>{layer.label}</span>
       </label>
     {/each}
   </div>

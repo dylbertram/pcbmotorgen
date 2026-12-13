@@ -49,64 +49,43 @@
   <div class="design-settings space-y-3">
     {#if section === "stackup"}
 
-    <BackplanePanel {config} {backplaneAnalysis} {driveBackplane} {cadGeometry} />
+      <BackplanePanel {config} {backplaneAnalysis} {driveBackplane} {cadGeometry} />
     {:else if section === "routing"}
 
-    <!-- Topology (routing pattern + parameters + generator load) and the
-         board/winding fields share one panel so winding geometry can be
-         reviewed and edited side by side. -->
-    <section
-      id="topology-board-heading"
-      aria-label="Routing"
-    >
-      <div class="space-y-3">
+      <section id="topology-board-heading" class="space-y-3" aria-label="Routing">
         <RoutingSourcePanel {config} cadGeometryActive={cadGeometry !== null} cadSourceFileName={cadGeometry?.source_file_name} {onImportCad} {onUseGenerated} />
-        <RoutingOrientationPanel {config} geometry={cadGeometry} {onGeometryChange} />
-        <DesignConstraints {config} {motion} {measuredTrace} {routingDimensions} />
         {#if cadGeometry}
           <div
-            class="rounded-md border border-sky-500/30 bg-sky-500/5 px-3 py-3"
+            class="text-xs text-slate-300"
             role="group"
             aria-label="Imported CAD pattern"
           >
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-sky-300">Imported paths are active. Choose a generator to replace them.</p>
+            <dl class="mt-2 grid grid-cols-3 gap-2">
               <div>
-                <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Routing source
-                </p>
-                <p class="mt-0.5 text-sm font-medium text-sky-200">Imported CAD pattern</p>
-              </div>
-              <span class="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-sky-200">
-                Imported
-              </span>
-            </div>
-            <p class="mt-2 text-[11px] leading-relaxed text-slate-400">
-               Imported paths are active. Edit trace and via sizes below, or choose a generator to replace them.
-            </p>
-            <dl class="mt-3 grid grid-cols-3 gap-2 border-t border-slate-700/70 pt-2">
-              <div>
-                <dt class="text-[10px] text-slate-500">Copper layers</dt>
+                <dt>Copper layers</dt>
                 <dd class="font-mono text-xs text-slate-200">{cadGeometry.layer_z_mm.length}</dd>
               </div>
               <div>
-                <dt class="text-[10px] text-slate-500">Trace elements</dt>
+                <dt>Trace elements</dt>
                 <dd class="font-mono text-xs text-slate-200">
                   {cadGeometry.routing.segments.length + cadGeometry.routing.curves.length + (cadGeometry.routing.splines?.length ?? 0)}
                 </dd>
               </div>
               <div>
-                <dt class="text-[10px] text-slate-500">Vias</dt>
+                <dt>Vias</dt>
                 <dd class="font-mono text-xs text-slate-200">{cadGeometry.routing.vias.length}</dd>
               </div>
             </dl>
           </div>
         {/if}
+        <RoutingOrientationPanel {config} geometry={cadGeometry} {onGeometryChange} />
+        <DesignConstraints {config} {motion} {measuredTrace} {routingDimensions} />
         <TracesBoardPanel {config} traceWidthMm={cadGeometry?.trace_width_mm}
           onTraceWidthChange={cadGeometry && onGeometryChange ? (width) => {
             if (cadGeometry) onGeometryChange?.({ ...cadGeometry, trace_width_mm: width });
            } : undefined} />
-      </div>
-    </section>
+      </section>
 
     {:else if section === "magnets"}
       <MagnetsPanel {config} />

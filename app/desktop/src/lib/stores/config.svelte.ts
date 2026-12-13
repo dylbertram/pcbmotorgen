@@ -33,6 +33,18 @@ import { DEFAULT_ROUTING_ORIENTATION, type RoutingOrientation, type RoutingFlip 
 
 const mmToMetres = (value: number): number => value / 1000;
 
+// All documents share the native registry. Finish registration before listing it.
+let pluginStartup: Promise<void> | undefined;
+async function registerInstalledPlugins(): Promise<void> {
+  try {
+    const errors = await loadInstalledPlugins();
+    if (errors.length) console.warn("[plugins] Failed to load installed plugins:", errors);
+  } catch (error) {
+    console.warn("[plugins] loadInstalledPlugins failed:", error);
+    pluginStartup = undefined;
+  }
+}
+
 export class ConfigStore {
   constructor() {
     Object.assign(this, readPreferences().rules);
@@ -274,36 +286,14 @@ export class ConfigStore {
     }
   }
 
-  /**
-   * Load the routing patterns the backend can generate and populate
-   * `routing_patterns`. Call during app init; failures are swallowed so a
-   * missing backend leaves an empty list (the selector shows "Loading…"
-   * until the list is populated).
-   */
   async loadRoutingPatterns(): Promise<void> {
+    await (pluginStartup ??= registerInstalledPlugins());
     try {
       this.routing_patterns = await listRoutingPatterns();
-    } catch {
-      // backend unavailable or errored — keep the current (possibly empty) list
+    } catch (error) {
+      console.warn("Could not refresh routing patterns:", error);
     }
-    // The catalog carries the pattern-declared layer ranges: re-constrain
-    // the selected layer count now that the metadata is available.
     this.constrainLayersToPattern();
-    // Startup re-registration: reload patterns first, then re-register any
-    // persisted plugins so the freshly-loaded catalog includes them. Errors
-    // are per-plugin strings (empty = all ok); surface as a console warn so a
-    // broken persisted plugin doesn't break startup but is still observable.
-    try {
-      const loadErrors = await loadInstalledPlugins();
-      if (loadErrors.length > 0) {
-        console.warn(
-          `[plugins] ${loadErrors.length} installed plugin(s) failed to load:`,
-          loadErrors,
-        );
-      }
-    } catch (e) {
-      console.warn("[plugins] loadInstalledPlugins failed:", e);
-    }
   }
 
   /**
@@ -324,17 +314,15 @@ export class ConfigStore {
       if (this.routing_pattern !== patternId) return;
       this.routing_param_defs = defs;
     } catch {
-      // Backend unavailable or errored; clear the parameter definitions.
-      this.routing_param_defs = [];
+      if (this.routing_pattern === patternId) this.routing_param_defs = [];
       return;
     }
-    const userSet = new Set(Object.keys(this.routing_params));
     for (const def of this.routing_param_defs) {
       // An absent termination parameter can mean legacy closed copper, even
       // when the editable schema's default is Delta. Leave it absent so the
       // generator's declared missing-value behavior remains authoritative.
       if (this.generatorEndType?.kind === "parameter" && def.key === this.generatorEndType.key) continue;
-      if (!userSet.has(def.key)) {
+      if (!Object.hasOwn(this.routing_params, def.key)) {
         this.routing_params[def.key] = def.default;
       }
     }

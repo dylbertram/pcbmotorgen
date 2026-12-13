@@ -28,7 +28,7 @@
 
   let revision = $state(0);
   const job = new MovePowerJob(() => { revision += 1; });
-  onDestroy(() => job.dispose());
+  onDestroy(() => { attempt++; job.dispose(); });
 
   function designDefaults(): MoveDesignDefaults {
     return {
@@ -56,7 +56,7 @@
   let exportOpen = $state(false);
 
   const hasStack = $derived(!!input.config.backplane && (input.config.backplane.layers.length > 0 || input.config.backplane.housing != null));
-  let excludeStack = $state(untrack(() => !!input.config.backplane && (input.config.backplane.layers.length > 0 || input.config.backplane.housing != null)));
+  let excludeStack = $state(untrack(() => hasStack));
 
   const status = $derived.by(() => { revision; return job.status; });
   const jobError = $derived.by(() => { revision; return job.error; });
@@ -86,26 +86,28 @@
   const canCalculate = $derived(input.native && input.topology === "linear" && issues.length === 0 && (!hasStack || excludeStack) && !pending);
   const savedCustomLoss = $derived(!!config.power_move?.loss_model && config.power_move.loss_model.basis !== "engineering_estimate");
 
-  // Editing the visible move invalidates a previous result and its exports.
-  let editFingerprint = untrack(() => JSON.stringify($state.snapshot(form)));
+  // The winding lookup runs before the cancellable move job. Both stages
+  // must belong to the same draft, driver and geometry.
+  const draftKey = $derived(JSON.stringify([form, design, input.config, input.driveSettings,
+    input.cadGeometry, input.topology, input.native, excludeStack]));
+  let editFingerprint = untrack(() => draftKey);
   let savedFingerprint = untrack(() => JSON.stringify(config.power_move ?? null));
   $effect(() => {
-    const fingerprint = JSON.stringify($state.snapshot(form));
-    if (fingerprint === editFingerprint) return;
-    editFingerprint = fingerprint;
+    const saved = JSON.stringify(config.power_move ?? null);
+    if (saved === savedFingerprint && draftKey === editFingerprint) return;
+    if (saved !== savedFingerprint) {
+      savedFingerprint = saved;
+      form = config.power_move ? moveFormFromRequest(config.power_move, designDefaults()) : defaultMoveForm(designDefaults());
+    }
+    editFingerprint = draftKey;
+    attempt++;
+    preparing = false;
+    preparingLabel = "";
     job.setInputs(null);
     error = "";
     fallbackNote = "";
     message = "";
-  });
-  $effect(() => {
-    const fingerprint = JSON.stringify(config.power_move ?? null);
-    if (fingerprint === savedFingerprint) return;
-    savedFingerprint = fingerprint;
-    form = config.power_move ? moveFormFromRequest(config.power_move, designDefaults()) : defaultMoveForm(designDefaults());
-    editFingerprint = JSON.stringify($state.snapshot(form));
-    job.setInputs(null);
-    message = "";
+    saveFailure = "";
   });
 
   async function calculate(): Promise<void> {
@@ -114,13 +116,13 @@
     fallbackNote = "";
     message = "";
     const generation = ++attempt;
+    job.setInputs(null);
     preparing = true;
     preparingLabel = "Reading the active winding";
     try {
       const request = buildMoveRequest(form, { design });
       const cfg = analysisConfig;
-      const kf = input.sweep && input.sweep.current_a > 0 ? Math.abs(input.sweep.mean_thrust_n) / input.sweep.current_a : null;
-      const analysis = await analyzeDrive(cfg, input.driveSettings, kf, input.cadGeometry);
+      const analysis = await analyzeDrive(cfg, input.driveSettings, null, input.cadGeometry);
       if (generation !== attempt) return;
       preparingLabel = "Building the move estimate";
       try {
@@ -189,7 +191,7 @@
       : kind === "md" ? moveReportMarkdown(s, reportMeta(r))
       : kind === "trace" ? moveTraceCsv(ri)
       : kind === "electrical" ? phaseElectricalCsv(r.result.drive)
-      : kind === "force" ? (input.sweep ? forceSweepCsv(input.sweep) : null)
+      : kind === "force" ? (ri.sweep ? forceSweepCsv(ri.sweep) : null)
       : kind === "model" ? powerModelSnapshot(ri)
       : powerRequirementsCsv(powerRequirements(ri));
     if (content === null) return;
@@ -216,7 +218,7 @@
   <header class="space-y-1">
     <h2 class="text-base font-semibold text-slate-100">Move &amp; power</h2>
     <p class="max-w-3xl text-xs leading-relaxed text-slate-400">
-      Calculate peak and average power, energy and supply current from the active copper. The design's mass and friction are used unless you edit the load. The move starts and stops smoothly at zero speed. Nothing is stored until you calculate.
+      Calculate peak and average power, energy and supply current from the active copper. The move uses the design load and zero start and end speeds by default. Calculate saves the move settings.
     </p>
   </header>
 
@@ -324,7 +326,7 @@
             ["md", "Report (Markdown)"], ["trace", "Move time series CSV"], ["electrical", "Winding electrical CSV"],
             ["force", "Force sweep CSV"], ["model", "Reproducibility JSON"], ["requirements", "Requirements CSV"],
           ] as const as [kind, label] (kind)}
-            <button type="button" disabled={saving} onclick={() => save(kind)} class="rounded border border-slate-600 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">{label}</button>
+            <button type="button" disabled={saving || (kind === "force" && !reportInput?.sweep)} onclick={() => save(kind)} class="rounded border border-slate-600 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">{label}</button>
           {/each}
         </div>
       {/if}

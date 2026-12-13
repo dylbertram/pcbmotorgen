@@ -79,16 +79,8 @@ pub fn evaluate_routed_move(
                 .into(),
         );
     }
-    if ![
-        settings.outer_copper_oz,
-        settings.inner_copper_oz,
-        settings.via_plating_m,
-        settings.pwm_hz,
-    ]
-    .into_iter()
-    .all(positive)
-        || !settings.winding_temp_c.is_finite()
-        || !positive(crate::drive::rho_cu_at(settings.winding_temp_c))
+    settings.validate_copper(sim)?;
+    if !positive(settings.pwm_hz)
         || !nonnegative(settings.series_inductance_h)
         || !nonnegative(settings.driver.rds_on_ohm)
         || ![

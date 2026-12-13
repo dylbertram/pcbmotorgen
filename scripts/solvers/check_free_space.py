@@ -118,6 +118,18 @@ def run(command, work, log, *, new_process_group=True, memory_limit_bytes=None):
     return time.monotonic() - start
 
 
+def validate_field_table(table, observations):
+    if table.shape != (len(observations), 6) or not np.isfinite(table).all():
+        raise ValueError("Invalid field table")
+    if not np.allclose(table[:, :3], observations, atol=1e-14, rtol=0):
+        raise ValueError("Field samples do not match the requested observation points")
+
+
+def require_getdp_convergence(log):
+    if "CONVERGED_" not in log or "DIVERGED_" in log:
+        raise ValueError("Missing or failed linear convergence evidence")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gmsh", required=True, type=Path)
@@ -130,7 +142,7 @@ def main():
     args = parser.parse_args()
     if bool(args.getdp) == bool(args.elmer) or (args.elmer and not args.elmergrid):
         parser.error("choose --getdp, or --elmer with --elmergrid")
-    if not 0 < args.fine_mesh < args.coarse_mesh:
+    if not 0 < args.fine_mesh < args.coarse_mesh < math.inf:
         parser.error("mesh sizes must be positive, with fine smaller than coarse")
     work = args.work.resolve()
     work.mkdir(parents=True, exist_ok=True)
@@ -142,6 +154,8 @@ def main():
     else:
         report["versions"]["elmer_sha256"] = hashlib.sha256(args.elmer.read_bytes()).hexdigest()
     magnet = magpy.magnet.Cuboid(dimension=(0.005, 0.005, 0.003), polarization=(0, 0, 1.34), position=(0, 0, 0.002))
+    observations = np.column_stack([np.linspace(-0.003, 0.003, 25), np.zeros((25, 2))])
+    reference = magnet.getB(observations)
     fields = {}
     failures = []
     for tag, size, radius in [("coarse", args.coarse_mesh, 0.03), ("fine", args.fine_mesh, 0.03), ("domain", args.fine_mesh, 0.045)]:
@@ -155,21 +169,20 @@ def main():
             solve_time = run([str(args.getdp.resolve()), "cuboid.pro", "-msh", "cuboid.msh", "-solve", "SolvePM", "-v", "4",
                               "-ksp_type", "cg", "-pc_type", "gamg", "-ksp_rtol", "1e-10", "-ksp_max_it", "2000",
                               "-ksp_converged_reason", "-ksp_error_if_not_converged"], job, "solve.log")
-            assert "CONVERGED_" in (job / "solve.log").read_text(), "No linear convergence evidence"
+            require_getdp_convergence((job / "solve.log").read_text())
             table = np.loadtxt(job / "field.txt")
         else:
             run([str(args.elmergrid.resolve()), "14", "2", "cuboid.msh", "-out", "mesh", "-autoclean"], job, "convert.log")
             solve_time = run([str(args.elmer.resolve()), "cuboid.sif"], job, "solve.log")
             files = list(job.glob("**/fields*.vtu"))
-            assert len(files) == 1, files
-            observations = np.column_stack([np.linspace(-0.003, 0.003, 25), np.zeros((25, 2))])
+            if len(files) != 1:
+                raise ValueError(f"Expected one Elmer field file, got {files}")
             table = np.column_stack([observations, sample_vector(files[0], observations)])
             np.savetxt(job / "field.txt", table)
-        assert table.shape == (25, 6), table.shape
-        reference = magnet.getB(table[:, :3])
+        validate_field_table(table, observations)
         fields[tag] = table[:, 3:]
         error = np.linalg.norm(fields[tag] - reference) / np.linalg.norm(reference)
-        if not np.all(np.isfinite(table)) or error > 0.05:
+        if not math.isfinite(error) or error > 0.05:
             failures.append(f"{tag}: relative field norm error {error:.3%} > 5%")
         report["runs"][tag] = {"mesh_m": size, "air_radius_m": radius, "relative_field_norm_error": error,
                                 "mesh_seconds": mesh_time, "solve_seconds": solve_time,
@@ -180,7 +193,7 @@ def main():
     for tag, other in [("mesh", "coarse"), ("domain", "domain")]:
         change = np.linalg.norm(fields[other] - fields["fine"]) / np.linalg.norm(fields["fine"])
         report[tag + "_relative_change"] = change
-        if change > 0.02:
+        if not math.isfinite(change) or change > 0.02:
             failures.append(f"{tag} refinement: field norm change {change:.3%} > 2%")
     report["failures"] = failures
     report["status"] = "failed" if failures else "passed"

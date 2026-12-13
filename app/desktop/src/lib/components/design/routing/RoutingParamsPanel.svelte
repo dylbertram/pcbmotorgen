@@ -7,26 +7,21 @@
   let { config }: { config: ConfigStore } = $props();
   const defs = $derived(config.routing_param_defs.filter((def) => def.key !== "connection" && !(config.generatorEndType?.kind === "parameter" && def.key === config.generatorEndType.key)));
 
-  /** Current value for a def, falling back to its declared default. */
   function valueFor(def: RoutingParamDef): number {
     const value = config.routing_params[def.key];
     return typeof value === "number" && Number.isFinite(value) ? value : def.default;
   }
 
-  function onParamInput(def: RoutingParamDef, value: number): void {
-    if (!Number.isFinite(value)) return;
-    config.setRoutingParam(def.key, value);
-  }
 </script>
 
 <div class="space-y-2">
   {#if defs.length === 0}
     <p class="text-xs text-slate-400">No pattern settings.</p>
   {:else}
-    <div class="routing-fields grid gap-x-3 gap-y-2" role="list">
+    <div class="routing-fields grid gap-x-3 gap-y-2">
       {#each defs as def (def.key)}
         <label class="min-w-0">
-          <span class="flex items-center justify-between gap-2">
+          <span class="flex flex-wrap items-center justify-between gap-2">
             <span class="min-w-0 text-xs text-slate-300">
               {def.label}
               {#if def.description || def.min !== undefined || def.max !== undefined}
@@ -40,9 +35,9 @@
               <select
                 id={`routing-param-${def.key}`}
                 aria-label={def.label}
-                class="w-32 shrink-0 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-emerald-200"
+                class="min-h-8 max-w-full rounded-md border border-slate-700 bg-slate-800 px-2 text-xs text-emerald-200 hover:border-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                 value={valueFor(def)}
-                onchange={(event) => onParamInput(def, Number(event.currentTarget.value))}
+                onchange={(event) => config.setRoutingParam(def.key, Number(event.currentTarget.value))}
               >
                 {#each def.options as option (option.value)}
                   <option value={option.value}>{option.label}</option>
@@ -58,8 +53,8 @@
                 max={def.max}
                 multipleOf={def.multiple_of ?? undefined}
                 ariaLabel={def.label}
-                class="w-24 shrink-0 bg-slate-900 px-2 py-1 text-xs font-mono text-emerald-200"
-                onCommit={(value) => onParamInput(def, value)}
+                class="w-24 shrink-0 px-2 py-1 text-xs font-mono text-emerald-200"
+                onCommit={(value) => config.setRoutingParam(def.key, value)}
               />
             {/if}
           </span>

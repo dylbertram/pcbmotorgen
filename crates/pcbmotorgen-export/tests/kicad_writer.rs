@@ -15,8 +15,10 @@ use pcbmotorgen_export::{
     mm_to_nm, via_pad_diameter_nm,
 };
 use pcbmotorgen_export::proto::board::types::{Track, Via, ViaType};
+use pcbmotorgen_export::proto::board::commands::BoardEnabledLayersResponse;
 use pcbmotorgen_export::proto::common::commands::{
     BeginCommitResponse, CommitAction, CreateItemsResponse, EndCommit, EndCommitResponse,
+    ItemCreationResult, ItemStatus,
 };
 use pcbmotorgen_export::proto::common::types::{
     document_specifier, DocumentSpecifier, DocumentType, Kiid,
@@ -71,6 +73,56 @@ fn braid_coils(num_layers: u32) -> Vec<PhaseCoil> {
 /// Convert a braid coil set to board items using the braid specs.
 fn braid_items(coils: &[PhaseCoil], num_layers: u32) -> Vec<Any> {
     coils_to_board_items(coils, num_layers, &braid_rules(), BRAID_ACTIVE_AREA_MM)
+}
+
+fn layer_pair_coils() -> Vec<PhaseCoil> {
+    let segments = (0..4).map(|layer| pcbmotorgen_routing::model::RouteSegment {
+        start: pcbmotorgen_routing::Point::new(layer as f64, 0.0),
+        end: pcbmotorgen_routing::Point::new(layer as f64, 1.0),
+        layer,
+        net: "A".into(),
+        is_active: true,
+    }).collect();
+    let vias = [(0, 1), (3, 2), (1, 2), (3, 0)].into_iter().enumerate()
+        .map(|(index, (from_layer, to_layer))| pcbmotorgen_routing::Via {
+            position: pcbmotorgen_routing::Point::new(index as f64, 0.0),
+            from_layer,
+            to_layer,
+            net: "A".into(),
+        }).collect();
+    pcbmotorgen_routing::routing_result_to_phase_coils(
+        &pcbmotorgen_routing::RoutingResult { segments, vias, ..Default::default() },
+        "span-test",
+    )
+}
+
+#[test]
+fn scoped_vias_and_tracks_follow_the_same_physical_layer_order() {
+    use BoardLayer::{BlBCu, BlFCu, BlIn1Cu, BlIn2Cu};
+    use ViaType::{VtBlind, VtBuried, VtThrough};
+
+    let items = coils_to_board_items(&layer_pair_coils(), 4, &braid_rules(), 0.0);
+    let tracks: Vec<_> = items.iter().filter(|item| item.type_url.ends_with(".Track"))
+        .map(|item| Track::decode(item.value.as_slice()).unwrap().layer)
+        .collect();
+    assert_eq!(tracks, [BlBCu, BlIn2Cu, BlIn1Cu, BlFCu].map(|layer| layer as i32));
+    let mut vias: Vec<_> = items.iter().filter(|item| item.type_url.ends_with(".Via"))
+        .map(|item| Via::decode(item.value.as_slice()).unwrap())
+        .collect();
+    vias.sort_by_key(|via| via.position.as_ref().unwrap().x_nm);
+    assert_eq!(vias.len(), 4);
+    for (via, (via_type, start, end, layers)) in vias.into_iter().zip([
+        (VtBlind, BlIn2Cu, BlBCu, vec![BlBCu, BlIn2Cu]),
+        (VtBlind, BlFCu, BlIn1Cu, vec![BlIn1Cu, BlFCu]),
+        (VtBuried, BlIn1Cu, BlIn2Cu, vec![BlIn2Cu, BlIn1Cu]),
+        (VtThrough, BlFCu, BlBCu, vec![BlBCu, BlIn2Cu, BlIn1Cu, BlFCu]),
+    ]) {
+        assert_eq!(via.r#type, via_type as i32);
+        let stack = via.pad_stack.unwrap();
+        let drill = stack.drill.unwrap();
+        assert_eq!((drill.start_layer, drill.end_layer), (start as i32, end as i32));
+        assert_eq!(stack.layers, layers.into_iter().map(|layer| layer as i32).collect::<Vec<_>>());
+    }
 }
 
 fn pack_any<T: Message>(type_url: &str, msg: &T) -> Any {
@@ -301,6 +353,7 @@ struct SequencedMockTransport {
     responses: Vec<Vec<u8>>,
     sent_requests: Vec<Vec<u8>>,
     call_index: usize,
+    expected_end_action: Option<CommitAction>,
 }
 
 impl SequencedMockTransport {
@@ -309,12 +362,21 @@ impl SequencedMockTransport {
             responses,
             sent_requests: Vec::new(),
             call_index: 0,
+            expected_end_action: None,
         }
     }
 }
 
 impl KicadTransport for SequencedMockTransport {
     fn send_and_recv(&mut self, request_bytes: &[u8]) -> Result<Vec<u8>, KiCadError> {
+        if let Some(action) = self.expected_end_action {
+            let request = pcbmotorgen_export::ApiRequest::decode(request_bytes).unwrap();
+            let message = request.message.unwrap();
+            if message.type_url.ends_with(".EndCommit") {
+                assert_eq!(EndCommit::decode(message.value.as_slice()).unwrap().action, action as i32);
+                self.expected_end_action = None;
+            }
+        }
         self.sent_requests.push(request_bytes.to_vec());
         let resp = self
             .responses
@@ -323,6 +385,48 @@ impl KicadTransport for SequencedMockTransport {
             .unwrap_or_default();
         self.call_index += 1;
         Ok(resp)
+    }
+}
+
+#[test]
+fn scoped_via_write_drops_the_commit_if_kicad_changes_a_span() {
+    let coils = layer_pair_coils();
+    for change_span in [false, true] {
+        let items = coils_to_board_items(&coils, 4, &braid_rules(), 0.0);
+        let mut created_items: Vec<_> = items.iter().cloned().map(|item| ItemCreationResult {
+            status: Some(ItemStatus { code: 1, error_message: String::new() }),
+            item: Some(item),
+        }).collect();
+        if change_span {
+            let item = created_items.iter_mut().filter_map(|result| result.item.as_mut())
+                .find(|item| item.type_url.ends_with(".Via")).unwrap();
+            let mut via = Via::decode(item.value.as_slice()).unwrap();
+            via.pad_stack.as_mut().unwrap().drill.as_mut().unwrap().start_layer = BoardLayer::BlFCu as i32;
+            item.value = via.encode_to_vec();
+        }
+        let responses = vec![
+            build_ok_response(pack_any(
+                "type.googleapis.com/kiapi.board.commands.BoardEnabledLayersResponse",
+                &BoardEnabledLayersResponse { copper_layer_count: 4, ..Default::default() },
+            )),
+            build_ok_response(pack_any(BEGIN_COMMIT_RESPONSE_URL, &BeginCommitResponse {
+                id: Some(Kiid { value: "span-commit".into() }),
+            })),
+            build_ok_response(pack_any(CREATE_ITEMS_RESPONSE_URL, &CreateItemsResponse {
+                header: None, status: 1, created_items,
+            })),
+            build_ok_response(pack_any(END_COMMIT_RESPONSE_URL, &empty_end_commit_response())),
+        ];
+        let mut transport = SequencedMockTransport::new(responses);
+        transport.expected_end_action = Some(if change_span { CommitAction::CmaDrop } else { CommitAction::CmaCommit });
+        let mut client = KiCadClient::with_transport(Box::new(transport), Some("test"), 2000);
+        let mut board = pcbmotorgen_export::BoardHandle::new(&mut client, pcb_document("motor.kicad_pcb"));
+        let result = board.write_coils(&coils, 4, &braid_rules(), 0.0);
+        if change_span {
+            assert!(result.unwrap_err().to_string().contains("coil write was rolled back"));
+        } else {
+            assert_eq!(result.unwrap().items_created as usize, items.len());
+        }
     }
 }
 
@@ -586,22 +690,20 @@ fn test_board_handle_write_coils_dry_run_does_not_call_commit() {
 }
 
 #[test]
-fn four_layer_pair_vias_are_rejected_before_any_live_or_dry_run_ipc() {
+fn generated_four_layer_braid_previews_and_refuses_a_mismatched_live_stack() {
     let coils = braid_coils(4);
-    assert!(!coils.is_empty());
-    for dry_run in [false, true] {
-        // Any IPC call would exhaust this transport and fail with a different
-        // error. The span check must run before even querying the board name.
-        let transport = SequencedMockTransport::new(Vec::new());
-        let mut client = KiCadClient::with_transport(Box::new(transport), Some("test"), 2000);
-        let mut board = pcbmotorgen_export::BoardHandle::new(&mut client, pcb_document("span-check.kicad_pcb"));
-        let error = if dry_run {
-            board.write_coils_dry_run(&coils, 4, &braid_rules(), BRAID_ACTIVE_AREA_MM)
-        } else {
-            board.write_coils(&coils, 4, &braid_rules(), BRAID_ACTIVE_AREA_MM)
-        }.unwrap_err();
-        assert!(error.to_string().contains("supports through vias only"), "{error}");
-    }
+    let response = build_ok_response(pack_any(
+        "type.googleapis.com/kiapi.board.commands.BoardEnabledLayersResponse",
+        &BoardEnabledLayersResponse { copper_layer_count: 2, ..Default::default() },
+    ));
+    let transport = SequencedMockTransport::new(vec![response]);
+    let mut client = KiCadClient::with_transport(Box::new(transport), Some("test"), 2000);
+    let mut board = pcbmotorgen_export::BoardHandle::new(&mut client, pcb_document("span-check.kicad_pcb"));
+    let preview = board.write_coils_dry_run(&coils, 4, &braid_rules(), BRAID_ACTIVE_AREA_MM).unwrap();
+    assert!(preview.items_attempted > 0);
+    assert_eq!(preview.items_created, 0);
+    let error = board.write_coils(&coils, 4, &braid_rules(), BRAID_ACTIVE_AREA_MM).unwrap_err();
+    assert!(error.to_string().contains("open board has 2 copper layers"), "{error}");
 }
 
 // ---------------------------------------------------------------------------

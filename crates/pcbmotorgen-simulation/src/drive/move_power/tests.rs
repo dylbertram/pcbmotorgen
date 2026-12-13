@@ -525,6 +525,19 @@ fn quintic_matches_explicit_endpoint_velocities_and_zero_acceleration() {
 }
 
 #[test]
+fn reversal_between_positive_samples_withholds_source_demand() {
+    let mut p = profile();
+    p.initial_velocity_m_s = 0.004;
+    p.final_velocity_m_s = 0.031;
+    p.time_step_s = 0.25;
+    let r = evaluate_move(&p, &electrical()).unwrap();
+    assert!(r.samples.iter().all(|s| s.velocity_m_s > 0.0));
+    assert!(trajectory(&p, 0.32).1 < 0.0);
+    assert!(r.source.is_none() && !r.feasible);
+    assert!(r.limiting_factors.iter().any(|s| s.contains("Internal reversal")));
+}
+
+#[test]
 fn internal_reversal_is_not_smoothed_into_a_fictitious_friction_transient() {
     let mut p = profile();
     p.initial_velocity_m_s = -0.01;

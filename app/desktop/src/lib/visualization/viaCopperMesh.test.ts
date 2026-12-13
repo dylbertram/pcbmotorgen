@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeometry } from "three";
 import { annularPadsGeometry, viaBarrelsGeometry, type CopperPad } from "./viaCopperMesh";
 import { rectangularCopperGeometry } from "./copperMesh";
-import { buildCoilScene, connectedViaPads } from "./coilScene";
+import { buildCoilScene, viaPads } from "./coilScene";
 
 const pad = (y = 0, thickness = .035): CopperPad => ({point:new Vector3(0,y,0),thickness,layer:0,net:"A"});
 function hits(geometry:BufferGeometry, origin:Vector3, direction=new Vector3(0,-1,0)) {
@@ -18,7 +18,7 @@ describe("physical via copper",()=>{
     const scene=buildCoilScene({trace_width_mm:.2,layer_z_mm:[0,-.16,-.32,-.48,-.64,-.8],routing:{format_version:2,
       segments:[0,2,5].map(layer=>({start:{x:0,y:0},end:{x:1,y:0},layer,net:"A",is_active:true})),curves:[],
       vias:[{position:{x:0,y:0},from_layer:0,to_layer:5,net:"A"}]}})!;
-    const pads=connectedViaPads(scene,scene.paths,.4*scene.scale);
+    const pads=viaPads(scene,scene.paths,.4*scene.scale);
     const rings=annularPadsGeometry(pads,.4*scene.scale,.2*scene.scale);
     const barrel=viaBarrelsGeometry(scene.vias,.2*scene.scale,.025*scene.scale);
     for(let layer=0;layer<6;layer++){

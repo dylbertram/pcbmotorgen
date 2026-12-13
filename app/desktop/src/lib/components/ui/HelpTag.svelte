@@ -55,6 +55,7 @@
     </Tooltip.Trigger>
     <Tooltip.Portal>
       <Tooltip.Content
+        strategy="fixed"
         role="tooltip"
         side="top"
         sideOffset={6}

@@ -22,7 +22,7 @@ export class SimulationVisualizationController {
     try {
       const report = await this.transport(input, request);
       if (generation !== this.generation) return;
-      validateVisualization(report, request);
+      validateVisualization(report, request, input.drive?.winding_temp_c);
       this.update({ phase: "ready", report, error: null });
     } catch (error) {
       if (generation === this.generation) this.update({ phase: "failed", report: null, error: String(error) });

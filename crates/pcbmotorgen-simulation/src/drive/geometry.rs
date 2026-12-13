@@ -124,6 +124,8 @@ pub fn solve_network(net: &PhaseNetwork, edge_r: &[f64]) -> NetworkSolution {
     if n == 0 || net.terminal.is_empty() || net.star.is_empty()
         || edge_r.len() != net.edges.len()
         || edge_r.iter().any(|r| !r.is_finite() || *r < 0.0)
+        || net.terminal.iter().chain(&net.star).any(|&node| node >= n)
+        || net.edges.iter().any(|edge| edge.a >= n || edge.b >= n)
         || net.terminal.iter().any(|t| net.star.contains(t)) {
         return fail;
     }
@@ -363,7 +365,8 @@ pub fn extract_phase_networks(routing: &RoutingResult) -> Vec<PhaseNetwork> {
 
 /// As [`extract_phase_networks`], but a net listed in `picked` uses those
 /// IN/OUT endpoints as its terminal and star buses instead of the inferred
-/// ones. Picks that do not land on the net's copper are ignored.
+/// ones. A stale pick invalidates the whole bus rather than silently
+/// selecting different terminals or dropping one parallel strand.
 pub fn extract_phase_networks_with_terminals(
     routing: &RoutingResult,
     picked: &BTreeMap<String, Vec<TerminalPair>>,
@@ -412,14 +415,10 @@ pub fn extract_phase_networks_with_terminals(
                     let (x, y) = snap(t.position);
                     b.nodes.get(&(t.layer, x, y)).copied()
                 };
-                let ins: Vec<usize> = pairs.iter().filter_map(|p| node(&p.input)).collect();
-                let outs: Vec<usize> = pairs.iter().filter_map(|p| node(&p.output)).collect();
-                (ins, outs)
+                pairs.iter().map(|p| Some((node(&p.input)?, node(&p.output)?)))
+                    .collect::<Option<Vec<_>>>().unwrap_or_default().into_iter().unzip()
             });
-            let (terminal, star) = match explicit {
-                Some((ins, outs)) if !ins.is_empty() && !outs.is_empty() => (ins, outs),
-                _ => find_terminals(&b, pos),
-            };
+            let (terminal, star) = explicit.unwrap_or_else(|| find_terminals(&b, pos));
             PhaseNetwork {
                 net,
                 node_count: n,

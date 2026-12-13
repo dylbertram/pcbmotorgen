@@ -14,6 +14,28 @@ const geometry: SensorGeometry = {
   }],
 };
 
+test("sensor preview uses the edited ring, drill and plating", async ({ page }) => {
+  await page.route("**/src/lib/ipc/sensor.ts", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `export async function generateSensorGeometry(config) {
+      const result = ${JSON.stringify(geometry)};
+      const { via_size_mm, via_drill_mm, via_plating_um } = config;
+      Object.assign(result.nets[0], { via_size_mm, via_drill_mm, via_plating_um, vias: [{position: {x: 2, y: 1}}] });
+      return result;
+    }
+    export async function exportSensorDxf() {}
+    export async function writeSensorToBoard() {}`,
+  }));
+  await gotoDesignApp(page);
+  await page.getByRole("button", { name: "New coil file", exact: true }).click();
+  await page.getByRole("dialog", { name: "New coil file" }).getByRole("button", { name: /^Sensor coil/ }).click();
+  await page.locator("#sensor-rx-via-drill").fill("0.3");
+  await page.locator("#sensor-rx-via-ring").fill("0.25");
+  await page.locator("#sensor-via-plating").fill("50");
+  const circles = page.getByRole("img", { name: "Generated two-layer induction position sensor traces" }).locator("circle");
+  await expect.poll(() => circles.evaluateAll(nodes => nodes.map(node => Number(Number(node.getAttribute("r")).toFixed(4))))).toEqual([0.4, 0.2, 0.15]);
+});
+
 test("sensor curves stay curved in inline and expanded previews", async ({ page }) => {
   await page.route("**/src/lib/ipc/sensor.ts", (route) => route.fulfill({
     contentType: "application/javascript",

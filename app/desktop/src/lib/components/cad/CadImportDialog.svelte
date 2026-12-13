@@ -68,16 +68,21 @@
   let traceWidthText = $derived(traceWidthDraft ?? "");
   let traceWidthParsed = $derived(parseNumberDraft(traceWidthText));
   let traceWidthOverride = $derived(traceWidthText.trim() === "" ? null : traceWidthParsed);
-  let traceWidth = $derived(traceWidthOverride ?? config.trace_width_mm);
+  const defaultWidth = $derived(coilType === "sensor" ? sensor.config.trace_width_mm : config.trace_width_mm);
+  const defaultDrill = $derived(coilType === "sensor" ? sensor.config.via_drill_mm : config.min_via_drill_mm);
+  const defaultRing = $derived(coilType === "sensor"
+    ? Number(((sensor.config.via_size_mm - defaultDrill) / 2).toFixed(12))
+    : config.min_via_annular_ring_mm);
+  let traceWidth = $derived(traceWidthOverride ?? defaultWidth);
   let traceWidthValid = $derived(traceWidthText.trim() === "" || (traceWidthParsed !== null && traceWidthParsed > 0));
   let viaDrillDraft = $state<string | null>(null);
-  let viaDrillText = $derived(viaDrillDraft ?? String(config.min_via_drill_mm));
+  let viaDrillText = $derived(viaDrillDraft ?? String(defaultDrill));
   let viaDrillParsed = $derived(parseNumberDraft(viaDrillText));
-  let viaDrill = $derived(viaDrillParsed ?? config.min_via_drill_mm);
+  let viaDrill = $derived(viaDrillParsed ?? defaultDrill);
   let viaAnnularRingDraft = $state<string | null>(null);
-  let viaAnnularRingText = $derived(viaAnnularRingDraft ?? String(config.min_via_annular_ring_mm));
+  let viaAnnularRingText = $derived(viaAnnularRingDraft ?? String(defaultRing));
   let viaAnnularRingParsed = $derived(parseNumberDraft(viaAnnularRingText));
-  let viaAnnularRing = $derived(viaAnnularRingParsed ?? config.min_via_annular_ring_mm);
+  let viaAnnularRing = $derived(viaAnnularRingParsed ?? defaultRing);
   let viaPadRadius = $derived(Math.max(0, viaDrill / 2 + viaAnnularRing));
   let viaDrillRadius = $derived(Math.max(0, viaDrill / 2));
   let viaSizingValid = $derived(
@@ -131,9 +136,7 @@
     Boolean(imported && importedOptions === optionsKey && importSettingsValid),
   );
   let previewBounds = $derived(cadImportPreviewBounds(imported?.geometry, traceWidthOverride, viaPadRadius));
-  let previewStrokeWidth = $derived.by(() => {
-    return traceWidthOverride ?? imported?.geometry.trace_width_mm ?? config.trace_width_mm;
-  });
+  let previewStrokeWidth = $derived(traceWidthOverride ?? imported?.geometry.trace_width_mm ?? defaultWidth);
   let joinedPreview = $derived.by(() =>
     imported
       ? joinCadPreviewEndpoints(imported.geometry, zToleranceValid ? zTolerance : 0)
@@ -340,14 +343,15 @@
       );
       if (!replace) return;
     }
-    if (coilType === "motor") config.num_layers = imported.geometry.layer_z_mm.length;
-    config.min_via_drill_mm = viaDrill;
-    config.min_via_annular_ring_mm = viaAnnularRing;
     if (coilType === "sensor") {
-      sensor.set("via_size_mm", viaDrill + 2 * viaAnnularRing);
+      sensor.setVia(false, viaDrill, viaAnnularRing);
       sensor.cadGeometry = imported.geometry;
+    } else {
+      config.num_layers = imported.geometry.layer_z_mm.length;
+      config.min_via_drill_mm = viaDrill;
+      config.min_via_annular_ring_mm = viaAnnularRing;
+      projects.cadGeometry = imported.geometry;
     }
-    else projects.cadGeometry = imported.geometry;
     if (imported.warnings.length > 0) {
       projects.notice = `Imported ${baseName(selectedPath ?? "CAD file")} with ${imported.warnings.length} warning(s): ${imported.warnings.slice(0, 3).join(" ")}`;
     }

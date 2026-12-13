@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ConfigStore } from "../../../stores/config.svelte";
-  import { pcbStackupHeightsMm } from "../../../pcb/pcbStackup";
+  import { initialPcbStackup, pcbStackupHeightsMm, validatePcbStackup } from "../../../pcb/pcbStackup";
   import {
     HOUSING_MATERIAL_OPTIONS,
     layerMaterialLabel,
@@ -31,7 +31,8 @@
   // Right-side labels are pushed apart by at least this much.
   const MIN_DIM_LABEL_GAP_PX = 13;
 
-  type SegmentKind = "housing" | "housing-gap" | "layer" | "pcb" | "air-gap" | "magnet";
+  type SolidKind = "housing" | "layer" | "pcb" | "magnet";
+  type SegmentKind = SolidKind | "housing-gap" | "air-gap";
 
   /** One slab of the stack. Thickness in mm. */
   interface Part {
@@ -47,13 +48,11 @@
     bottom: number;
   }
 
-  const SEGMENT_STYLE: Record<SegmentKind, { fill: string; stroke: string; text: string }> = {
+  const SEGMENT_STYLE: Record<SolidKind, { fill: string; stroke: string; text: string }> = {
     // One neutral fill for every backplane layer; the material name is drawn inside.
     layer: { fill: "rgb(var(--slate-700))", stroke: "#64748b", text: "fill-slate-100" },
     housing: { fill: "rgba(56,189,248,0.18)", stroke: "#38bdf8", text: "fill-slate-100" },
     pcb: { fill: "rgb(var(--slate-800))", stroke: "#475569", text: "fill-slate-200" },
-    "air-gap": { fill: "rgba(100,116,139,0.15)", stroke: "#475569", text: "" },
-    "housing-gap": { fill: "rgba(100,116,139,0.15)", stroke: "#475569", text: "" },
     magnet: { fill: "rgba(16,185,129,0.45)", stroke: "#10b981", text: "fill-slate-100" },
   };
 
@@ -97,8 +96,16 @@
     stackParts(config.backplane, config.pcb_thickness_mm, config.air_gap_mm, config.magnet_height_mm),
   );
   let totalMm = $derived(parts.reduce((sum, part) => sum + part.mm, 0));
-  const copperHeights = $derived.by(() => {
-    try { return config.pcb_stackup_mm ? pcbStackupHeightsMm(config.pcb_stackup_mm) : []; } catch { return []; }
+  const copperLayers = $derived.by(() => {
+    try {
+      const stack = config.pcb_stackup_mm ?? initialPcbStackup(
+        config.num_layers, config.pcb_thickness_mm, config.drive.outer_copper_oz, config.drive.inner_copper_oz,
+      );
+      validatePcbStackup(stack, config.num_layers);
+      return pcbStackupHeightsMm(stack).map((z, layer) => ({ z, thickness: stack.copper_mm[layer] }));
+    } catch {
+      return [];
+    }
   });
   // One scale for every part, fitted between the top and bottom padding.
   let pixelsPerMm = $derived((ORTHO_H - ORTHO_PAD_T - ORTHO_PAD_B) / Math.max(totalMm, 0.1));
@@ -149,20 +156,24 @@
   </div>
   <svg viewBox="0 0 {ORTHO_W} {ORTHO_H}" class="w-full h-auto"
        role="img" aria-label="Front-on orthographic Y–Z cross-section of the height stack, drawn to scale">
-    {#each segments as seg (seg.key)}
-      {@const look = SEGMENT_STYLE[seg.kind]}
-      {@const h = seg.bottom - seg.top}
-      <rect x={ORTHO_PAD_L} y={seg.top} width={RECT_W} height={h}
-             fill={look.fill} stroke={look.stroke} stroke-width="0.6" />
-      {#if seg.kind === "pcb" && config.pcb_stackup_mm}
-        {#each copperHeights as z, layer (layer)}
-          <line x1={ORTHO_PAD_L} x2={ORTHO_PAD_L + RECT_W} y1={seg.top - z * pixelsPerMm} y2={seg.top - z * pixelsPerMm} stroke="#d99a45" stroke-width={config.pcb_stackup_mm.copper_mm[layer] * pixelsPerMm} />
+     {#each segments as seg (seg.key)}
+       {@const look = seg.kind === "air-gap" || seg.kind === "housing-gap" ? null : SEGMENT_STYLE[seg.kind]}
+       {@const h = seg.bottom - seg.top}
+       {#if look}
+         <rect data-stack-part={seg.key} x={ORTHO_PAD_L} y={seg.top} width={RECT_W} height={h}
+                fill={look.fill} stroke={look.stroke} stroke-width="0.6" />
+       {/if}
+       {#if seg.kind === "pcb"}
+         {#each copperLayers as { z, thickness }, layer (layer)}
+           <line data-pcb-copper-layer={layer + 1} x1={ORTHO_PAD_L} x2={ORTHO_PAD_L + RECT_W}
+                 y1={seg.top - z * pixelsPerMm} y2={seg.top - z * pixelsPerMm}
+                 stroke="#d99a45" stroke-width={thickness * pixelsPerMm} />
         {/each}
-      {/if}
-      {#if seg.inside && h >= MIN_INSIDE_LABEL_PX}
-        <text x={ORTHO_PAD_L + RECT_W / 2} y={seg.top + h / 2 + 2.5} text-anchor="middle"
-               class={look.text} style="font-size:10px">{seg.inside}</text>
-      {/if}
+       {/if}
+       {#if look && seg.inside && h >= MIN_INSIDE_LABEL_PX}
+         <text x={ORTHO_PAD_L + RECT_W / 2} y={seg.top + h / 2 + 2.5} text-anchor="middle"
+                class={look.text} style="font-size:10px">{seg.inside}</text>
+       {/if}
     {/each}
 
     <!-- Dimension line: from the base up to the top of the magnet -->

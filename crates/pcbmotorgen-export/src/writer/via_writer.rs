@@ -1,9 +1,6 @@
-//! Through-via construction for [`super::coils_to_board_items`].
+//! Via construction for [`super::coils_to_board_items`].
 //!
-//! Builds the [`Via`] proto for each `center_via_position`, including the
-//! [`PadStack`] layer set matching the real board's copper layers
-//! ([`via_board_layers`]) and the enum values KiCad's IPC requires,
-//! documented on [`build_through_via`].
+//! Routed vias preserve their span. Legacy position-only vias span the board.
 
 use prost_types::Any;
 
@@ -43,7 +40,7 @@ pub(crate) fn via_board_layers(num_layers: u32) -> Vec<i32> {
         .collect()
 }
 
-/// Emit one [`Via`] per `center_via_position`, packed and appended to `items`.
+/// Emit exact routed spans, or through-vias for legacy position-only coils.
 ///
 /// Each via is centered at `(pos.0 - x_offset_mm, pos.1)` (millimetres) to apply
 /// the same centering shift as the tracks — see
@@ -57,20 +54,41 @@ pub(crate) fn emit_vias(
     x_offset_mm: f64,
     board_layers: &[i32],
 ) {
-    // --- Vias: one per center_via_position ---
-    for &pos in &coil.center_via_positions {
-        let via = build_through_via(
+    let mut emit = |pos: (f64, f64), layers: &[i32], via_type: ViaType| {
+        let via = build_via(
             (pos.0 - x_offset_mm, pos.1),
             drill_nm,
             pad_diameter_nm,
             net.clone(),
-            board_layers,
+            layers,
+            via_type,
         );
         items.push(pack_any("kiapi.board.types.Via", &via));
+    };
+
+    if coil.routed_vias.is_empty() {
+        for &pos in &coil.center_via_positions {
+            emit(pos, board_layers, ViaType::VtThrough);
+        }
+        return;
+    }
+
+    for via in &coil.routed_vias {
+        let first = via.from_layer.min(via.to_layer) as usize;
+        let last = via.from_layer.max(via.to_layer) as usize;
+        let Some(layers) = board_layers.get(first..=last).filter(|layers| layers.len() > 1) else {
+            continue;
+        };
+        let via_type = match (first == 0, last + 1 == board_layers.len()) {
+            (true, true) => ViaType::VtThrough,
+            (false, false) => ViaType::VtBuried,
+            _ => ViaType::VtBlind,
+        };
+        emit((via.position.x, via.position.y), layers, via_type);
     }
 }
 
-/// Build a minimal through-hole [`Via`] proto at `pos` (millimetres) with the given
+/// Build a [`Via`] proto at `pos` (millimetres) with the given
 /// drill and pad diameters (nanometres).
 ///
 /// `board_layers` is the list of copper layers the via passes through, in
@@ -92,23 +110,31 @@ pub(crate) fn emit_vias(
 /// - `PadStack.layers` must be a subset of the live board's copper layers or
 ///   `UnpackLayerSet` rejects the item (`ISC_INVALID_DATA`) — hence the
 ///   caller passes the actual `num_layers`-sized set, never a DFM ceiling.
-fn build_through_via(
+fn build_via(
     pos: (f64, f64),
     drill_nm: i64,
     pad_diameter_nm: i64,
     net: Net,
     board_layers: &[i32],
+    via_type: ViaType,
 ) -> Via {
+    let mut pad_stack = through_pad_stack(drill_nm, pad_diameter_nm, board_layers);
+    if via_type != ViaType::VtThrough {
+        let mut drill = through_drill(drill_nm);
+        drill.start_layer = board_layers[board_layers.len() - 1];
+        drill.end_layer = board_layers[0];
+        pad_stack.drill = Some(drill);
+    }
     Via {
         id: Some(Kiid { value: String::new() }),
         position: Some(Vector2 {
             x_nm: mm_to_nm(pos.0),
             y_nm: mm_to_nm(pos.1),
         }),
-        pad_stack: Some(through_pad_stack(drill_nm, pad_diameter_nm, board_layers)),
+        pad_stack: Some(pad_stack),
         locked: LockedState::LsUnlocked as i32,
         net: Some(net),
-        r#type: ViaType::VtThrough as i32,
+        r#type: via_type as i32,
     }
 }
 
@@ -126,7 +152,7 @@ fn through_pad_stack(drill_nm: i64, pad_diameter_nm: i64, board_layers: &[i32]) 
         // ULR_KEEP = 1 ("Keep annular rings on all layers"). ULR_UNKNOWN (0)
         // is the proto's "not set" sentinel and KiCad's IPC rejects it.
         unconnected_layer_removal: UnconnectedLayerRemoval::UlrKeep as i32,
-        // Exactly one entry for `MODE::NORMAL` — see [`build_through_via`].
+        // Exactly one entry for `MODE::NORMAL` — see [`build_via`].
         copper_layers: vec![normal_pad_layer(pad_diameter_nm)],
         angle: None,
         front_outer_layers: None,
@@ -292,7 +318,7 @@ mod tests {
 
     // --- Regression: Via proto round-trips cleanly ---
 
-    /// `build_through_via` must produce a `Via` proto that encodes and
+    /// `build_via` must produce a through-`Via` proto that encodes and
     /// decodes without error and whose singular enum fields are valid
     /// variants. A proto3 `*_UNKNOWN = 0` sentinel in any of them makes
     /// KiCad's IPC reject the via with `could not unpack PCB_VIA from
@@ -316,7 +342,7 @@ mod tests {
             BoardLayer::BlIn2Cu as i32,
             BoardLayer::BlFCu as i32,
         ];
-        let via = build_through_via((0.001, 0.002), 200_000, 400_000, net, &board_layers);
+        let via = build_via((0.001, 0.002), 200_000, 400_000, net, &board_layers, ViaType::VtThrough);
         let mut buf = Vec::new();
         via.encode(&mut buf).expect("encode Via");
         // Round-trip: decode the bytes back into a fresh `Via` proto.
@@ -490,7 +516,7 @@ mod tests {
             BoardLayer::BlBCu as i32,
             BoardLayer::BlFCu as i32,
         ];
-        let via = build_through_via((0.001, 0.002), 200_000, 400_000, net, &board_layers);
+        let via = build_via((0.001, 0.002), 200_000, 400_000, net, &board_layers, ViaType::VtThrough);
         let ps = via.pad_stack.as_ref().expect("pad_stack");
         let drill = ps.drill.as_ref().expect("drill");
 
@@ -553,7 +579,7 @@ mod tests {
             BoardLayer::BlIn2Cu as i32,
             BoardLayer::BlFCu as i32,
         ];
-        let via = build_through_via((0.001, 0.002), 200_000, 400_000, net, &board_layers);
+        let via = build_via((0.001, 0.002), 200_000, 400_000, net, &board_layers, ViaType::VtThrough);
         let ps = via.pad_stack.as_ref().expect("pad_stack");
 
         // The padstack type must be PST_NORMAL for a basic through via.

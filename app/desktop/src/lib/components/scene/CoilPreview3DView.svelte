@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Canvas } from "@threlte/core";
   import type { CadGeometry } from "../../types";
-  import { buildCoilScene, connectedViaPads, isViaVisible } from "../../visualization/coilScene";
+  import { buildCoilScene, isViaVisible, viaPads } from "../../visualization/coilScene";
   import type { CoilPreviewViewState } from "../../preview/coilPreviewViewState.svelte";
   import CoilPreviewScene from "./CoilPreviewScene.svelte";
   import { untrack, onDestroy } from "svelte";
@@ -52,7 +52,9 @@
   let paths = $derived(scene?.paths.filter(p => view.isLayerVisible(p.layer) && isVisible(p.net, p.layer) && (!visibleCopperKeys || visibleCopperKeys.has(p.key))) ?? []);
   let vias = $derived(view.showVias ? scene?.vias.filter(v =>
     isViaVisible(v, layer => view.isLayerVisible(layer), isVisible)) ?? [] : []);
-  const pads = $derived(scene ? connectedViaPads(scene, paths, viaSizeMm.diameter * scene.scale) : []);
+  const pads = $derived(scene && view.showVias
+    ? viaPads(scene, paths, viaSizeMm.diameter * scene.scale, (net, layer) => view.isLayerVisible(layer) && isVisible(net, layer))
+    : []);
   let terminals = $derived(showTerminals && view.showTerminals ? scene?.terminals.filter(t => view.isLayerVisible(t.layer) && isVisible(t.net, t.layer)) ?? [] : []);
   let windowCommand = $state<{ id: number; a: [number, number]; b: [number, number] }>({ id: 0, a: [0, 0], b: [1, 1] });
   let cameraSnapshot = $state<{ position: number[]; target: number[]; up: number[]; zoom: number } | null>(null);

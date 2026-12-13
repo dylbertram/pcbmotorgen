@@ -71,16 +71,9 @@ impl HeightStackCalculator {
         -(std::f64::consts::PI / tau) * 1e-3
     }
 
-    /// Estimate peak Bz [T] at a given air gap using the 1st harmonic.
-    /// Bz ≈ (4/π) Br (1 - exp(-π tm/τ)) exp(-π h/τ)
+    /// Bare alternating array, one-sided 2-D fundamental including pole coverage.
     pub fn field_at_gap(config: &SimulationInput, air_gap_m: f64) -> f64 {
-        let br = config.magnet_remanence_t;
-        let tau = config.pole_pitch_m();
-        let tm = config.magnet_dims_m[2];
-        (4.0 / std::f64::consts::PI)
-            * br
-            * (1.0 - (-std::f64::consts::PI * tm / tau).exp())
-            * (-std::f64::consts::PI * air_gap_m / tau).exp()
+        crate::backplane::bare_mode_bz(config, std::f64::consts::PI / config.pole_pitch_m(), air_gap_m)
     }
 }
 
@@ -149,6 +142,17 @@ mod tests {
         assert!(s < 0.0);
         // For 12 mm pole pitch: -π/0.012 * 1e-3 ≈ -0.262
         assert!((s - (-std::f64::consts::PI / 0.012 * 1e-3)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn field_fundamental_respects_pole_coverage_and_one_sided_limit() {
+        let mut cfg = default_config();
+        cfg.magnet_dims_m[0] = cfg.magnet_pitch_m;
+        cfg.magnet_dims_m[2] = 20.0 * cfg.magnet_pitch_m;
+        let full = HeightStackCalculator::field_at_gap(&cfg, 0.0);
+        assert!((full - 2.0 * cfg.magnet_remanence_t / std::f64::consts::PI).abs() < 1e-12);
+        cfg.magnet_dims_m[0] /= 3.0;
+        assert!((HeightStackCalculator::field_at_gap(&cfg, 0.0) / full - 0.5).abs() < 1e-12);
     }
 
     #[test]

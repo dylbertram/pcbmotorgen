@@ -35,7 +35,7 @@ test("capture the mover at the min and max travel endpoints", async ({
 
   // The warning distinguishes the mock travel limits from a solver result.
   await expect(
-    page.getByText("Travel limits are estimated. Simulation backend unavailable.").first(),
+    page.getByText("Preview only: travel limits use reference values.").first(),
   ).toBeVisible({ timeout: 10_000 });
 
   // Wait for the debounced preview/envelope stream to settle. The

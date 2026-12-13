@@ -1083,8 +1083,11 @@ fn thickness_for_bsat(k: f64, b0: f64, media: &[Medium], i: usize, replace: Medi
 /// the bare alternating array: `(2/π)·Br·sin(πw/2τ)·(1 − e^(−κh))·e^(−κd)`,
 /// `d = air_gap + t_pcb`. At `κ = k = π/τ` this is the 2-D fundamental `B0`.
 fn mode_bz(sim: &SimulationInput, kappa: f64) -> f64 {
+    bare_mode_bz(sim, kappa, sim.air_gap_m + sim.pcb_thickness_m)
+}
+
+pub(crate) fn bare_mode_bz(sim: &SimulationInput, kappa: f64, d: f64) -> f64 {
     let [w, _, h] = sim.magnet_dims_m;
-    let d = sim.air_gap_m + sim.pcb_thickness_m;
     2.0 / PI
         * sim.magnet_remanence_t
         * (PI * w / (2.0 * sim.pole_pitch_m())).sin()

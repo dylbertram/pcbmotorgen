@@ -25,6 +25,31 @@ impl SimulationInput {
     }
 
     fn validate_with_design_goals(&self, check_goals: bool) -> Result<(), SimulationError> {
+        for (name, value) in [
+            ("magnet_remanence_t", self.magnet_remanence_t),
+            ("spacing_ratio", self.spacing_ratio),
+            ("supply_voltage_v", self.supply_voltage_v),
+            ("min_trace_m", self.min_trace_m),
+            ("min_space_m", self.min_space_m),
+            ("min_via_drill_m", self.min_via_drill_m),
+            ("min_via_annular_ring_m", self.min_via_annular_ring_m),
+            ("air_gap_m", self.air_gap_m),
+            ("drive_frequency_hz", self.drive_frequency_hz),
+            ("active_area_length_m", self.active_area_length_m),
+            ("board_width_m", self.board_width_m),
+            ("pcb_thickness_m", self.pcb_thickness_m),
+            ("friction_n", self.friction_n),
+            ("carriage_mass_kg", self.carriage_mass_kg),
+            ("capacitor_bank_uf", self.capacitor_bank_uf),
+        ] {
+            if !value.is_finite() {
+                return Err(SimulationError(format!("{name} must be finite")));
+            }
+        }
+        if check_goals && [self.max_current_a, self.max_temperature_rise_c, self.target_force_n,
+            self.peak_force_n, self.max_accel_m_s2].iter().any(|x| !x.is_finite()) {
+            return Err(SimulationError("Design limits and targets must be finite".into()));
+        }
         if let Some(stack) = &self.pcb_stackup {
             stack.validate(self.num_layers, self.pcb_thickness_m).map_err(SimulationError)?;
         }

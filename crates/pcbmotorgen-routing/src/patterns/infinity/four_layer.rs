@@ -108,7 +108,7 @@ pub(super) fn stack_and_terminate(
     // cannot fit at this phase pitch, do not move the active winding to hide it.
     for (join, net) in joins {
         let blocked_trace = geometry.segments.iter().filter(|s| s.layer == 0 || s.layer == 3 || s.net != net)
-            .any(|s| point_segment_distance(join, s.start, s.end) + 1e-9 < required_inradius);
+            .any(|s| join.distance_to_segment(s.start, s.end) + 1e-9 < required_inradius);
         let blocked_via = geometry.vias.iter().any(|v| v.position != join
             && v.position.distance_to(join) + 1e-9 < pad + clearance);
         if blocked_trace || blocked_via {
@@ -117,10 +117,4 @@ pub(super) fn stack_and_terminate(
         }
     }
     Ok(())
-}
-
-fn point_segment_distance(p: Point, a: Point, b: Point) -> f64 {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
-    p.distance_to(Point::new(a.x + t * dx, a.y + t * dy))
 }

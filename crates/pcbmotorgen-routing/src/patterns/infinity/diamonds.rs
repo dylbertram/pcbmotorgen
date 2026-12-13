@@ -47,23 +47,19 @@ pub(crate) fn compute_endpoints(diamondlist: &DiamondList) -> (Vec<PeriodEndpoin
 
     for n in 0..n_periods {
         let dlist = &diamondlist[n];
-        let peaks = calc_peaks(dlist);
-        let valleys = calc_valleys(dlist);
-
+        let period = &mut obj[n];
         if n == 0 {
-            let left: Vec<Point> = dlist.iter().map(|pt| pt[3]).collect();
-            obj[n].left = left.clone();
-            flat.extend(left);
+            period.left = dlist.iter().map(|pt| pt[3]).collect();
+            flat.extend_from_slice(&period.left);
         }
         if n == n_periods - 1 {
-            let right: Vec<Point> = dlist.iter().map(|pt| pt[1]).collect();
-            obj[n].right = right.clone();
-            flat.extend(right);
+            period.right = dlist.iter().map(|pt| pt[1]).collect();
+            flat.extend_from_slice(&period.right);
         }
-        obj[n].peaks = peaks.clone();
-        flat.extend(peaks);
-        obj[n].valleys = valleys.clone();
-        flat.extend(valleys);
+        period.peaks = calc_peaks(dlist);
+        period.valleys = calc_valleys(dlist);
+        flat.extend_from_slice(&period.peaks);
+        flat.extend_from_slice(&period.valleys);
     }
 
     (obj, flat)

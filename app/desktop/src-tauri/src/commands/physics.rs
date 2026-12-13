@@ -62,6 +62,28 @@ pub async fn compute_height_stack(
 
 static PERIODIC_REFERENCE_JOB: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Resolve one winding source for the force, drive and finite-DC commands.
+fn winding_input(
+    core: &crate::config::LinearMotorConfig,
+    cad: Option<&pcbmotorgen_export::cad_dxf::CadGeometry>,
+) -> Result<(
+    pcbmotorgen_routing::RoutingResult,
+    pcbmotorgen_simulation::SimulationInput,
+    pcbmotorgen_simulation::drive::DriveGeometryHints,
+), String> {
+    if let Some(cad) = cad {
+        let board = super::cad_source::CadBoard::new(cad, core)?;
+        let sim = board.simulation_input(cad, core);
+        let hints = board.drive_hints(cad);
+        return Ok((board.routing, sim, hints));
+    }
+    core.design_rules().validate_trace_width()?;
+    let routing = pcbmotorgen_routing::generate_routing_result(
+        &core.routing_context(), &core.routing_pattern_id(),
+    ).map_err(|error| format!("routing pattern failed: {error}"))?;
+    Ok((routing, core.to_simulation(), Default::default()))
+}
+
 /// Prepare the request's actual copper for finite-DC eligibility checking.
 /// This returns geometry only, never archived forces or implied qualification.
 #[tauri::command]
@@ -73,16 +95,7 @@ pub async fn prepare_dc_winding_geometry(
     let core = config.to_core();
     core.validate_for_simulation().map_err(|error| error.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        let (routing, sim, hints) = if let Some(cad) = cad_geometry.as_ref() {
-            let board = super::cad_source::CadBoard::new(cad, &core)?;
-            let sim = board.simulation_input(cad, &core);
-            let hints = board.drive_hints(cad);
-            (board.routing, sim, hints)
-        } else {
-            let routing = pcbmotorgen_routing::generate_routing_result(
-                &core.routing_context(), &core.routing_pattern_id()).map_err(|error| error.to_string())?;
-            (routing, core.to_simulation(), Default::default())
-        };
+        let (routing, sim, hints) = winding_input(&core, cad_geometry.as_ref())?;
         pcbmotorgen_simulation::dc_geometry::snapshot(&sim, &routing, &drive_settings, &hints)
     }).await.map_err(|error| format!("DC geometry worker failed: {error}"))?
 }
@@ -175,6 +188,14 @@ pub async fn generate_coils(config: LinearMotorConfigIpc) -> Result<CoilPathIpc,
 // evaluate_force_sweep — REAL (core ForceEvaluator / Lorentz force)
 // ===========================================================================
 
+fn is_delta(core: &crate::config::LinearMotorConfig, cad: Option<&pcbmotorgen_export::cad_dxf::CadGeometry>) -> bool {
+    match cad {
+        Some(cad) => cad.terminal_connection == Some(pcbmotorgen_export::cad_dxf::TerminalConnection::Delta),
+        None => core.routing_pattern_id() == "infinity-braid"
+            && core.routing_params.get("connection").is_some_and(|value| value.round() == 1.0),
+    }
+}
+
 /// Evaluate force vs mover position along the travel axis.
 ///
 /// Uses the real `pcbmotorgen_simulation::magnetic::ForceEvaluator` which integrates
@@ -182,8 +203,7 @@ pub async fn generate_coils(config: LinearMotorConfigIpc) -> Result<CoilPathIpc,
 /// each mover position. The magnet array is the fixed plain alternating
 /// Z-polarised array.
 ///
-/// Coils are generated for a single layer (layer 0) — sufficient for the
-/// force profile since the force scales linearly with layer count.
+/// Uses solved branch currents at the physical trace and via depths.
 ///
 /// Per PRODUCT_GOALS §4.C: `F_mover = -F_stator` — all forces are mover
 /// forces. Ripple % = (F_max − F_min) / |F_mean| × 100.
@@ -193,37 +213,23 @@ pub async fn evaluate_force_sweep(
     cad_geometry: Option<pcbmotorgen_export::cad_dxf::CadGeometry>,
     drive: Option<pcbmotorgen_simulation::drive::DriveSettings>,
 ) -> Result<ForceSweepResultIpc, String> {
-    if cad_geometry.as_ref().is_some_and(|cad| cad.terminal_connection == Some(pcbmotorgen_export::cad_dxf::TerminalConnection::Delta)) {
-        return Err("Imported delta force analysis is not available. Select Star (wye) coil terminals.".into());
+    let core = config.to_core();
+    if is_delta(&core, cad_geometry.as_ref()) {
+        return Err("Delta force analysis is not available. Select Star (wye) coil terminals.".into());
     }
     let drive = drive.ok_or("Force analysis requires explicit drive settings; use the same copper, temperature and via settings as driver analysis.")?;
-    let core = config.to_core();
     core.validate_for_simulation().map_err(|e| e.to_string())?;
-    let n_positions = config.n_positions.max(2) as usize;
-    let meshing = config.meshing.max(1) as usize;
+    if !(2..=513).contains(&config.n_positions) || !(1..=512).contains(&config.meshing) {
+        return Err("Force sweep requires 2..513 positions and 1..512 conductor subdivisions".into());
+    }
+    let n_positions = config.n_positions as usize;
+    let meshing = config.meshing as usize;
     let commutation = match config.commutation {
         CommutationModeIpc::MaxThrust => CoreCommutationMode::MaxThrust,
         CommutationModeIpc::PhaseAOnly => CoreCommutationMode::PhaseAOnly,
     };
     tauri::async_runtime::spawn_blocking(move || {
-        let (routing, sim, hints) = match cad_geometry.as_ref() {
-            Some(cad) => {
-                let board = super::cad_source::CadBoard::new(cad, &core)?;
-                let sim = board.simulation_input(cad, &core);
-                let hints = board.drive_hints(cad);
-                (board.routing, sim, hints)
-            }
-            None => {
-                core.design_rules().validate_trace_width()?;
-                let ctx = core.routing_context();
-                let routing_result = pcbmotorgen_routing::generate_routing_result(
-                    &ctx,
-                    &core.routing_pattern_id(),
-                )
-                .map_err(|e| format!("routing pattern failed: {e}"))?;
-                (routing_result, core.to_simulation(), Default::default())
-            }
-        };
+        let (routing, sim, hints) = winding_input(&core, cad_geometry.as_ref())?;
 
         sim.validate_for_simulation().map_err(|e| e.to_string())?;
         let (mut evaluator, coils) = ForceEvaluator::new(n_positions, meshing, commutation, 0.0)
@@ -320,42 +326,27 @@ pub async fn analyze_drive(
     core.validate_for_simulation().map_err(|e| e.to_string())?;
     // Pattern-owned contract from motor-coil-generator-add-inputs:
     // 0 = closed, 1 = delta, 2 = star/wye. Imported copper is independent.
-    let delta = match cad_geometry.as_ref() {
-        Some(cad) => cad.terminal_connection == Some(pcbmotorgen_export::cad_dxf::TerminalConnection::Delta),
-        None => core.routing_pattern_id() == "infinity-braid"
-            && core.routing_params.get("connection").is_some_and(|value| value.round() == 1.0),
-    };
+    let delta = is_delta(&core, cad_geometry.as_ref());
     if let Some(error) = pcbmotorgen_simulation::drive::driver_connection_error(&drive.driver, delta) {
         return Err(error);
     }
     tauri::async_runtime::spawn_blocking(move || {
-        if let Some(cad) = cad_geometry.as_ref() {
-            let board = super::cad_source::CadBoard::new(cad, &core)?;
-            let sim = board.simulation_input(cad, &core);
-            sim.validate_for_simulation().map_err(|e| e.to_string())?;
-            let hints = board.drive_hints(cad);
-            pcbmotorgen_simulation::drive::validate_copper_placement(&sim, &board.routing, &hints)
-                .map_err(|error| error.to_string())?;
-            return Ok(pcbmotorgen_simulation::drive::analyze_drive_with(
-                &sim,
-                &board.routing,
-                &drive,
-                thrust_constant_n_per_a,
-                &hints,
-            ));
+        let (routing, sim, hints) = winding_input(&core, cad_geometry.as_ref())?;
+        sim.validate_for_simulation().map_err(|e| e.to_string())?;
+        drive.validate_drive(&sim)?;
+        pcbmotorgen_simulation::drive::validate_copper_placement(&sim, &routing, &hints)
+            .map_err(|error| error.to_string())?;
+        let result = pcbmotorgen_simulation::drive::analyze_drive_with(
+            &sim, &routing, &drive, thrust_constant_n_per_a, &hints,
+        );
+        if result.phases.is_empty() || result.phases.iter().any(|phase| !phase.connected) {
+            return Err("Driver analysis requires a connected current path for each winding".into());
         }
-        core.design_rules().validate_trace_width()?;
-        let routing = pcbmotorgen_routing::generate_routing_result(
-            &core.routing_context(),
-            &core.routing_pattern_id(),
-        )
-        .map_err(|e| format!("routing pattern failed: {e}"))?;
-        Ok(pcbmotorgen_simulation::drive::analyze_drive(
-            &core.to_simulation(),
-            &routing,
-            &drive,
-            thrust_constant_n_per_a,
-        ))
+        if [result.ripple_pp_a, result.min_pwm_hz, result.voltage_limited_current_a,
+            result.copper_loss_w, result.holding_voltage_v].iter().any(|x| !x.is_finite()) {
+            return Err("Driver analysis produced a nonfinite electrical result".into());
+        }
+        Ok(result)
     })
     .await
     .map_err(|e| format!("analyze_drive worker failed: {e}"))?
@@ -698,16 +689,8 @@ mod analyze_drive_tests {
                 "validation_basis":"Independent winding/field/force comparison, not design-goal compliance"}))
         } else { None };
         use pcbmotorgen_simulation::drive::{extract_phase_networks_with_terminals, solve_network, EdgeKind};
-        let rho = pcbmotorgen_simulation::drive::rho_cu_at(state.drive.winding_temp_c);
         let networks: Vec<_> = extract_phase_networks_with_terminals(&routing, &hints.terminals).iter().map(|net| {
-            let resistances: Vec<_> = net.edges.iter().map(|edge| match &edge.kind {
-                EdgeKind::Via { layers, .. } => pcbmotorgen_simulation::drive::via_resistance_ohm(sim.min_via_drill_m, state.drive.via_plating_m, hints.via_length_m(&sim, *layers), rho),
-                EdgeKind::Trace { layer, length_m, .. } => {
-                    let inner = sim.num_layers > 2 && *layer != 0 && *layer + 1 != sim.num_layers;
-                    let oz = if inner { state.drive.inner_copper_oz } else { state.drive.outer_copper_oz };
-                    rho * length_m / (sim.min_trace_m * pcbmotorgen_simulation::units::oz_to_m(oz))
-                }
-            }).collect();
+            let resistances = pcbmotorgen_simulation::drive::edge_resistances(net, &sim, &state.drive, &hints);
             let solution = solve_network(net, &resistances);
             assert!(solution.connected);
             serde_json::json!({"net": net.net, "node_count": net.node_count, "terminal": net.terminal, "star": net.star,
@@ -943,10 +926,29 @@ mod analyze_drive_tests {
     }
 
     #[test]
+    fn invalid_resolution_or_electrical_inputs_never_yield_a_sweep_or_driver_report() {
+        let mut ipc = crate::ipc::ProjectConfigStateIpc::default().to_linear_motor_ipc();
+        let mut drive = pcbmotorgen_simulation::drive::DriveSettings::default();
+        for (positions, mesh) in [(1, 2), (10, 0), (u32::MAX, 1), (2, u32::MAX)] {
+            ipc.n_positions = positions;
+            ipc.meshing = mesh;
+            let error = tauri::async_runtime::block_on(evaluate_force_sweep(ipc.clone(), None, Some(drive.clone()))).unwrap_err();
+            assert!(error.contains("subdivisions"));
+        }
+        ipc.max_current_a = 0.0;
+        assert!(tauri::async_runtime::block_on(analyze_drive(ipc.clone(), drive.clone(), None, None)).is_err());
+        ipc.max_current_a = 1.0;
+        drive.pwm_hz = 0.0;
+        assert!(tauri::async_runtime::block_on(analyze_drive(ipc, drive, None, None)).is_err());
+    }
+
+    #[test]
     fn command_rejects_delta_before_running_star_analysis() {
         let mut ipc = crate::ipc::ProjectConfigStateIpc::default().to_linear_motor_ipc();
         ipc.routing_params.insert("connection".into(), 1.0);
         let mut drive = pcbmotorgen_simulation::drive::DriveSettings::default();
+        let error = tauri::async_runtime::block_on(evaluate_force_sweep(ipc.clone(), None, Some(drive.clone()))).unwrap_err();
+        assert!(error.contains("Delta force"));
         let error = tauri::async_runtime::block_on(analyze_drive(ipc.clone(), drive.clone(), None, None))
             .unwrap_err();
         assert!(error.contains("Star (wye) configuration is required"));
@@ -1016,6 +1018,22 @@ mod cad_source_tests {
             });
         }
         (ipc, cad)
+    }
+
+    #[test]
+    fn inactive_generator_connection_cannot_change_imported_star_excitation() {
+        let (mut ipc, mut cad) = exported_default();
+        for p in ["A", "B", "C"] { cad.coil_phases.insert(format!("coil {p}"), p.into()); }
+        cad.terminal_connection = Some(pcbmotorgen_export::cad_dxf::TerminalConnection::Star);
+        ipc.n_positions = 5;
+        ipc.meshing = 2;
+        let sweep = |config| tauri::async_runtime::block_on(evaluate_force_sweep(
+            config, Some(cad.clone()), Some(Default::default()))).unwrap();
+        let a = sweep(ipc.clone());
+        ipc.routing_params.insert("connection".into(), 1.0);
+        ipc.routing_params.insert("pole_matched".into(), 0.0);
+        let b = sweep(ipc);
+        assert_eq!(a.per_phase_force_x, b.per_phase_force_x);
     }
 
     #[test]

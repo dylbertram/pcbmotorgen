@@ -1,7 +1,7 @@
 //! Peak / valley computation for the infinity braid (ported from pcbBraid).
 //!
 //! `calc_peaks` / `calc_valleys` locate the braid crossing points within a
-//! period; `top_peaks` / `bottom_valleys` pair them into segments.
+//! period; `mirrored_pairs` pairs them into segments.
 
 use crate::model::Point;
 
@@ -71,26 +71,6 @@ pub(crate) fn calc_valleys(dlist: &[Vec<Point>]) -> Vec<Point> {
     valleys
 }
 
-pub(crate) fn top_peaks(peaks: &[Point]) -> Vec<(Point, Point)> {
-    let mut segs = Vec::new();
-    let n = peaks.len();
-    let reversed: Vec<Point> = peaks.iter().rev().copied().collect();
-    for i in 0..n / 2 {
-        if (n - 2 - i) != i {
-            segs.push((peaks[i], reversed[i + 1]));
-        }
-    }
-    segs
-}
-
-pub(crate) fn bottom_valleys(valleys: &[Point]) -> Vec<(Point, Point)> {
-    let mut segs = Vec::new();
-    let n = valleys.len();
-    let reversed: Vec<Point> = valleys.iter().rev().copied().collect();
-    for i in 0..n / 2 {
-        if (n - 1 - i) != i {
-            segs.push((valleys[i], reversed[i]));
-        }
-    }
-    segs
+pub(crate) fn mirrored_pairs(points: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
+    points.iter().copied().zip(points.iter().rev().copied()).take(points.len() / 2)
 }

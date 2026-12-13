@@ -4,11 +4,11 @@
 use crate::ipc::*;
 
 use pcbmotorgen_dfm::DesignRules;
-use pcbmotorgen_export::proto::common::commands::{
-    GetOpenDocuments, GetOpenDocumentsResponse,
-};
+use pcbmotorgen_export::proto::common::commands::{GetOpenDocuments, GetOpenDocumentsResponse};
 use pcbmotorgen_export::{BoardHandle, DocumentSpecifier, DocumentType, KiCadClient};
-use pcbmotorgen_routing::{generate_sensor, SensorConfig};
+use pcbmotorgen_routing::{
+    generate_sensor, routing_result_to_phase_coils, PhaseCoil, RoutingResult, SensorConfig,
+};
 
 // ===========================================================================
 // KiCad IPC commands (Phase 7)
@@ -52,10 +52,26 @@ pub struct KicadWriteResult {
     pub commit_id: String,
 }
 
+impl KicadWriteResult {
+    fn new(result: pcbmotorgen_export::board::WriteCoilsResult, dry_run: bool) -> Self {
+        Self {
+            items_attempted: result.items_attempted,
+            items_created: result.items_created,
+            failures: result.failures,
+            failure_summary: result.failure_summary,
+            commit_id: if dry_run {
+                "(dry run - no commit)"
+            } else {
+                "atomic-commit"
+            }
+            .into(),
+        }
+    }
+}
+
 /// Type URL for the `GetOpenDocuments` command.
 const GET_OPEN_DOCUMENTS_TYPE_URL: &str =
     "type.googleapis.com/kiapi.common.commands.GetOpenDocuments";
-
 
 /// Query the first open PCB document from KiCad.
 ///
@@ -136,7 +152,7 @@ pub async fn write_coils_to_board(
 ) -> Result<KicadWriteResult, String> {
     let core = config.to_core();
     tauri::async_runtime::spawn_blocking(move || {
-        let (coils, num_layers, rules, length_mm) = board_source(&core, cad_geometry.as_ref())?;
+        let (source, num_layers, rules, length_mm) = board_source(&core, cad_geometry.as_ref())?;
 
         let mut client = KiCadClient::new(None, None, 5000);
         client
@@ -148,56 +164,63 @@ pub async fn write_coils_to_board(
 
         let mut board = BoardHandle::new(&mut client, doc);
 
-        if dry_run {
-            // No IPC commit / create; just count the items that would have
-            // been written. The connection establishment above is wasted in
-            // dry-run mode but harmless (no KiCad commands are sent).
-            let result = board
+        let result = match source {
+            BoardSource::Star(routing, pattern) => board
+                .write_star_winding(*routing, &pattern, num_layers, &rules, length_mm, dry_run)
+                .map_err(|error| format!("KiCad star winding export failed: {error}"))?,
+            BoardSource::Coils(coils) if dry_run => board
                 .write_coils_dry_run(&coils, num_layers, &rules, length_mm)
-                .map_err(|e| format!("KiCad write_coils_dry_run failed: {e}"))?;
-            return Ok(KicadWriteResult {
-                items_attempted: result.items_attempted,
-                items_created: result.items_created,
-                failures: result.failures,
-                failure_summary: result.failure_summary,
-                commit_id: "(dry run - no commit)".to_string(),
-            });
-        }
-
-        let result = board
-            .write_coils(&coils, num_layers, &rules, length_mm)
-            .map_err(|e| format!("KiCad write_coils failed: {e}"))?;
-
-        Ok(KicadWriteResult {
-            items_attempted: result.items_attempted,
-            items_created: result.items_created,
-            failures: result.failures,
-            failure_summary: result.failure_summary,
-            commit_id: "atomic-commit".to_string(),
-        })
+                .map_err(|e| format!("KiCad write_coils_dry_run failed: {e}"))?,
+            BoardSource::Coils(coils) => board
+                .write_coils(&coils, num_layers, &rules, length_mm)
+                .map_err(|e| format!("KiCad write_coils failed: {e}"))?,
+        };
+        Ok(KicadWriteResult::new(result, dry_run))
     })
     .await
     .map_err(|e| format!("write_coils_to_board worker failed: {e}"))?
 }
 
-/// The copper to write: the imported CAD geometry (coil nets mapped to
-/// phases) when present, else the generated coils. Returns the coils, copper
-/// layer count, design rules, and the writer's placement length [mm].
+/// Star export needs the original segment indices to separate the neutral bus.
+#[derive(Debug)]
+enum BoardSource {
+    Coils(Vec<PhaseCoil>),
+    Star(Box<RoutingResult>, String),
+}
+
 fn board_source(
     core: &crate::config::LinearMotorConfig,
     cad: Option<&pcbmotorgen_export::cad_dxf::CadGeometry>,
-) -> Result<(Vec<pcbmotorgen_routing::PhaseCoil>, u32, DesignRules, f64), String> {
-    if cad.is_none() { core.design_rules().validate_trace_width()?; }
+) -> Result<(BoardSource, u32, DesignRules, f64), String> {
+    if cad.is_none() {
+        core.design_rules().validate_trace_width()?;
+    }
     core.validate_for_preview().map_err(|e| e.to_string())?;
     match cad {
         Some(cad) => {
             let board = super::cad_source::CadBoard::new(cad, core)?;
-            Ok((board.coils, board.num_layers, board.rules, board.placement_length_mm))
+            Ok((
+                BoardSource::Coils(board.coils),
+                board.num_layers,
+                board.rules,
+                board.placement_length_mm,
+            ))
         }
         None => {
-            let routing = pcbmotorgen_routing::generate_routing_result(&core.routing_context(), &core.routing_pattern_id())?;
-            let coils = pcbmotorgen_routing::routing_result_to_phase_coils(&routing, &core.routing_pattern_id());
-            Ok((coils, core.num_layers, core.design_rules(), core.active_area_length_m * 1e3))
+            let pattern = core.routing_pattern_id();
+            let routing =
+                pcbmotorgen_routing::generate_routing_result(&core.routing_context(), &pattern)?;
+            let source = if routing.star_junction.is_some() {
+                BoardSource::Star(Box::new(routing), pattern)
+            } else {
+                BoardSource::Coils(routing_result_to_phase_coils(&routing, &pattern))
+            };
+            Ok((
+                source,
+                core.num_layers,
+                core.design_rules(),
+                core.active_area_length_m * 1e3,
+            ))
         }
     }
 }
@@ -210,12 +233,16 @@ mod motor_spacing_limits {
     fn board_source_rejects_bad_magnet_pitch_and_unfittable_openings_without_ipc() {
         let mut config = crate::ipc::ProjectConfigStateIpc::default().to_linear_motor_ipc();
         config.magnet_pitch_m = config.magnet_width_m - 1e-12;
-        assert!(board_source(&config.to_core(), None).unwrap_err().contains("magnet width"));
+        assert!(board_source(&config.to_core(), None)
+            .unwrap_err()
+            .contains("magnet width"));
         config.magnet_pitch_m = 0.006;
         config.magnet_count = 2;
         config.num_layers = 8;
         config.active_area_length_m = 0.025;
-        assert!(board_source(&config.to_core(), None).unwrap_err().contains("8 braid periods"));
+        assert!(board_source(&config.to_core(), None)
+            .unwrap_err()
+            .contains("8 braid periods"));
     }
 }
 
@@ -230,11 +257,11 @@ pub async fn write_sensor_to_board(
     tauri::async_runtime::spawn_blocking(move || {
         let geometry = generate_sensor(&config)?;
         let rules = DesignRules {
-            min_trace_mm: config.trace_width_mm,
+            min_trace_mm: config.min_trace_mm,
             trace_width_mm: config.trace_width_mm,
             min_space_mm: config.min_clearance_mm,
-            min_via_drill_mm: 0.2,
-            min_via_annular_ring_mm: 0.2,
+            min_via_drill_mm: config.via_drill_mm,
+            min_via_annular_ring_mm: (config.via_size_mm - config.via_drill_mm) / 2.0,
         };
         let mut client = KiCadClient::new(None, None, 5000);
         client
@@ -254,17 +281,7 @@ pub async fn write_sensor_to_board(
         let result = board
             .write_sensor_geometry(&geometry, &rules, dry_run)
             .map_err(|e| format!("KiCad sensor write failed: {e}"))?;
-        Ok(KicadWriteResult {
-            items_attempted: result.items_attempted,
-            items_created: result.items_created,
-            failures: result.failures,
-            failure_summary: result.failure_summary,
-            commit_id: if dry_run {
-                "(dry run - no commit)".into()
-            } else {
-                "atomic-commit".into()
-            },
-        })
+        Ok(KicadWriteResult::new(result, dry_run))
     })
     .await
     .map_err(|e| format!("write_sensor_to_board worker failed: {e}"))?
@@ -315,9 +332,19 @@ pub async fn validate_write_preconditions(
         let (rules, num_layers, length_m, width_m) = match cad_geometry.as_ref() {
             Some(cad) => {
                 let board = super::cad_source::CadBoard::new(cad, &core)?;
-                (board.rules, board.num_layers, board.placement_length_mm * 1e-3, board.width_mm * 1e-3)
+                (
+                    board.rules,
+                    board.num_layers,
+                    board.placement_length_mm * 1e-3,
+                    board.width_mm * 1e-3,
+                )
             }
-            None => (core.design_rules(), core.num_layers, core.active_area_length_m, core.board_width_m),
+            None => (
+                core.design_rules(),
+                core.num_layers,
+                core.active_area_length_m,
+                core.board_width_m,
+            ),
         };
         let diags_core = pcbmotorgen_export::BoardDiagnostics {
             board_name: diagnostics.board_name,
@@ -358,7 +385,13 @@ pub async fn preview_coils(
 ) -> Result<CoilPreviewIpc, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let core = config.to_core();
-        let (coils, num_layers, _, _) = board_source(&core, cad_geometry.as_ref())?;
+        let (source, num_layers, _, _) = board_source(&core, cad_geometry.as_ref())?;
+        let coils = match source {
+            BoardSource::Coils(coils) => coils,
+            BoardSource::Star(routing, pattern) => {
+                routing_result_to_phase_coils(&routing, &pattern)
+            }
+        };
         match pcbmotorgen_export::preview_coils(&coils, num_layers) {
             Ok(p) => Ok(CoilPreviewIpc::from_core(&p)),
             Err(e) => Err(format!("preview_coils failed: {e}")),

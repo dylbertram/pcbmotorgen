@@ -1,4 +1,3 @@
-import copy
 import unittest
 
 from audit_dc_section_refinement import compare_sections

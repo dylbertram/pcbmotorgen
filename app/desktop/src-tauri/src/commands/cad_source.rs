@@ -272,6 +272,10 @@ impl CadBoard {
         sim.num_layers = self.num_layers;
         sim.min_trace_m = cad.trace_width_mm * 1e-3;
         sim.phase_bands = Vec::new();
+        // Mapped A/B/C terminals use the same balanced phase law as the
+        // routed field preview. Inactive braid options cannot set CAD polarity.
+        sim.balanced_three_phase_drive = sim.phases == 3
+            && cad.terminal_connection != Some(pcbmotorgen_export::cad_dxf::TerminalConnection::Delta);
         sim
     }
 

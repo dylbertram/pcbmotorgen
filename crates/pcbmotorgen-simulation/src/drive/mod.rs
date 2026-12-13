@@ -181,6 +181,34 @@ impl Default for DriveSettings {
     }
 }
 
+impl DriveSettings {
+    /// Only the inputs used by the resistor graph, independent of PWM and driver limits.
+    pub fn validate_copper(&self, sim: &SimulationInput) -> Result<(), String> {
+        if [sim.min_trace_m, self.outer_copper_oz, self.inner_copper_oz, self.via_plating_m,
+            rho_cu_at(self.winding_temp_c)].iter().any(|x| !x.is_finite() || *x <= 0.0) {
+            return Err("Actual copper width, weights, plating and resistivity must be positive and finite".into());
+        }
+        if self.via_plating_m > sim.min_via_annular_ring_m {
+            return Err("Via plating extends outside its physical annular pad".into());
+        }
+        Ok(())
+    }
+
+    pub fn validate_drive(&self, sim: &SimulationInput) -> Result<(), String> {
+        self.validate_copper(sim)?;
+        let d = &self.driver;
+        if [sim.max_current_a, self.pwm_hz, self.ripple_limit_fraction, self.voltage_headroom,
+            d.max_supply_v, d.max_pwm_hz].iter().any(|x| !x.is_finite() || *x <= 0.0)
+            || [self.target_speed_m_s, self.series_inductance_h, self.allowed_rise_c,
+                d.min_supply_v, d.rds_on_ohm, d.peak_current_a, d.continuous_rms_a]
+                .iter().any(|x| !x.is_finite() || *x < 0.0)
+            || d.min_supply_v > d.max_supply_v || self.voltage_headroom > 1.0 {
+            return Err("Invalid drive settings. Check phase current, PWM frequency, ripple limit, voltage headroom, speed, inductance and driver ratings.".into());
+        }
+        Ok(())
+    }
+}
+
 /// Measured routed copper and electrical parameters of one phase.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhaseElectrical {
@@ -311,7 +339,7 @@ pub struct DriveAnalysis {
     /// Highest DC phase current before the most loaded trace or via exceeds
     /// its IPC-2221 limit at the allowed temperature rise [A].
     pub trace_ampacity_a: f64,
-    /// Copper loss at the operating current (`1.5·I²·R`) [W].
+    /// Sinusoidal copper loss (`I_peak²/2 · Σ R_phase`) [W].
     pub copper_loss_w: f64,
     /// Thrust at the target current using the supplied force constant [N].
     /// The desktop supplies the mean sweep constant, not a holding-position value.
@@ -458,12 +486,35 @@ impl DriveGeometryHints {
     }
 }
 
+/// Resistances in graph edge order for all routed-current calculations.
+pub fn edge_resistances(net: &PhaseNetwork, sim: &SimulationInput, settings: &DriveSettings,
+                        hints: &DriveGeometryHints) -> Vec<f64> {
+    let rho = rho_cu_at(settings.winding_temp_c);
+    net.edges.iter().map(|edge| match &edge.kind {
+        EdgeKind::Trace { layer, length_m, .. } =>
+            rho * length_m / (sim.min_trace_m * copper_thickness_m(*layer, sim, settings)),
+        EdgeKind::Via { layers, .. } => via_resistance_ohm(sim.min_via_drill_m,
+            settings.via_plating_m, hints.via_length_m(sim, *layers), rho),
+    }).collect()
+}
+
 /// The layered image/AC screening model is defined on the PCB side of the
 /// first responding medium. Imported copper below it needs a transmitted-field
 /// or finite geometry model; never flatten it or silently relocate the stack.
 pub fn validate_copper_placement(sim: &SimulationInput, routing: &RoutingResult, hints: &DriveGeometryHints) -> Result<(), crate::params::SimulationError> {
     use crate::params::SimulationError;
     if let Some(stack) = &sim.pcb_stackup { stack.validate(sim.num_layers, sim.pcb_thickness_m).map_err(SimulationError)?; }
+    if !hints.layer_z_m.is_empty() && (hints.layer_z_m.len() != sim.num_layers as usize
+        || hints.layer_z_m.iter().any(|z| !z.is_finite())) {
+        return Err(SimulationError("Expected one finite depth per copper layer".into()));
+    }
+    let layers = routing.segments.iter().map(|s| s.layer)
+        .chain(routing.curves.iter().map(|s| s.layer))
+        .chain(routing.splines.iter().map(|s| s.layer))
+        .chain(routing.vias.iter().flat_map(|via| [via.from_layer, via.to_layer]));
+    if layers.clone().any(|layer| layer >= sim.num_layers) {
+        return Err(SimulationError("Copper references a layer outside the PCB stack".into()));
+    }
     let Some(stack) = &sim.backplane else { return Ok(()) };
     stack.validate().map_err(SimulationError)?;
     let mut depth = sim.pcb_thickness_m;
@@ -485,10 +536,6 @@ pub fn validate_copper_placement(sim: &SimulationInput, routing: &RoutingResult,
     if !surface.is_finite() || !sim.pcb_thickness_m.is_finite() || sim.pcb_thickness_m <= 0.0 {
         return Err(SimulationError("Invalid PCB/stack depth for conductor placement".into()));
     }
-    let layers = routing.segments.iter().map(|s| s.layer)
-        .chain(routing.curves.iter().map(|s| s.layer))
-        .chain(routing.splines.iter().map(|s| s.layer))
-        .chain(routing.vias.iter().flat_map(|via| [via.from_layer, via.to_layer]));
     for layer in layers {
         let z = hints.layer_z(sim, layer);
         if !z.is_finite() || z < surface - 1e-9 {
@@ -514,7 +561,7 @@ pub fn analyze_drive_with(
     let width = sim.min_trace_m;
     let rho_hot = rho_cu_at(settings.winding_temp_c);
     let rho_20 = rho_cu_at(RHO_REF_C);
-    let via_len = sim.pcb_stackup.as_ref().map(|s| (s.layer_z_m(0) - s.layer_z_m(sim.num_layers - 1)).abs()).unwrap_or(sim.pcb_thickness_m);
+    let via_len = hints.via_length_m(sim, [0, num_layers - 1]);
     let r_via_hot = via_resistance_ohm(sim.min_via_drill_m, settings.via_plating_m, via_len, rho_hot);
     let networks = extract_phase_networks_with_terminals(routing, &hints.terminals);
     let layer_z = |l: u32| hints.layer_z(sim, l);
@@ -527,20 +574,12 @@ pub fn analyze_drive_with(
     );
 
     // --- Resistance per phase (nodal solve) -----------------------------
-    let edge_resistances = |net: &PhaseNetwork| -> Vec<f64> {
-        net.edges
-            .iter()
-            .map(|e| match &e.kind {
-                EdgeKind::Trace { layer, length_m, .. } => {
-                    rho_hot * length_m / (width * copper_thickness_m(*layer, sim, settings))
-                }
-                EdgeKind::Via { layers, .. } => via_resistance_ohm(sim.min_via_drill_m, settings.via_plating_m, hints.via_length_m(sim, *layers), rho_hot),
-            })
-            .collect()
-    };
+    let resistances: Vec<_> = networks.iter()
+        .map(|net| edge_resistances(net, sim, settings, hints)).collect();
     let solutions: Vec<NetworkSolution> = networks
         .iter()
-        .map(|net| solve_network(net, &edge_resistances(net)))
+        .zip(&resistances)
+        .map(|(net, r)| solve_network(net, r))
         .collect();
     if networks.iter().zip(&solutions).any(|(net, solution)| {
         net.edges.iter().zip(&solution.current_share).any(|(edge, share)| {
@@ -553,13 +592,13 @@ pub fn analyze_drive_with(
     let mut phases: Vec<PhaseElectrical> = networks
         .iter()
         .zip(solutions.iter())
-        .map(|(net, sol)| {
+        .zip(&resistances)
+        .map(|((net, sol), resistances)| {
             // At unit phase current, each edge's I²R is its contribution
             // to equivalent resistance. Avoid an ill-conditioned second
             // solve with ideal-short vias, whose failure could attribute
             // the entire phase resistance to the vias.
-            let resistances = edge_resistances(net);
-            let via_resistance: f64 = net.edges.iter().zip(&sol.current_share).zip(&resistances)
+            let via_resistance: f64 = net.edges.iter().zip(&sol.current_share).zip(resistances)
                 .filter(|((edge, _), _)| matches!(edge.kind, EdgeKind::Via { .. }))
                 .map(|((_, share), resistance)| share * share * resistance).sum();
             let strands = net.strands().max(1);
@@ -823,7 +862,9 @@ pub fn analyze_drive_with(
     let ampacity = phase_ampacity.iter().copied().fold(f64::INFINITY, f64::min);
     let ampacity = if ampacity.is_finite() { ampacity } else { 0.0 };
 
-    let copper_loss = 1.5 * i * i * r_phase;
+    // The highest phase resistance screens voltage, but heating is additive.
+    // Use the same RMS current and individual hot resistances as the heat map.
+    let copper_loss = 0.5 * i * i * phases.iter().map(|p| p.resistance_hot_ohm).sum::<f64>();
 
     // --- Limits ---------------------------------------------------------
     let candidates = [

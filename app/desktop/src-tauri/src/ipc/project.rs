@@ -379,7 +379,7 @@ pub struct LoadProjectResultIpc {
     pub project: ProjectStateIpc,
     /// Format version stamped on the file.
     pub source_format_version: u32,
-    /// Version after migration (always `PROJECT_FORMAT_VERSION` on success).
+    /// Current document format, independent of the internal archive version.
     pub format_version: u32,
     pub validation: ProjectValidationIpc,
     pub active_version_id: u32,

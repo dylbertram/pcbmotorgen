@@ -22,7 +22,9 @@
     if (!expanded || !backdropRef) return;
     return lockDialogScroll(backdropRef);
   });
-  let previewLayers = $derived(Array.from({ length: store.cadGeometry?.layer_z_mm.length ?? 2 }, (_, idx) => ({ idx })));
+  let previewLayers = $derived(Array.from({ length: store.cadGeometry?.layer_z_mm.length ?? 2 }, (_, idx) => ({
+    idx, label: store.cadGeometry ? `Layer ${idx}` : idx === 0 ? "F.Cu" : "B.Cu",
+  })));
   let previewBounds = $derived.by(() => {
     if (!geometry) return { minX: -12, minY: -9, maxX: 132, maxY: 9 };
     const [minX, minY, maxX, maxY] = geometry.board_bounds_mm;
@@ -50,9 +52,9 @@
   }
 
   function colorFor(net: string): string {
-    if (net === "CL1") return "#fbbf24";
-    if (net === "CL2") return "#22d3ee";
-    return "#c084fc";
+    if (net === "CL1") return "var(--cosine)";
+    if (net === "CL2") return "var(--sine)";
+    return "var(--osc)";
   }
 </script>
 
@@ -62,10 +64,10 @@
 >
   <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 px-3 py-2">
     <div class="min-w-0 flex-1 basis-40">
-      <h2 id="sensor-preview-title" class="text-xs font-semibold uppercase tracking-wider text-slate-200">
+      <h2 id="sensor-preview-title" class="text-sm font-semibold text-slate-100">
         Induction sensor preview
       </h2>
-      <p class="mt-0.5 text-[11px] text-slate-500">{store.cadGeometry ? "Imported sensor CAD · copper layers overlaid" : "Top-down · F.Cu and B.Cu overlaid"}</p>
+      {#if store.cadGeometry}<p class="text-xs text-slate-400">Imported sensor CAD</p>{/if}
     </div>
     <div class="flex shrink-0 items-center gap-3">
     {#if store.loading}
@@ -144,23 +146,23 @@
           {/each}
         </g>
       {/each}
+      {#if previewLayers.some(layer => previewView.isLayerVisible(layer.idx))}
       {#each geometry.nets as net (net.name)}
         {#each net.vias as via, index (`${net.name}-via-${index}`)}
+          {@const drill = net.via_drill_mm ?? store.config.via_drill_mm}
+          {@const plating = (net.via_plating_um ?? store.config.via_plating_um) / 1000}
           <circle
             cx={via.position.x}
             cy={via.position.y}
             r={net.via_size_mm / 2}
             fill="#fbbf24"
-            stroke="#0f172a"
-            stroke-width={net.trace_width_mm * 0.25}
           />
+          <circle cx={via.position.x} cy={via.position.y} r={drill / 2 + plating} fill="#b45309" />
           <circle
             cx={via.position.x}
             cy={via.position.y}
-            r="0.1"
+            r={drill / 2}
             fill="#020617"
-            stroke="#0f172a"
-            stroke-width={net.trace_width_mm * 0.2}
           />
         {/each}
       {/each}
@@ -174,6 +176,7 @@
           stroke-width="0.16"
         />
       {/each}
+      {/if}
       </g>
     {:else if !store.error}
       <text x={PREVIEW_W / 2} y={PREVIEW_H / 2} text-anchor="middle" fill="#94a3b8" font-size="14">
@@ -198,7 +201,6 @@
       onResetZoom={gestures.zoomReset}
       onResetView={gestures.resetView}
     />
-    <p class="w-full text-[11px] text-slate-500">Drag to pan; pinch or ctrl-scroll to zoom. Layer 0: F.Cu · Layer 1: B.Cu.</p>
   </div>
   {/snippet}
 
@@ -221,7 +223,8 @@
     </Dialog.Portal>
   </Dialog.Root>
 
-  <div class="flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-700 px-3 py-2 text-[11px] text-slate-400">
+  {#if geometry && !store.cadGeometry}
+  <div class="flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-700 px-3 py-2 text-xs text-slate-300">
     {#each [{ name: "CL1", label: "Cosine receiver" }, { name: "CL2", label: "Sine receiver" }, { name: "OSC", label: "Transmitter" }] as item (item.name)}
       {#if geometry?.nets.some((net) => net.name === item.name)}
         <span class="inline-flex items-center gap-1.5">
@@ -230,6 +233,15 @@
         </span>
       {/if}
     {/each}
-    <span class="ml-auto">dashed: B.Cu · solid: F.Cu</span>
   </div>
+  {/if}
 </section>
+
+<style>
+  section, [role="img"] { --cosine: #fbbf24; --sine: #22d3ee; --osc: #fb7185; }
+  :global([data-theme="light"]) :is(section, [role="img"]) {
+    --cosine: #b45309;
+    --sine: #0369a1;
+    --osc: #be123c;
+  }
+</style>

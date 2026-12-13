@@ -1,5 +1,5 @@
 //! Coil document persistence. Motor and sensor files retain their own revisions.
-//! Workspace manifests and legacy project conversion live in `workspace`.
+//! Workspace manifests live in `workspace`.
 //!
 //! The frontend resolves the path with the native dialog plugin and hands
 //! it over — the same convention as `register_routing_plugin` — while ALL
@@ -26,13 +26,13 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-fn read_archive(path: &str) -> Result<(ProjectArchive, u32), String> {
+fn read_archive(path: &str) -> Result<ProjectArchive, String> {
     let json = std::fs::read_to_string(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => format!("could not open \"{path}\": file not found"),
         _ => format!("could not read \"{path}\": {e}"),
     })?;
     let kind = DocumentKind::from_path(Path::new(path))?;
-    Ok((parse_document(&json, kind)?, 1))
+    parse_document(&json, kind)
 }
 
 fn write_archive(path: &str, archive: &ProjectArchive) -> Result<(), String> {
@@ -174,7 +174,7 @@ pub async fn relocate_project(
         }
         Ok(SaveProjectResultIpc {
             path: target.to_string_lossy().into_owned(),
-            format_version: 1,
+            format_version: COIL_FORMAT_VERSION,
             saved_at_unix_ms: archive.saved_at_unix_ms,
             active_version_id: id,
             versions: archive.summaries(),
@@ -186,7 +186,6 @@ pub async fn relocate_project(
 
 fn loaded_version(
     archive: &ProjectArchive,
-    source: u32,
     id: Option<u32>,
 ) -> Result<LoadProjectResultIpc, String> {
     let version = match id {
@@ -195,17 +194,13 @@ fn loaded_version(
     };
     Ok(LoadProjectResultIpc {
         project: version.project.clone(),
-        source_format_version: source,
-        format_version: 1,
+        source_format_version: COIL_FORMAT_VERSION,
+        format_version: COIL_FORMAT_VERSION,
         validation: design_validation(&version.project),
         active_version_id: version.info.id,
         versions: archive.summaries(),
     })
 }
-
-// ===========================================================================
-// save_project — REAL (versioned envelope + atomic write)
-// ===========================================================================
 
 /// Internal revision writer for a typed coil document.
 ///
@@ -213,8 +208,7 @@ fn loaded_version(
 /// interrupted save never truncates the previous file. Saving does NOT
 /// require the design to pass validation — work-in-progress is saveable;
 /// the load path reports validation findings instead of blocking.
-#[tauri::command]
-pub async fn save_project(
+async fn save_project(
     path: String,
     project: ProjectStateIpc,
     source_path: Option<String>,
@@ -243,8 +237,8 @@ pub async fn save_project(
         let source_path = source_path.or_else(|| {
             (new_version.unwrap_or(false) && Path::new(&path).exists()).then(|| path.clone())
         });
-        let (mut archive, active_version_id) = if let Some(source) = source_path {
-            let mut archive = read_archive(&source)?.0;
+        let (archive, active_version_id) = if let Some(source) = source_path {
+            let mut archive = read_archive(&source)?;
             let id = archive.save(
                 project,
                 active_version_id,
@@ -260,11 +254,10 @@ pub async fn save_project(
             }
             (archive, 1)
         };
-        archive.format_version = PROJECT_FORMAT_VERSION;
         write_archive(&path, &archive)?;
         Ok(SaveProjectResultIpc {
             path,
-            format_version: 1,
+            format_version: COIL_FORMAT_VERSION,
             saved_at_unix_ms: archive.saved_at_unix_ms,
             active_version_id,
             versions: archive.summaries(),
@@ -310,11 +303,7 @@ pub fn resolve_document_path(path: String) -> Result<String, String> {
     Ok(canonical.to_string_lossy().into_owned())
 }
 
-// ===========================================================================
-// load_project — REAL (parse + migrate + validate)
-// ===========================================================================
-
-/// Load a `.pmproj` artifact and return the state to restore plus the
+/// Load a coil document and return the state to restore plus the
 /// load-time design validation findings.
 ///
 /// Artifact-level failures (file missing, corrupt JSON, missing version,
@@ -331,8 +320,7 @@ pub async fn load_project(
         let _guard = PROJECT_FILES_LOCK
             .lock()
             .map_err(|_| "Project file lock failed")?;
-        let (archive, source) = read_archive(&path)?;
-        loaded_version(&archive, source, version_id)
+        loaded_version(&read_archive(&path)?, version_id)
     })
     .await
     .map_err(|e| format!("load_project worker failed: {e}"))?
@@ -351,7 +339,7 @@ pub async fn update_project_version(
         let _guard = PROJECT_FILES_LOCK
             .lock()
             .map_err(|_| "Project file lock failed")?;
-        let (mut archive, _) = read_archive(&path)?;
+        let mut archive = read_archive(&path)?;
         if delete_version.unwrap_or(false) {
             archive.delete(version_id, now_ms())?;
         } else {
@@ -362,7 +350,7 @@ pub async fn update_project_version(
             )?;
         }
         let active = active_version_id.filter(|id| archive.version(*id).is_ok());
-        let result = loaded_version(&archive, PROJECT_FORMAT_VERSION, active)?;
+        let result = loaded_version(&archive, active)?;
         write_archive(&path, &archive)?;
         Ok(result)
     })
@@ -624,6 +612,8 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(updated.active_version_id, 2);
+            assert_eq!(updated.source_format_version, first.format_version);
+            assert_eq!(updated.format_version, first.format_version);
             assert_eq!(
                 load_project(path.clone(), None)
                     .await
@@ -643,16 +633,9 @@ mod tests {
                     .is_err()
             );
             assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
-            let (_, source) = read_archive(&copy).unwrap();
-            assert_eq!(source, 1);
-            assert_eq!(
-                load_project(copy.clone(), None)
-                    .await
-                    .unwrap()
-                    .versions
-                    .len(),
-                2
-            );
+            let copied = load_project(copy.clone(), None).await.unwrap();
+            assert_eq!(copied.source_format_version, 1);
+            assert_eq!(copied.versions.len(), 2);
             std::fs::remove_file(path).unwrap();
             std::fs::remove_file(copy).unwrap();
         });

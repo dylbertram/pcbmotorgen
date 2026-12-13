@@ -8,30 +8,253 @@
 
 use pcbmotorgen_dfm::DesignRules;
 use pcbmotorgen_routing::{PhaseCoil, RoutingResult, SensorGeometry};
+use prost::Message;
+use prost_types::Any;
 
 use super::tally::tally_item_results;
-use super::{BoardHandle, WriteCoilsResult};
+use super::{BoardHandle, WriteCoilsResult, ITEM_STATUS_OK};
 use crate::commit::Commit;
 use crate::errors::KiCadError;
+use crate::layer_map::is_partial_via;
+use crate::proto::common::commands::ItemCreationResult;
 use crate::writer::{
     coils_to_board_items, io_elements_to_board_items, sensor_geometry_to_board_items,
+    star_winding_items,
 };
 
-// The current IPC writer emits through vias only. Widening separate 0/1 and
-// 2/3 barrels to the full board would short the new series winding pairs.
-fn validate_through_via_spans(coils: &[PhaseCoil], num_layers: u32) -> Result<(), KiCadError> {
+fn validate_via_spans(coils: &[PhaseCoil], num_layers: u32) -> Result<bool, KiCadError> {
+    let mut partial_vias = false;
     for via in coils.iter().flat_map(|c| &c.routed_vias) {
-        if num_layers < 2 || via.from_layer.min(via.to_layer) != 0
-            || via.from_layer.max(via.to_layer) != num_layers - 1 {
-            return Err(KiCadError::Protocol(
-                "KiCad writing currently supports through vias only. This winding needs separate layer-pair barrels; use the span-preserving 3D DXF export until blind/buried-via writing is supported.".into(),
-            ));
+        if via.from_layer == via.to_layer || via.from_layer.max(via.to_layer) >= num_layers {
+            return Err(KiCadError::Protocol(format!(
+                "Via for {} has an invalid span (layer indices {}–{}) for a {num_layers}-layer stack.",
+                via.net, via.from_layer, via.to_layer
+            )));
+        }
+        partial_vias |= is_partial_via(via, num_layers);
+    }
+    Ok(partial_vias)
+}
+
+fn verify_created_vias(items: &[Any], results: &[ItemCreationResult]) -> Result<(), KiCadError> {
+    if results.len() != items.len() {
+        return Err(KiCadError::Protocol(
+            "KiCad returned an incomplete coil write response.".into(),
+        ));
+    }
+    for (index, (requested, result)) in items.iter().zip(results).enumerate() {
+        let status = result
+            .status
+            .as_ref()
+            .filter(|status| status.code == ITEM_STATUS_OK);
+        if status.is_none() {
+            let reason = result
+                .status
+                .as_ref()
+                .map(|status| status.error_message.as_str())
+                .filter(|message| !message.is_empty())
+                .unwrap_or("no rejection details");
+            return Err(KiCadError::Protocol(format!(
+                "KiCad rejected coil item {index}: {reason}."
+            )));
+        }
+        if !requested.type_url.ends_with("/kiapi.board.types.Via") {
+            continue;
+        }
+        let via_signature = |item: &Any| {
+            if !item.type_url.ends_with("/kiapi.board.types.Via") {
+                return None;
+            }
+            let via = crate::Via::decode(item.value.as_slice()).ok()?;
+            let drill = via.pad_stack?.drill?;
+            Some((
+                via.position?,
+                via.r#type,
+                drill.start_layer,
+                drill.end_layer,
+            ))
+        };
+        let expected = via_signature(requested);
+        if expected.is_none() || result.item.as_ref().and_then(via_signature) != expected {
+            return Err(KiCadError::Protocol(format!(
+                "KiCad did not confirm the requested via type and span for coil item {index}."
+            )));
         }
     }
     Ok(())
 }
 
+fn abort_coil_write(commit: Commit<'_>, error: KiCadError) -> KiCadError {
+    match commit.abort() {
+        Ok(()) => KiCadError::Protocol(format!("{error} The coil write was rolled back.")),
+        Err(abort_error) => KiCadError::Protocol(format!(
+            "{error} KiCad did not confirm rollback ({abort_error}); inspect the board before retrying."
+        )),
+    }
+}
+
+fn verify_star_item_nets(items: &[Any], results: &[ItemCreationResult]) -> Result<(), KiCadError> {
+    use crate::proto::board::types::BoardGraphicShape;
+    use crate::proto::common::types::graphic_shape::Geometry;
+    use crate::{Arc, FootprintInstance, Pad, Track, Via};
+    use std::collections::BTreeMap;
+
+    #[derive(PartialEq)]
+    enum Signature {
+        Net(String),
+        Junction {
+            pads: BTreeMap<String, (String, crate::Vector2, Vec<i32>)>,
+            copper: Vec<BusTrace>,
+        },
+    }
+
+    #[derive(PartialEq, Eq, PartialOrd, Ord)]
+    struct BusTrace {
+        layer: i32,
+        width_nm: i64,
+        ends: [(i64, i64); 2],
+    }
+
+    fn signature(item: &Any) -> Option<Signature> {
+        let payload = item.value.as_slice();
+        let kind = item.type_url.rsplit('.').next()?;
+        let net = match kind {
+            "Track" => Track::decode(payload).ok()?.net?,
+            "Arc" => Arc::decode(payload).ok()?.net?,
+            "Via" => Via::decode(payload).ok()?.net?,
+            "FootprintInstance" => {
+                let footprint = FootprintInstance::decode(payload).ok()?.definition?;
+                let mut pads = BTreeMap::new();
+                let mut copper = Vec::new();
+                for child in footprint.items {
+                    if child.type_url.ends_with(".Pad") {
+                        let pad = Pad::decode(child.value.as_slice()).ok()?;
+                        let stack = pad.pad_stack?;
+                        pads.insert(pad.number, (pad.net?.name, pad.position?, stack.layers));
+                    } else if child.type_url.ends_with(".BoardGraphicShape") {
+                        let shape = BoardGraphicShape::decode(child.value.as_slice()).ok()?;
+                        let graphic = shape.shape?;
+                        let Geometry::Segment(segment) = graphic.geometry? else {
+                            return None;
+                        };
+                        let start = segment.start?;
+                        let end = segment.end?;
+                        let mut ends = [(start.x_nm, start.y_nm), (end.x_nm, end.y_nm)];
+                        ends.sort_unstable();
+                        copper.push(BusTrace {
+                            layer: shape.layer,
+                            width_nm: graphic.attributes?.stroke?.width?.value_nm,
+                            ends,
+                        });
+                    }
+                }
+                let [tie] = footprint.net_ties.as_slice() else {
+                    return None;
+                };
+                if tie
+                    .pad_number
+                    .iter()
+                    .collect::<std::collections::BTreeSet<_>>()
+                    != pads.keys().collect()
+                {
+                    return None;
+                }
+                copper.sort_unstable();
+                return Some(Signature::Junction { pads, copper });
+            }
+            _ => return None,
+        };
+        Some(Signature::Net(net.name))
+    }
+
+    for (index, (requested, result)) in items.iter().zip(results).enumerate() {
+        let expected = signature(requested);
+        if expected.is_none() || result.item.as_ref().and_then(signature) != expected {
+            return Err(KiCadError::Protocol(format!(
+                "KiCad did not preserve the phase net or net-tie pads for coil item {index}."
+            )));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum WritePolicy {
+    Tally,
+    ExactSpans(u32),
+    Star(u32),
+}
+
 impl<'a> BoardHandle<'a> {
+    /// Write generated star windings with separate phase nets and an explicit
+    /// board-only net tie carrying the neutral copper.
+    pub fn write_star_winding(
+        &mut self,
+        routing: RoutingResult,
+        pattern: &str,
+        num_layers: u32,
+        rules: &DesignRules,
+        length_mm: f64,
+        dry_run: bool,
+    ) -> Result<WriteCoilsResult, KiCadError> {
+        let items = star_winding_items(routing, pattern, num_layers, rules, length_mm)
+            .map_err(KiCadError::Protocol)?;
+        self.write_items(&items, dry_run, WritePolicy::Star(num_layers))
+    }
+
+    fn write_items(
+        &mut self,
+        items: &[Any],
+        dry_run: bool,
+        policy: WritePolicy,
+    ) -> Result<WriteCoilsResult, KiCadError> {
+        let items_attempted = items.len() as u32;
+        if dry_run {
+            return Ok(WriteCoilsResult {
+                items_attempted,
+                items_created: 0,
+                failures: vec![],
+                failure_summary: vec![],
+            });
+        }
+        if let WritePolicy::ExactSpans(num_layers) | WritePolicy::Star(num_layers) = policy {
+            let board_layers = self.get_copper_layer_count()?;
+            if board_layers != num_layers {
+                return Err(KiCadError::Protocol(format!(
+                    "This winding needs a {num_layers}-layer KiCad board to preserve via spans. The open board has {board_layers} copper layers."
+                )));
+            }
+        }
+        let mut commit = Commit::begin(self.client)?;
+        let response = match commit.create_items(items, &self.document) {
+            Ok(response) => response,
+            Err(error) if matches!(policy, WritePolicy::Tally) => return Err(error),
+            Err(error) => return Err(abort_coil_write(commit, error)),
+        };
+        let results = &response.created_items;
+        let verified = match policy {
+            WritePolicy::Tally => Ok(()),
+            WritePolicy::ExactSpans(_) => verify_created_vias(items, results),
+            WritePolicy::Star(_) => verify_created_vias(items, results)
+                .and_then(|_| verify_star_item_nets(items, results)),
+        };
+        if let Err(error) = verified {
+            return Err(abort_coil_write(commit, error));
+        }
+        commit.end()?;
+        let (items_created, failures, failure_summary) = tally_item_results(results);
+        eprintln!(
+            "[pcbmotorgen::write_items] done: items_attempted={items_attempted} items_created={items_created} failures={} failure_codes={failure_summary:?}",
+            failures.len(),
+        );
+        Ok(WriteCoilsResult {
+            items_attempted,
+            items_created,
+            failures,
+            failure_summary,
+        })
+    }
+
     /// Write coils to the board atomically.
     ///
     /// Converts the coil geometry to KiCad board items via
@@ -42,7 +265,7 @@ impl<'a> BoardHandle<'a> {
     /// overall request may succeed (IRS_OK) even if KiCad rejected some
     /// individual items — those rejections are surfaced in `failures` rather
     /// than being turned into an `Err`, since the user can see them in the
-    /// UI and a partial write is still useful diagnostic information.
+    /// UI. For partial vias, any rejection or span mismatch aborts the write.
     ///
     /// ## Logging
     /// Diagnostic lines are emitted to **stderr** via `eprintln!` so they
@@ -113,27 +336,7 @@ impl<'a> BoardHandle<'a> {
     ) -> Result<WriteCoilsResult, KiCadError> {
         let items =
             sensor_geometry_to_board_items(geometry, rules).map_err(KiCadError::Protocol)?;
-        let items_attempted = items.len() as u32;
-        if dry_run {
-            return Ok(WriteCoilsResult {
-                items_attempted,
-                items_created: 0,
-                failures: Vec::new(),
-                failure_summary: Vec::new(),
-            });
-        }
-
-        let mut commit = Commit::begin(self.client)?;
-        let create_resp = commit.create_items(&items, &self.document)?;
-        commit.end()?;
-        let (items_created, failures, failure_summary) =
-            tally_item_results(&create_resp.created_items);
-        Ok(WriteCoilsResult {
-            items_attempted,
-            items_created,
-            failures,
-            failure_summary,
-        })
+        self.write_items(&items, dry_run, WritePolicy::Tally)
     }
 
     /// Shared body for [`write_coils`](Self::write_coils) and
@@ -147,7 +350,7 @@ impl<'a> BoardHandle<'a> {
         active_area_length_mm: f64,
         dry_run: bool,
     ) -> Result<WriteCoilsResult, KiCadError> {
-        validate_through_via_spans(coils, num_layers)?;
+        let partial_vias = validate_via_spans(coils, num_layers)?;
         let items = coils_to_board_items(coils, num_layers, rules, active_area_length_mm);
         let items_attempted = items.len() as u32;
 
@@ -185,49 +388,12 @@ impl<'a> BoardHandle<'a> {
             }
         }
 
-        if dry_run {
-            // No commit, no socket round-trip. Return the preview.
-            eprintln!(
-                "[pcbmotorgen::write_coils] dry_run: returning preview with \
-                 {items_attempted} item(s), 0 created (no board write performed)"
-            );
-            return Ok(WriteCoilsResult {
-                items_attempted,
-                items_created: 0,
-                failures: Vec::new(),
-                // Dry-run never round-trips with KiCad, so there are no
-                // rejection codes to summarise. The UI's preview path
-                // does not consult this field.
-                failure_summary: Vec::new(),
-            });
-        }
-
-        let mut commit = Commit::begin(self.client)?;
-        let create_resp = commit.create_items(&items, &self.document)?;
-        commit.end()?;
-
-        // Tally per-item outcomes (pure helper in `super::tally`): count
-        // the `ISC_OK` accepts, surface the first MAX_FAILURES_TO_REPORT
-        // rejection messages verbatim, and build the code-grouped
-        // `failure_summary` from ALL per-item outcomes.
-        let (items_created, failures, failure_summary) =
-            tally_item_results(&create_resp.created_items);
-
-        eprintln!(
-            "[pcbmotorgen::write_coils] done: items_attempted={} items_created={} \
-             failures={} failure_codes={:?}",
-            items_attempted,
-            items_created,
-            failures.len(),
-            failure_summary,
-        );
-
-        Ok(WriteCoilsResult {
-            items_attempted,
-            items_created,
-            failures,
-            failure_summary,
-        })
+        let policy = if partial_vias {
+            WritePolicy::ExactSpans(num_layers)
+        } else {
+            WritePolicy::Tally
+        };
+        self.write_items(&items, dry_run, policy)
     }
 
     /// Write the IO elements of a [`RoutingResult`] (connector/IC pads +
@@ -298,40 +464,7 @@ impl<'a> BoardHandle<'a> {
             dry_run,
         );
 
-        if dry_run || items.is_empty() {
-            // No commit, no socket round-trip. (An empty IO set also skips
-            // the IPC traffic — `Commit::begin` + `create_items(&[])` would
-            // be a no-op round trip at best.)
-            return Ok(WriteCoilsResult {
-                items_attempted,
-                items_created: 0,
-                failures: Vec::new(),
-                failure_summary: Vec::new(),
-            });
-        }
-
-        let mut commit = Commit::begin(self.client)?;
-        let create_resp = commit.create_items(&items, &self.document)?;
-        commit.end()?;
-
-        let (items_created, failures, failure_summary) =
-            tally_item_results(&create_resp.created_items);
-
-        eprintln!(
-            "[pcbmotorgen::write_io_elements] done: items_attempted={} items_created={} \
-             failures={} failure_codes={:?}",
-            items_attempted,
-            items_created,
-            failures.len(),
-            failure_summary,
-        );
-
-        Ok(WriteCoilsResult {
-            items_attempted,
-            items_created,
-            failures,
-            failure_summary,
-        })
+        self.write_items(&items, dry_run || items.is_empty(), WritePolicy::Tally)
     }
 }
 
@@ -340,19 +473,24 @@ mod via_span_tests {
     use super::*;
 
     #[test]
-    fn layer_pair_barrels_are_rejected_instead_of_shorting_a_series_stack() {
+    fn via_span_validation_accepts_layer_pairs_and_rejects_invalid_endpoints() {
         let mut coil = PhaseCoil {
             routed_vias: vec![pcbmotorgen_routing::Via {
                 position: pcbmotorgen_routing::Point::new(1.0, 2.0),
-                from_layer: 0, to_layer: 1, net: "A".into(),
+                from_layer: 0,
+                to_layer: 1,
+                net: "A".into(),
             }],
             ..Default::default()
         };
-        assert!(validate_through_via_spans(&[coil.clone()], 2).is_ok());
-        assert!(validate_through_via_spans(&[coil.clone()], 4).is_err());
+        assert!(!validate_via_spans(&[coil.clone()], 2).unwrap());
+        assert!(validate_via_spans(&[coil.clone()], 4).unwrap());
         coil.routed_vias[0].to_layer = 3;
-        assert!(validate_through_via_spans(&[coil.clone()], 4).is_ok());
+        assert!(!validate_via_spans(&[coil.clone()], 4).unwrap());
         coil.routed_vias[0].from_layer = 2;
-        assert!(validate_through_via_spans(&[coil], 4).is_err());
+        assert!(validate_via_spans(&[coil.clone()], 4).unwrap());
+        assert!(validate_via_spans(&[coil.clone()], 3).is_err());
+        coil.routed_vias[0].from_layer = 3;
+        assert!(validate_via_spans(&[coil], 4).is_err());
     }
 }

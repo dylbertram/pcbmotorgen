@@ -79,7 +79,7 @@ test("small terminal annotations still pick exact physical centers rather than c
   await page.evaluate(async()=>{await (window as any).closeCopperDetail();});
 });
 
-test("through-via pads follow trace connections while plating crosses unconnected layers", async ({ page }, info) => {
+test("through-vias have end rings and rings at connected inner layers", async ({ page }, info) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/");
@@ -92,18 +92,18 @@ test("through-via pads follow trace connections while plating crosses unconnecte
     await fixture.getByRole("button", { name: label, exact: true }).click();
     const viewer = fixture.getByTestId(`coil-${id}`);
     await expect(viewer).toHaveAttribute("data-camera", /position/);
-    await expect(viewer).toHaveAttribute("data-via-pads", "3");
+    await expect(viewer).toHaveAttribute("data-via-pads", "5");
     await expect(viewer).toHaveAttribute("data-vias", "1");
     await fixture.getByRole("checkbox", { name: "Hide branch connection", exact: true }).check();
-    await expect(viewer).toHaveAttribute("data-via-pads", "2");
+    await expect(viewer).toHaveAttribute("data-via-pads", "4");
     await fixture.getByRole("checkbox", { name: "Hide branch connection", exact: true }).uncheck();
-    // Isolating L2 leaves a full barrel but no trace or annulus on that layer.
-    for (const layer of [1, 3, 4, 5, 6]) await fixture.getByRole("checkbox", { name: `Show layer ${layer}`, exact: true }).uncheck();
+    // Isolating L4 leaves a full barrel but no trace or annulus on that layer.
+    for (const layer of [1, 2, 3, 5, 6]) await fixture.getByRole("checkbox", { name: `Show layer ${layer}`, exact: true }).uncheck();
     await expect(viewer).toHaveAttribute("data-segments", "0");
     await expect(viewer).toHaveAttribute("data-via-pads", "0");
     await expect(viewer).toHaveAttribute("data-vias", "1");
-    for (const layer of [1, 3, 4, 5, 6]) await fixture.getByRole("checkbox", { name: `Show layer ${layer}`, exact: true }).check();
-    await expect(viewer).toHaveAttribute("data-via-pads", "3");
+    for (const layer of [1, 2, 3, 5, 6]) await fixture.getByRole("checkbox", { name: `Show layer ${layer}`, exact: true }).check();
+    await expect(viewer).toHaveAttribute("data-via-pads", "5");
   }
   const viewer = fixture.getByTestId("coil-iso");
   await page.emulateMedia({ colorScheme: "dark" });

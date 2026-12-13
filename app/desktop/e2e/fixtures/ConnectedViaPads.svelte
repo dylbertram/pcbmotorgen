@@ -9,7 +9,7 @@
   const geometry: CadGeometry = {
     trace_width_mm: .2, layer_z_mm: [0, -.16, -.32, -.48, -.64, -.8],
     routing: { format_version: 2,
-      segments: [0, 2, 5].map((layer, i) => ({ start: { x: 0, y: 0 }, end: { x: i === 1 ? -1 : 1, y: i === 2 ? 1 : 0 }, layer, net: "A", is_active: true })),
+      segments: [1, 2, 4].map((layer, i) => ({ start: { x: 0, y: 0 }, end: { x: i === 1 ? -1 : 1, y: i === 2 ? 1 : 0 }, layer, net: "A", is_active: true })),
       curves: [], vias: [{ position: { x: 0, y: 0 }, from_layer: 0, to_layer: 5, net: "A" }],
     },
   };

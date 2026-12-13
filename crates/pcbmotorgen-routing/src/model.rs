@@ -44,6 +44,17 @@ impl Point {
         let dy = other.y - self.y;
         (dx * dx + dy * dy).sqrt()
     }
+
+    /// Shortest distance to a finite segment, including either endpoint [mm].
+    pub fn distance_to_segment(&self, a: Point, b: Point) -> f64 {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let length_squared = dx * dx + dy * dy;
+        if length_squared == 0.0 {
+            return self.distance_to(a);
+        }
+        let t = (((self.x - a.x) * dx + (self.y - a.y) * dy) / length_squared).clamp(0.0, 1.0);
+        self.distance_to(Point::new(a.x + t * dx, a.y + t * dy))
+    }
 }
 
 /// Index into the board's copper stack `[0, num_layers)`.
@@ -209,6 +220,21 @@ pub struct RoutingResult {
     /// empty for legacy payloads and non-IO patterns). See [`IoTrace`].
     #[serde(default)]
     pub io_traces: Vec<IoTrace>,
+    /// Intentional star connection. Indices refer to `segments` so they
+    /// follow the same coordinate and layer transforms as the winding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub star_junction: Option<StarJunction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StarJunction {
+    /// Driver lead segments, each ending at an external phase terminal.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub driver_leads: Vec<usize>,
+    /// Phase lead segments, each ending at its contact with the neutral bus.
+    pub leads: Vec<usize>,
+    /// Copper bus segments joining those contacts.
+    pub bus: Vec<usize>,
 }
 
 impl Default for RoutingResult {
@@ -218,6 +244,7 @@ impl Default for RoutingResult {
             segments: Vec::new(),
             curves: Vec::new(),
             splines: Vec::new(),
+            star_junction: None,
             vias: Vec::new(),
             pole_regions: Vec::new(),
             leg_grid: None,

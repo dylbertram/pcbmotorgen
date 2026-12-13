@@ -81,7 +81,7 @@ export function powerRequirements(input: PowerRequirementsInput): RequirementSec
         moveValue("Estimated average move power", source?.average_power_w, "W", "Engineering estimate over this move only, with the stated exclusions."),
         row("Estimated drawn / returned / net energy", `${number(source?.drawn_energy_j, "J")} / ${number(source?.returned_energy_j, "J")} / ${number(source?.net_energy_j, "J")}`, "Simulated", `Engineering estimate, not a measured or complete hardware total. ${interval}`),
       ] : []),
-      simulated("One-motor copper loss at setpoint", d?.copper_loss_w, "W", "Sinusoidal check: 1.5 × I_amplitude² × R_phase_hot. Excludes ripple heating and driver losses; not total or average input power."),
+      simulated("One-motor copper loss at setpoint", d?.copper_loss_w, "W", "For sinusoidal current: ½ × peak phase current² × sum of all hot phase resistances. Excludes ripple heating and driver losses; not total or average input power."),
     ] },
     { title: "Move and load", rows: [
       configured("Desired travel", input.desiredTravelMm, "mm", "Configured track travel, not a defined move trajectory or verified mechanical limit. Imported copper may have different usable bounds."),
@@ -135,7 +135,7 @@ export function powerRequirements(input: PowerRequirementsInput): RequirementSec
   ];
   if (m) sections.push({ title: "Move model results", rows: [
     row("Physical tracking findings", m.feasible ? "No modeled conflict" : "Imposed demand only", "Model", m.limiting_factors.join(". ") || "Design goals do not gate simulation results. The imposed trajectory is not an achieved-motion or controller simulation."),
-    row("Requested distance", number(m.requested_distance_m, "m"), "Configured", "Absolute first-magnet-center coordinate. An imposed trajectory is not an achieved-motion simulation."),
+    row("Requested distance", number(Math.abs(m.requested_distance_m), "m"), "Configured", "Magnitude of the requested displacement. An imposed trajectory is not an achieved-motion simulation."),
     unknown("Achieved motion", "No force/mass-integrated trajectory or measured motion is provided. The trace contains required position, velocity and acceleration, not observed achievement."),
     row("Requested peak speed", number(m.sampled_requested_peak_speed_m_s, "m/s"), "Simulated", "Sampled imposed speed, not achieved speed or a voltage-limited threshold."),
     row("Requested signed acceleration range", `${number(m.sampled_requested_negative_acceleration_m_s2, "m/s²")} to ${number(m.sampled_requested_positive_acceleration_m_s2, "m/s²")}`, "Simulated", "Sampled imposed acceleration, not achieved acceleration."),
@@ -231,7 +231,8 @@ export function moveTraceCsv(input: PowerRequirementsInput): string | null {
     "phase_0_mean_square_current_A2", "phase_1_mean_square_current_A2", "phase_2_mean_square_current_A2",
     "phase_0_declared_peak_envelope_A", "phase_1_declared_peak_envelope_A", "phase_2_declared_peak_envelope_A",
     "winding_dc_ripple_loss_W", "additional_winding_ac_loss_W", "external_series_loss_W", "external_core_loss_W",
-    "driver_switching_loss_W", "driver_deadtime_loss_W", "controller_loss_W", "other_dc_link_loss_W"],
+    "driver_switching_loss_W", "driver_deadtime_loss_W", "controller_loss_W", "other_dc_link_loss_W",
+    "required_q_voltage_V", "required_d_voltage_V"],
   ...r.samples.map(s => [r.model_version, native.input_sha256, native.provenance, r.feasible, s.time_s,
     s.position_m, s.velocity_m_s, s.acceleration_m_s2, s.motor_force_n,
     s.required_source_voltage_v, s.required_source_current_a, s.required_source_power_w, s.q_current_phase_peak_a,
@@ -242,5 +243,5 @@ export function moveTraceCsv(input: PowerRequirementsInput): string | null {
     ...(s.losses?.mean_square_phase_current_a2 ?? [null, null, null]), ...(s.losses?.phase_peak_envelope_a ?? [null, null, null]),
     s.losses?.winding_dc_ripple_loss_w, s.losses?.winding_ac_loss_w, s.losses?.external_series_loss_w,
     s.losses?.external_core_loss_w, s.losses?.switching_loss_w, s.losses?.deadtime_loss_w,
-    s.losses?.controller_loss_w, s.losses?.other_dc_link_loss_w])]);
+    s.losses?.controller_loss_w, s.losses?.other_dc_link_loss_w, s.required_q_voltage_v, s.required_d_voltage_v])]);
 }

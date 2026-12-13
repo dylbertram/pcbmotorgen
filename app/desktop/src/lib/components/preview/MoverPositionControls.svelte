@@ -39,11 +39,9 @@
   </div>
 
   {#if motion.envelopeWarning}
-    <!-- Placeholder travel envelope in effect (kata ab30): the bounds are a
-         fixed reference pin, NOT backend physics — say so, loudly. -->
-    <p class="mt-1 text-[10px] text-amber-400" role="status">
-      Travel limits are estimated. Simulation backend unavailable.
-      <HelpTag label="About estimated travel limits" tip="The slider uses placeholder limits, not calculated electromagnetic limits. Run the desktop app for simulated travel." />
+    <p class="mt-1 text-[11px] text-amber-400" role="status">
+      Preview only: travel limits use reference values.
+      <HelpTag label="About travel limits" tip="The slider uses fixed limits, not a result for this winding. Travel simulation requires the desktop app, generated copper and a standard stackup." />
     </p>
   {/if}
 </div>

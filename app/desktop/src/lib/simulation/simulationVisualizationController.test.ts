@@ -56,6 +56,8 @@ describe("request-bound native visualization", () => {
       winding_temperature_c: 75, total_loss_w: .5, power_balance_relative_error: 0,
       edges: [{ net: "A", kind: "trace", layers: [0, 0], points_m: [[0, 0, 0], [.01, 0, 0]], loss_w: .5, rms_current_a: .5, resistance_ohm: 2 }] } };
     validateVisualization(value, r);
+    expect(() => validateVisualization(value, r, 20)).toThrow();
+    expect(() => validateVisualization({ ...value, heat_unavailable_reason: "Disconnected" }, r)).toThrow();
     for (const change of ["total", "branch", "point", "current", "reference", "method"]) {
       const changed = structuredClone(value);
       if (change === "total") changed.heat!.total_loss_w = 99;

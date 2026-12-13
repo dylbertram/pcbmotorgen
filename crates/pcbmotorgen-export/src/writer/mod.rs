@@ -22,23 +22,26 @@
 
 use prost_types::Any;
 
-use crate::layer_map::{layer_idx_to_board_layer, mm_to_nm, via_pad_diameter_nm};
+use crate::layer_map::{coil_board_layer, is_partial_via, mm_to_nm, via_pad_diameter_nm};
 use crate::Net;
 use pcbmotorgen_dfm::DesignRules;
 use pcbmotorgen_routing::{PhaseCoil, RoutingResult, SensorGeometry};
 
 mod any_pack;
 mod pad_writer;
+mod star_junction;
 mod track_writer;
 mod via_writer;
+
+pub(crate) use star_junction::star_winding_items;
 
 /// Type URL prefix used when packing items into `google.protobuf.Any`.
 pub(crate) const TYPE_URL_PREFIX: &str = "type.googleapis.com";
 
 /// Convert coil geometry into KiCad board items (Tracks and Vias).
 ///
-/// Each `CoilSegment` becomes a [`Track`] proto message. Each
-/// `center_via_position` becomes a [`Via`] proto message. All coordinates are
+/// Each `CoilSegment` becomes a [`Track`] proto message. Each routed via
+/// becomes a [`Via`] with its declared span. All coordinates are
 /// converted from millimetres to nanometres. Phase nets are named `"/A"`, `"/B"`,
 /// `"/C"`, etc.
 ///
@@ -78,22 +81,20 @@ pub fn coils_to_board_items(
     // layers the via passes through. The set must match the layers the
     // *board actually has* (see `via_writer::via_board_layers` for the full
     // rationale and the KiCad rejection it prevents).
-    let board_layers = via_writer::via_board_layers(num_layers);
+    let partial_vias = coils.iter().flat_map(|coil| &coil.routed_vias)
+        .any(|via| is_partial_via(via, num_layers));
+    let board_layers = if partial_vias {
+        (0..num_layers)
+            .map(|idx| coil_board_layer(idx, num_layers, true) as i32)
+            .collect()
+    } else {
+        via_writer::via_board_layers(num_layers)
+    };
 
     let mut items: Vec<Any> = Vec::new();
 
     for coil in coils {
-        // The track's `layer` MUST be derived from `num_layers` (the actual
-        // board being written to), not `max_layers` (the DFM ceiling): on a
-        // 4-layer board with `max_layers = 12`, a top-layer coil
-        // (`layer_idx = 3`) would otherwise map to `In3_Cu` — a layer the
-        // live board does not have — and KiCad's `UnpackLayerSet` rejects
-        // every item whose layer set is not a subset of the board's actual
-        // layer set ("attempted to add item with no overlapping layers with
-        // the board", `ISC_INVALID_DATA`). Using `num_layers` maps
-        // `layer_idx == num_layers - 1` to the board's real top layer
-        // (`F_Cu`) via `layer_idx_to_board_layer`.
-        let layer = layer_idx_to_board_layer(coil.layer_idx, num_layers);
+        let layer = coil_board_layer(coil.layer_idx, num_layers, partial_vias);
         let net_name = format!("/{}", coil.phase_name);
         let net = Net {
             code: None,
@@ -165,10 +166,8 @@ pub fn sensor_geometry_to_board_items(
             min_trace_mm: rules.min_trace_mm,
             trace_width_mm: net.trace_width_mm,
             min_space_mm: rules.min_space_mm,
-            min_via_drill_mm: rules.min_via_drill_mm.min(net.via_size_mm / 2.0),
-            min_via_annular_ring_mm: (net.via_size_mm
-                - rules.min_via_drill_mm.min(net.via_size_mm / 2.0))
-                / 2.0,
+            min_via_drill_mm: net.via_drill_mm,
+            min_via_annular_ring_mm: (net.via_size_mm - net.via_drill_mm) / 2.0,
         };
         for board_layer in 0..2 {
             let sensor_layer = 1 - board_layer;
@@ -436,6 +435,8 @@ mod tests {
     fn sensor_writer_preserves_receiver_and_transmitter_widths_and_skips_terminals() {
         let mut config = SensorConfig::default();
         config.tx_trace_width_mm = 0.3;
+        config.tx_strand_pitch_mm = 0.5;
+        config.tx_via_drill_mm = 0.35;
         config.tx_via_size_mm = 0.8;
         let geometry = pcbmotorgen_routing::generate_sensor(&config).unwrap();
         let items = sensor_geometry_to_board_items(&geometry, &DesignRules::default()).unwrap();
@@ -504,6 +505,8 @@ mod tests {
                 .find(|net| net.name == net_name)
                 .unwrap();
             let pad_stack = via.pad_stack.as_ref().unwrap();
+            let drill = pad_stack.drill.as_ref().unwrap().diameter.as_ref().unwrap();
+            assert_eq!(drill.x_nm, crate::layer_map::mm_to_nm(net.via_drill_mm));
             let copper_pad = &pad_stack.copper_layers[0];
             assert_eq!(
                 copper_pad.size.as_ref().unwrap().x_nm,

@@ -34,7 +34,7 @@
   }
 </script>
 
-<section class="mt-3 space-y-2 border-t border-slate-700 pt-3" aria-label="Periodic static reference">
+<section class="mt-2 space-y-2" aria-label="Periodic static reference">
   <h3 class="text-xs font-medium text-slate-200">Periodic static reference</h3>
   <p class="text-[11px] leading-relaxed text-slate-400">
     Compare thickness and saturation with a coupled vector-field model. Supports one magnetic

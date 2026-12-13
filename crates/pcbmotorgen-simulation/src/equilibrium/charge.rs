@@ -454,12 +454,9 @@ pub fn travel_envelope_charge_based(
     if !(raw_min <= raw_max) {
         return base;
     }
-    let min = raw_min.max(base.min_position_m);
-    let mut max = raw_max.min(base.max_position_m);
-    // Never inverted (mirrors the base clamp's degenerate rule).
-    if max < min {
-        max = min;
-    }
+    // Both rests may lie beyond the same edge on very short tracks.
+    let min = raw_min.clamp(base.min_position_m, base.max_position_m);
+    let max = raw_max.clamp(base.min_position_m, base.max_position_m);
     TravelEnvelope {
         min_position_m: min,
         max_position_m: max,

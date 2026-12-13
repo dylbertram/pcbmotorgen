@@ -21,6 +21,12 @@ export class SensorStore {
     this.config[key] = value;
   }
 
+  // Keep the persisted outer diameters used by existing sensor files and CAD imports.
+  setVia(tx: boolean, drill: number, ring: number): void {
+    this.config[tx ? "tx_via_drill_mm" : "via_drill_mm"] = drill;
+    this.config[tx ? "tx_via_size_mm" : "via_size_mm"] = Number((drill + 2 * ring).toFixed(12));
+  }
+
   toIpc(): SensorConfig {
     return { ...this.config };
   }

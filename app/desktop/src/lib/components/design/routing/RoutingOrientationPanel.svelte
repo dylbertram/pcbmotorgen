@@ -8,11 +8,11 @@
     geometry?: CadGeometry | null;
     onGeometryChange?: (geometry: CadGeometry) => void;
   } = $props();
-  const flips: { key: RoutingFlip; label: string; help: string }[] = [
-    { key: "mirror_x", label: "Mirror left/right (X)", help: "Reflect copper across the vertical plane. Move input leads to the opposite X side." },
-    { key: "mirror_y", label: "Mirror up/down (Y)", help: "Reflect copper across the horizontal plane. Move input leads to the opposite Y side." },
-    { key: "reverse_layers", label: "Reverse layers (Z)", help: "Swap top and bottom. Reverse all copper layers, via spans, terminals, and the stackup." },
-  ];
+  const flips = [
+    { key: "mirror_x", name: "Mirror X", label: "Mirror left/right (X)", help: "Swap the left and right ends of the winding." },
+    { key: "mirror_y", name: "Mirror Y", label: "Mirror up/down (Y)", help: "Reflect the winding across its horizontal centerline." },
+    { key: "reverse_layers", name: "Reverse Z", label: "Reverse layers (Z)", help: "Reverse the stackup, copper layers, via spans and terminals." },
+  ] as const;
   function toggle(key: RoutingFlip) {
     if (geometry) {
       if (!onGeometryChange) return;
@@ -24,15 +24,15 @@
   }
 </script>
 
-<fieldset class="border-t border-slate-700 pt-3" aria-label="Routing orientation">
-  <legend class="mb-2 pr-2 text-xs font-medium text-slate-300">Orientation</legend>
-  <div class="grid gap-1.5">
+<fieldset class="min-w-0" aria-label="Routing orientation">
+  <legend class="mb-1.5 text-xs font-medium text-slate-300">Orientation</legend>
+  <div class="grid grid-cols-3 gap-1.5">
     {#each flips as flip (flip.key)}
-      <label class="flex min-h-8 items-center gap-2 text-xs text-slate-200" title={flip.help}>
-        <input type="checkbox" class="accent-emerald-400"
+      <label class="flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 text-xs text-slate-200 transition-colors hover:border-slate-500 has-[:checked]:border-emerald-500/60 has-[:checked]:bg-emerald-500/10 has-[:checked]:text-emerald-300 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-emerald-500" title={flip.help}>
+        <input type="checkbox" class="accent-emerald-500" aria-label={flip.label}
           checked={geometry ? geometry.applied_orientation?.[flip.key] ?? false : config.routing_orientation[flip.key]}
           disabled={!!geometry && !onGeometryChange} onchange={() => toggle(flip.key)} />
-        {flip.label}
+        {flip.name}
       </label>
     {/each}
   </div>

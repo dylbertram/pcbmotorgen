@@ -2,7 +2,7 @@ import type { VisualizationRequest, VisualizationReport } from "../types/simulat
 
 const vector = (v: number[]) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 
-export function validateVisualization(report: VisualizationReport, request: VisualizationRequest): void {
+export function validateVisualization(report: VisualizationReport, request: VisualizationRequest, windingTempC?: number): void {
   if (report.schema !== "simulation-visualization-v1" || report.request_id !== request.request_id
     || !/^[a-f0-9]{64}$/.test(report.input_sha256) || !/^[a-f0-9]{64}$/.test(report.implementation_sha256)
     || typeof report.app_version !== "string" || !report.app_version || "pm_array_force_n" in report || "qualified_case" in report) {
@@ -30,7 +30,8 @@ export function validateVisualization(report: VisualizationReport, request: Visu
   } else if (report.field !== null) throw new Error("Unrequested field data returned");
   if (report.heat) {
     const heat = report.heat;
-    if (!request.heat || heat.method !== "native-resistor-graph-rms-i2r" || heat.phase_peak_a !== request.phase_peak_a
+    if (!request.heat || report.heat_unavailable_reason !== null || heat.method !== "native-resistor-graph-rms-i2r" || heat.phase_peak_a !== request.phase_peak_a
+      || (windingTempC !== undefined && heat.winding_temperature_c !== windingTempC)
       || !Number.isFinite(heat.phase_rms_a) || Math.abs(heat.phase_rms_a - request.phase_peak_a / Math.SQRT2) > 1e-12
       || !Number.isFinite(heat.winding_temperature_c) || !Number.isFinite(heat.total_loss_w) || heat.total_loss_w < 0
       || !Number.isFinite(heat.power_balance_relative_error) || heat.power_balance_relative_error < 0 || heat.power_balance_relative_error > 1e-8

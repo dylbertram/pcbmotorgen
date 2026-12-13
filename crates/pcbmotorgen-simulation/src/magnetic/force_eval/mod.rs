@@ -101,6 +101,13 @@ impl Default for ForceEvaluator {
 }
 
 impl ForceEvaluator {
+    fn validate_excitation(config: &SimulationInput, coils: &[PhaseCoil]) -> Result<(), SimulationError> {
+        if !config.max_current_a.is_finite() || config.max_current_a <= 0.0 {
+            return Err(SimulationError("Force excitation requires a positive finite phase current".into()));
+        }
+        Self::validate_current_labels(config, coils)
+    }
+
     fn validate_current_labels(config: &SimulationInput, coils: &[PhaseCoil]) -> Result<(), SimulationError> {
         if config.balanced_three_phase_drive {
             let labels: std::collections::BTreeSet<_> = coils.iter().map(|c| c.phase_name.as_str()).collect();
@@ -175,7 +182,7 @@ impl ForceEvaluator {
     /// Reproduce the excitation used by a completed, calibrated force run.
     /// This records the model's command, not a validated controller waveform.
     pub fn excitation_currents_at(&self, config: &SimulationInput, coils: &[PhaseCoil], position_m: f64) -> Result<Vec<f64>, SimulationError> {
-        Self::validate_current_labels(config, coils)?;
+        Self::validate_excitation(config, coils)?;
         if !self.calibrated || !self.coils_match_routing(coils) || !position_m.is_finite() {
             return Err(SimulationError("Excitation diagnostics require a calibrated run, matching coils and finite position".into()));
         }
@@ -195,24 +202,13 @@ impl ForceEvaluator {
         hints: &crate::drive::DriveGeometryHints,
     ) -> Result<(Self, Vec<PhaseCoil>), SimulationError> {
         use crate::drive::{extract_phase_networks_with_terminals, solve_network, EdgeKind};
-        if !config.min_trace_m.is_finite() || config.min_trace_m <= 0.0
-            || !settings.outer_copper_oz.is_finite() || settings.outer_copper_oz <= 0.0
-            || !settings.inner_copper_oz.is_finite() || settings.inner_copper_oz <= 0.0
-            || hints.layer_z_m.iter().any(|z| !z.is_finite()) {
-            return Err(SimulationError("Invalid copper dimensions or layer depths for force current solve".into()));
-        }
+        settings.validate_copper(config).map_err(SimulationError)?;
         crate::drive::validate_copper_placement(config, routing, hints)?;
-        let rho = crate::drive::rho_cu_at(settings.winding_temp_c);
         let mut coils = Vec::new();
         let mut all_samples = Vec::new();
         let mut x_bounds = (f64::INFINITY, f64::NEG_INFINITY);
         for net in extract_phase_networks_with_terminals(routing, &hints.terminals) {
-            let resistances: Vec<f64> = net.edges.iter().map(|edge| match &edge.kind {
-                EdgeKind::Via { layers, .. } => crate::drive::via_resistance_ohm(config.min_via_drill_m, settings.via_plating_m, hints.via_length_m(config, *layers), rho),
-                EdgeKind::Trace { layer, length_m, .. } => {
-                    rho * length_m / (config.min_trace_m * crate::drive::copper_thickness_m(*layer, config, settings))
-                }
-            }).collect();
+            let resistances = crate::drive::edge_resistances(&net, config, settings, hints);
             let solution = solve_network(&net, &resistances);
             if !solution.connected {
                 return Err(SimulationError(format!("Phase {} has no solved terminal-to-neutral current path", net.net)));
@@ -326,7 +322,7 @@ impl ForceEvaluator {
         config: &SimulationInput,
         coils: &[PhaseCoil],
     ) -> Result<ForceResult, SimulationError> {
-        Self::validate_current_labels(config, coils)?;
+        Self::validate_excitation(config, coils)?;
         if !self.coils_match_routing(coils) {
             return Err(SimulationError("Force coils do not match the solved conductor networks".into()));
         }
@@ -343,11 +339,20 @@ impl ForceEvaluator {
 
         // Build all conductor samples once (geometry doesn't change with position)
         let coil_model = CoilCurrentModel::new(self.meshing, false, self.layer_z_m);
-        let phase_geom: Vec<(usize, Vec<ConductorSample>)> = coils
-            .iter()
-            .enumerate()
-            .map(|(i, coil)| (i, self.routed_samples.as_ref().map(|s| s[i].clone()).unwrap_or_else(|| coil_model.build_phase_samples(coil))))
-            .collect();
+        let planar;
+        let phase_geom = if let Some(routed) = &self.routed_samples {
+            routed
+        } else {
+            planar = coils.iter().map(|coil| coil_model.build_phase_samples(coil)).collect();
+            &planar
+        };
+        // The mover translates, but every stator observation point stays fixed.
+        let mut all_points = Vec::new();
+        let mut phase_starts = Vec::with_capacity(n_phases);
+        for samples in phase_geom {
+            phase_starts.push(all_points.len());
+            all_points.extend(samples.iter().map(|s| nalgebra::Point3::from(s.midpoint_3d)));
+        }
         // Phase labels drive the declared phase-band offset matching
         // (kata hzs2); coil order defines the current slot order.
         let phase_labels: Vec<&str> = coils.iter().map(|coil| coil.phase_name.as_str()).collect();
@@ -365,21 +370,6 @@ impl ForceEvaluator {
                 );
                 let assembly = magnet_array.build_assembly(pos);
 
-                // Collect all observation points (sub-segment midpoints)
-                let mut all_points = Vec::new();
-                let mut phase_ranges = Vec::new(); // (start, end) into all_points
-                for (_, samples) in &phase_geom {
-                    let start = all_points.len();
-                    for s in samples {
-                        all_points.push(nalgebra::Point3::new(
-                            s.midpoint_3d[0],
-                            s.midpoint_3d[1],
-                            s.midpoint_3d[2],
-                        ));
-                    }
-                    phase_ranges.push((start, all_points.len()));
-                }
-
                 // Sample B at all points in parallel (point-parallel rayon)
                 let b_fields = physics::compute_b_batch_parallel(&assembly, &all_points);
 
@@ -387,9 +377,9 @@ impl ForceEvaluator {
                 let mut force = Vector3::zeros();
                 let mut per_phase_x = vec![0.0f64; n_phases];
 
-                for (phase_i, ((_, samples), &(start, _end))) in phase_geom
+                for (phase_i, (samples, &start)) in phase_geom
                     .iter()
-                    .zip(phase_ranges.iter())
+                    .zip(phase_starts.iter())
                     .enumerate()
                 {
                     let i_current = currents[phase_i];
@@ -425,6 +415,9 @@ impl ForceEvaluator {
         let mut per_phase_flat = Vec::with_capacity(results.len() * n_phases);
 
         for (fx, fy, fz, pos, ppx) in results {
+            if [fx, fy, fz, pos].iter().chain(&ppx).any(|x| !x.is_finite()) {
+                return Err(SimulationError("Force sweep produced a nonfinite result".into()));
+            }
             force_x.push(fx);
             force_y.push(fy);
             force_z.push(fz);
@@ -458,7 +451,10 @@ impl ForceEvaluator {
         coils: &[PhaseCoil],
         mover_position_m: f64,
     ) -> Result<([f64; 3], [f64; 3]), SimulationError> {
-        Self::validate_current_labels(config, coils)?;
+        if !mover_position_m.is_finite() {
+            return Err(SimulationError("Force evaluation requires a finite position".into()));
+        }
+        Self::validate_excitation(config, coils)?;
         if !self.coils_match_routing(coils) {
             return Err(SimulationError("Force coils do not match the solved conductor networks".into()));
         }
@@ -467,6 +463,9 @@ impl ForceEvaluator {
         }
 
         let (f, t) = self.evaluate_force_raw(config, coils, mover_position_m);
+        if f.iter().chain(&t).any(|x| !x.is_finite()) {
+            return Err(SimulationError("Force or torque is nonfinite".into()));
+        }
         Ok((f, t))
     }
 
@@ -573,7 +572,13 @@ impl ForceEvaluator {
         let mut torque = Vector3::zeros();
 
         for (phase_i, coil) in coils.iter().enumerate() {
-            let samples = self.routed_samples.as_ref().map(|s| s[phase_i].clone()).unwrap_or_else(|| coil_model.build_phase_samples(coil));
+            let planar;
+            let samples = if let Some(routed) = &self.routed_samples {
+                &routed[phase_i]
+            } else {
+                planar = coil_model.build_phase_samples(coil);
+                &planar
+            };
             let i_current = currents[phase_i];
 
             let points: Vec<nalgebra::Point3<f64>> = samples

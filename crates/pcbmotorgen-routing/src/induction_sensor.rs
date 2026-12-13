@@ -27,7 +27,10 @@ pub struct SensorConfig {
     pub turns: u32,
     pub trace_width_mm: f64,
     pub trace_gap_mm: f64,
+    pub min_trace_mm: f64,
     pub min_clearance_mm: f64,
+    pub via_drill_mm: f64,
+    pub via_plating_um: f64,
     pub via_size_mm: f64,
     pub arc_step_mm: f64,
     pub chip_lead_in_mm: f64,
@@ -38,6 +41,7 @@ pub struct SensorConfig {
     pub tx_strand_pitch_mm: f64,
     pub tx_corner_offset_mm: f64,
     pub tx_trace_width_mm: f64,
+    pub tx_via_drill_mm: f64,
     pub tx_via_size_mm: f64,
 }
 
@@ -50,7 +54,10 @@ impl Default for SensorConfig {
             turns: 2,
             trace_width_mm: 0.15,
             trace_gap_mm: 0.4,
+            min_trace_mm: 0.127,
             min_clearance_mm: 0.2,
+            via_drill_mm: 0.2,
+            via_plating_um: 25.0,
             via_size_mm: 0.6,
             arc_step_mm: 0.25,
             chip_lead_in_mm: 10.0,
@@ -61,6 +68,7 @@ impl Default for SensorConfig {
             tx_strand_pitch_mm: 0.45,
             tx_corner_offset_mm: 3.0,
             tx_trace_width_mm: 0.15,
+            tx_via_drill_mm: 0.2,
             tx_via_size_mm: 0.6,
         }
     }
@@ -148,6 +156,8 @@ pub struct SensorNetGeometry {
     #[serde(default)]
     pub splines: Vec<RouteSpline>,
     pub vias: Vec<Via>,
+    pub via_drill_mm: f64,
+    pub via_plating_um: f64,
     pub trace_width_mm: f64,
     pub via_size_mm: f64,
     /// Only used by adapters which cannot represent splines, such as KiCad.
@@ -1024,6 +1034,8 @@ fn emit_chain(
         vias,
         trace_width_mm: c.trace_width_mm,
         via_size_mm: c.via_size_mm,
+        via_drill_mm: c.via_drill_mm,
+        via_plating_um: c.via_plating_um,
         arc_step_mm: c.arc_step_mm,
     })
 }
@@ -1112,6 +1124,8 @@ pub fn generate_sensor(c: &SensorConfig) -> Result<SensorGeometry, String> {
             vias,
             trace_width_mm: c.tx_trace_width_mm,
             via_size_mm: c.tx_via_size_mm,
+            via_drill_mm: c.tx_via_drill_mm,
+            via_plating_um: c.via_plating_um,
             arc_step_mm: c.arc_step_mm,
         });
     }
@@ -1164,11 +1178,41 @@ pub fn generate_sensor(c: &SensorConfig) -> Result<SensorGeometry, String> {
     })
 }
 
+fn validate_copper(
+    c: &SensorConfig,
+    label: &str,
+    width: f64,
+    gap: f64,
+    drill: f64,
+    diameter: f64,
+) -> Result<(), String> {
+    if width < c.min_trace_mm {
+        return Err(format!(
+            "{label} trace width is below the minimum trace width"
+        ));
+    }
+    if gap + 1e-9 < c.min_clearance_mm {
+        return Err(format!("{label} trace gap is below the minimum trace gap"));
+    }
+    if !drill.is_finite() || drill <= 0.0 {
+        return Err(format!("{label} via hole must be positive and finite"));
+    }
+    if diameter <= drill {
+        return Err(format!("{label} via diameter must exceed the hole size"));
+    }
+    // The motor model also measures plating outward from the finished hole.
+    if drill + 2.0 * c.via_plating_um / 1000.0 > diameter + 1e-9 {
+        return Err(format!("{label} via plating exceeds the annular ring width"));
+    }
+    Ok(())
+}
+
 fn validate(c: &SensorConfig) -> Result<(), String> {
     let positive = [
         ("wavelength", c.lambda_mm),
         ("amplitude", c.amplitude_mm),
         ("trace width", c.trace_width_mm),
+        ("minimum trace width", c.min_trace_mm),
         ("via size", c.via_size_mm),
         ("curve sampling step", c.arc_step_mm),
         ("chip lead-in", c.chip_lead_in_mm),
@@ -1182,13 +1226,26 @@ fn validate(c: &SensorConfig) -> Result<(), String> {
         || !c.trace_gap_mm.is_finite()
         || c.trace_gap_mm < 0.0
         || !c.min_clearance_mm.is_finite()
-        || c.min_clearance_mm < 0.0
+        || c.min_clearance_mm <= 0.0
         || !c.end_inset_mm.is_finite()
         || c.end_inset_mm < 0.0
         || !c.bulge_apex_offset_mm.is_finite()
     {
-        return Err("Sensor coordinates, gaps, and offsets must be finite and non-negative".into());
+        return Err(
+            "Check sensor coordinates and offsets. Minimum trace gap must be positive.".into(),
+        );
     }
+    if !(5.0..=100.0).contains(&c.via_plating_um) {
+        return Err("Sensor via plating must be between 5 and 100 µm".into());
+    }
+    validate_copper(
+        c,
+        "RX",
+        c.trace_width_mm,
+        c.trace_gap_mm,
+        c.via_drill_mm,
+        c.via_size_mm,
+    )?;
     if c.turns == 0 || c.turns > 8 {
         return Err("Sensor turns must be between 1 and 8".into());
     }
@@ -1219,6 +1276,14 @@ fn validate(c: &SensorConfig) -> Result<(), String> {
                 return Err(format!("Sensor {name} must be positive and finite"));
             }
         }
+        validate_copper(
+            c,
+            "TX",
+            c.tx_trace_width_mm,
+            c.tx_strand_pitch_mm - c.tx_trace_width_mm,
+            c.tx_via_drill_mm,
+            c.tx_via_size_mm,
+        )?;
         if !c.tx_corner_offset_mm.is_finite() || c.tx_corner_offset_mm <= 0.0 {
             return Err("TX corner offset must be positive and finite".into());
         }
@@ -1239,6 +1304,38 @@ fn validate(c: &SensorConfig) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sensor_fabrication_limits_apply_only_to_active_copper() {
+        let mut c = SensorConfig {
+            via_drill_mm: 0.3,
+            tx_via_drill_mm: 0.4,
+            via_plating_um: 35.0,
+            ..Default::default()
+        };
+        let geometry = generate_sensor(&c).unwrap();
+        for net in geometry.nets {
+            assert_eq!(net.via_drill_mm, if net.name == "OSC" { 0.4 } else { 0.3 });
+            assert_eq!(net.via_plating_um, 35.0);
+        }
+        c.min_trace_mm = 0.16;
+        assert!(generate_sensor(&c).unwrap_err().contains("RX trace width"));
+        c.min_trace_mm = 0.15;
+        c.trace_gap_mm = 0.19;
+        assert!(generate_sensor(&c).unwrap_err().contains("RX trace gap"));
+        c.trace_gap_mm = 0.2;
+        c.tx_strand_pitch_mm = 0.34;
+        assert!(generate_sensor(&c).unwrap_err().contains("TX trace gap"));
+        c.tx_strand_pitch_mm = 0.35;
+        c.tx_via_drill_mm = 0.6;
+        assert!(generate_sensor(&c).unwrap_err().contains("TX via diameter"));
+        c.tx_enabled = false;
+        generate_sensor(&c).unwrap();
+        c.via_drill_mm = 0.53;
+        generate_sensor(&c).unwrap();
+        c.via_drill_mm = 0.54;
+        assert!(generate_sensor(&c).unwrap_err().contains("plating"));
+    }
 
     fn assert_point_near(actual: Point, expected: Point) {
         assert!(

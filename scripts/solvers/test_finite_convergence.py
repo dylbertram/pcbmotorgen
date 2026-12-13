@@ -1,9 +1,12 @@
 import copy
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
-from check_finite_convergence import assess, validate_refinement
+from check_finite_convergence import OBSERVATIONS, assess, digest, load, validate_refinement
 
 
 def fixture():
@@ -15,6 +18,30 @@ def fixture():
 
 
 class FiniteGateTest(unittest.TestCase):
+    def test_archived_summary_cannot_relabel_mesh_or_hide_off_centre_change(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            job = work / 'bare'
+            job.mkdir()
+            (job / 'request.json').write_text('{"mesh":0.001,"mode":0}')
+            (job / 'plate.msh').write_text('mesh')
+            field = job / 'field.txt'
+            table = np.column_stack([OBSERVATIONS, np.ones_like(OBSERVATIONS)])
+            np.savetxt(field, table)
+            run = {'input_sha256': {name: digest(job / name) for name in ['request.json', 'plate.msh']},
+                   'field_sha256': digest(field), 'centre_bz_t': 1.0}
+            report = {'status': 'comparison-only', 'request': {'mesh': 0.0005}, 'runs': {'bare': run}}
+            summary = work / 'summary.json'
+            summary.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, 'request mismatch'):
+                load(work, summary.name)
+            report['request']['mesh'] = 0.001
+            summary.write_text(json.dumps(report))
+            table[0, 5] = 2.0
+            np.savetxt(field, table)
+            with self.assertRaisesRegex(ValueError, 'Changed archived field'):
+                load(work, summary.name)
+
     def test_refinement_labels_cannot_substitute_for_changed_inputs(self):
         requests={'coarse':{'mesh':0.0008,'gap_mesh':0.0003,'radius':0.03},
                   'fine':{'mesh':0.0006,'gap_mesh':0.0002,'radius':0.03},

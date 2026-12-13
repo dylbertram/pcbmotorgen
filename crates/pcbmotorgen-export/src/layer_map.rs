@@ -40,6 +40,22 @@ pub fn layer_idx_to_board_layer(idx: u32, total_layers: u32) -> BoardLayer {
     }
 }
 
+pub(crate) fn is_partial_via(via: &pcbmotorgen_routing::Via, num_layers: u32) -> bool {
+    via.from_layer.min(via.to_layer) != 0
+        || via.from_layer.max(via.to_layer) != num_layers.saturating_sub(1)
+}
+
+/// Keep legacy placement for through-only exports. Partial spans must map
+/// every layer in physical order, from B.Cu through the inner layers to F.Cu.
+pub(crate) fn coil_board_layer(idx: u32, num_layers: u32, partial_vias: bool) -> BoardLayer {
+    let idx = if partial_vias && idx > 0 && idx < num_layers.saturating_sub(1) {
+        num_layers - 1 - idx
+    } else {
+        idx
+    };
+    layer_idx_to_board_layer(idx, num_layers)
+}
+
 /// Convert millimetres to nanometres (KiCad's internal unit).
 ///
 /// Returns the nearest integer nanometre value (rounded).

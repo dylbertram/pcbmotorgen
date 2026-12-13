@@ -7,6 +7,7 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Inv
 const url = `http://127.0.0.1:${port}`;
 module.exports = {
   testDir: path.join(__dirname, "e2e"),
+  forbidOnly: !!process.env.CI,
   outputDir: path.join(artifacts, "tests"),
   reporter: [["list"], ["json", { outputFile: path.join(artifacts, "report.json") }]],
   use: { baseURL: url, browserName: "chromium", headless: true, screenshot: "only-on-failure" },

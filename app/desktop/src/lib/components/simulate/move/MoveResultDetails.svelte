@@ -27,7 +27,7 @@
 <p class="text-xs leading-relaxed text-slate-400">{summary.scopeText}</p>
 <div class="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
   <div class="rounded border border-slate-700 bg-slate-900/40 p-2">
-    <h4 class="px-1 pb-1 text-xs text-slate-400">Power over time</h4>
+    <h4 class="px-1 pb-1 text-xs text-slate-400">{result.result.demand.source ? "DC-link power over time" : "Motor and FET conduction power over time"}</h4>
     <MovePowerTrace samples={result.result.demand.samples} supply={!!result.result.demand.source} />
   </div>
   <dl class="grid grid-cols-2 content-start gap-x-3 gap-y-1.5 text-xs">

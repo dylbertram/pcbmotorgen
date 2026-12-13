@@ -9,8 +9,6 @@
     phase_a_only: "Phase A only",
   };
 
-  const commutationLabel = (mode: CommutationMode): string => COMMUTATION_LABELS[mode];
-
   let { result }: { result: ForceSweepResult | null } = $props();
 
   let chartWidth = $state(760);
@@ -28,8 +26,10 @@
     }
     const xs = result.positions_m.map((m) => m * 1000); // → mm
     const ys = result.force_x_n;
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
+    const first = Math.min(...xs);
+    const last = Math.max(...xs);
+    const fixed = first === last;
+    const [minX, maxX] = fixed ? [first - 0.5, last + 0.5] : [first, last];
     // pad y range a little (flat data falls back to ±0.001 in chart)
     const [minY, maxY] = paddedRange(ys, 0.08);
     const sx = createLinearScale(minX, maxX, PAD_L, W - PAD_L - PAD_R);
@@ -38,9 +38,8 @@
     const meanY = result.mean_thrust_n;
     // y-axis ticks (5)
     const yTicks = ticks(minY, maxY, 5, sy).map((t) => ({ v: t.v, y: t.pos }));
-    // x-axis ticks (5)
-    const xTicks = ticks(minX, maxX, 5, sx).map((t) => ({ v: t.v, x: t.pos }));
-    return { sx, sy, linePts, yTicks, xTicks, minX, maxX, meanY };
+    const xTicks = fixed ? [{ v: first, x: sx(first) }] : ticks(minX, maxX, 5, sx).map((t) => ({ v: t.v, x: t.pos }));
+    return { sx, sy, linePts, yTicks, xTicks, minX, maxX, meanY, fixed };
   });
 </script>
 
@@ -49,7 +48,7 @@
     <h3 class="text-sm font-semibold text-slate-200">Thrust vs. position</h3>
     {#if result}
       <span class="text-xs text-slate-400">
-        {commutationLabel(result.commutation)} · I={result.current_a.toFixed(2)} A · n={result.n_positions}
+        {COMMUTATION_LABELS[result.commutation]} · I={result.current_a.toFixed(2)} A · n={result.n_positions}
       </span>
     {/if}
   </div>
@@ -71,15 +70,18 @@
       <!-- axes -->
       <line x1={PAD_L} y1={PAD_T} x2={PAD_L} y2={H - PAD_B} stroke="#475569" stroke-width="1" />
       <line x1={PAD_L} y1={H - PAD_B} x2={W - PAD_R} y2={H - PAD_B} stroke="#475569" stroke-width="1" />
-      <text x={W / 2} y={H - 4} text-anchor="middle" class="fill-slate-400" style="font-size:11px">Mover position (mm)</text>
+      <text x={W / 2} y={H - 4} text-anchor="middle" class="fill-slate-400" style="font-size:11px">First magnet center (mm)</text>
       <text x={14} y={H / 2} text-anchor="middle" transform="rotate(-90 14 {H / 2})" class="fill-slate-400" style="font-size:11px">Thrust (N)</text>
 
-      <!-- thrust polyline -->
+      {#if plot.fixed}
+        <circle cx={plot.xTicks[0].x} cy={plot.sy(plot.meanY)} r="3" fill="#10b981" />
+      {:else}
       <polyline points={plot.linePts} fill="none" stroke="#10b981" stroke-width="1.6" />
 
       <!-- mean line -->
       <line x1={plot.sx(plot.minX)} y1={plot.sy(plot.meanY)} x2={plot.sx(plot.maxX)} y2={plot.sy(plot.meanY)}
             stroke="#f59e0b" stroke-width="1" stroke-dasharray="5 3" />
+      {/if}
     {:else}
       <text x={W / 2} y={H / 2} text-anchor="middle" class="fill-slate-500" style="font-size:14px">
         Awaiting thrust sweep…

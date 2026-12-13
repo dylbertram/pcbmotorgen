@@ -7,15 +7,42 @@ for (const width of [1280, 390]) test(`Stackup copper weights seed custom layers
   await expect(page.getByTestId("coil-top").locator("canvas")).toBeVisible();
   await selectDesignPanel(page, "Stackup");
   const stackup = page.getByRole("dialog", { name: "Stackup", exact: true });
-  const outer = stackup.getByRole("combobox", { name: "Outer layer copper weight", exact: true });
-  const inner = stackup.getByRole("combobox", { name: "Inner layer copper weight", exact: true });
+  const board = stackup.getByRole("region", { name: "PCB layers", exact: true });
+  const backplane = stackup.getByRole("region", { name: "Backplane layers", exact: true });
+  const housing = stackup.getByRole("region", { name: "Housing", exact: true });
+  const outer = board.getByRole("combobox", { name: "Outer layer copper weight", exact: true });
+  const inner = board.getByRole("combobox", { name: "Inner layer copper weight", exact: true });
+  await backplane.getByRole("button", { name: "Add backplane", exact: true }).click();
+  const material = backplane.getByRole("combobox", { name: "Layer 1 material", exact: true });
+  await material.selectOption("flex_ferrite");
+  await housing.getByRole("checkbox", { name: "Housing below the backplane", exact: true }).check();
+  await expect(housing.getByRole("combobox", { name: "Housing material", exact: true })).toBeVisible();
+  const diagram = stackup.getByRole("img", { name: /orthographic Y–Z cross-section/ });
+  const gap = async (upper: string, lower: string) => {
+    const upperRect = diagram.locator(`[data-stack-part="${upper}"]`);
+    const lowerRect = diagram.locator(`[data-stack-part="${lower}"]`);
+    return Number(await lowerRect.getAttribute("y"))
+      - Number(await upperRect.getAttribute("y"))
+      - Number(await upperRect.getAttribute("height"));
+  };
+  await expect.poll(() => gap("magnet", "pcb")).toBeGreaterThan(0);
+  await expect.poll(() => gap("layer-0", "housing")).toBeGreaterThan(0);
+  await expect(diagram.locator("rect")).toHaveCount(4);
+  await expect(board.getByRole("combobox", { name: /material/ })).toHaveCount(0);
   await expect(outer.locator("option")).toHaveText(["0.5 oz", "1 oz", "2 oz", "3 oz"]);
   await outer.selectOption("2"); await inner.selectOption("0.5");
+  const illustratedCopper = stackup.locator("[data-pcb-copper-layer]");
+  await expect(illustratedCopper).toHaveCount(4);
+  const illustratedWidth = async (layer: number) => Number(await illustratedCopper.nth(layer - 1).getAttribute("stroke-width"));
+  await expect.poll(async () => await illustratedWidth(1) / await illustratedWidth(2)).toBeCloseTo(4);
   await page.screenshot({ path: info.outputPath(`stackup-copper-${width}.png`) });
-  await stackup.getByRole("checkbox", { name: "Define each layer thickness", exact: true }).check();
-  await expect(outer).toBeDisabled(); await expect(inner).toBeDisabled();
+  await board.getByRole("checkbox", { name: "Define each layer thickness", exact: true }).check();
+  await expect(outer).toHaveCount(0); await expect(inner).toHaveCount(0);
+  await expect(illustratedCopper).toHaveCount(4);
+  await expect(material).toHaveValue("flex_ferrite");
+  await expect(housing.getByRole("checkbox", { name: "Housing below the backplane", exact: true })).toBeChecked();
   for (const [layer, thickness] of [[1, "70"], [2, "17.5"], [3, "17.5"], [4, "70"]] as const) {
-    await expect(stackup.getByRole("spinbutton", { name: `Layer ${layer} copper thickness (µm)`, exact: true })).toHaveValue(thickness);
+    await expect(board.getByRole("spinbutton", { name: `Layer ${layer} copper thickness (µm)`, exact: true })).toHaveValue(thickness);
   }
   const copper = stackup.getByRole("spinbutton", { name: "Layer 2 copper thickness (µm)", exact: true });
   await copper.fill("25"); await copper.press("Enter");
@@ -29,9 +56,8 @@ for (const width of [1280, 390]) test(`Stackup copper weights seed custom layers
   await page.screenshot({ path: info.outputPath(`routing-vias-${width}.png`) });
   await selectDesignPanel(page, "Stackup");
   await expect(copper).toHaveValue("25");
-  await expect(outer).toHaveValue("2"); await expect(inner).toHaveValue("0.5");
-  await expect(outer).toBeDisabled(); await expect(inner).toBeDisabled();
-  await stackup.getByRole("checkbox", { name: "Define each layer thickness", exact: true }).uncheck();
+  await expect(outer).toHaveCount(0); await expect(inner).toHaveCount(0);
+  await board.getByRole("checkbox", { name: "Define each layer thickness", exact: true }).uncheck();
   await expect(outer).toBeEnabled(); await expect(inner).toBeEnabled();
   await expect(outer).toHaveValue("2"); await expect(inner).toHaveValue("0.5");
   await selectDesignPanel(page, "Routing"); await expect(plating).toHaveValue("40");
@@ -40,8 +66,28 @@ for (const width of [1280, 390]) test(`Stackup copper weights seed custom layers
 test("custom copper and dielectric thicknesses set the physical layer centers and board total", async ({ page }, info) => {
   await gotoDesignApp(page);
   await selectDesignPanel(page,"Stackup");
-  await page.getByRole("spinbutton", { name:"PCB thickness (mm)", exact:true }).fill("0.8");
-  await page.getByRole("spinbutton", { name:"PCB thickness (mm)", exact:true }).press("Enter");
+  const board = page.getByRole("region", { name: "PCB layers", exact: true });
+  const thickness = board.getByRole("spinbutton", { name: "PCB thickness (mm)", exact: true });
+  const pcbSlab = page.locator('[data-stack-part="pcb"]');
+  const originalHeight = (await pcbSlab.getAttribute("height"))!;
+  await thickness.fill("2");
+  await thickness.press("Period");
+  await thickness.press("5");
+  await expect(thickness).toHaveValue("2.5");
+  await expect(pcbSlab).toHaveAttribute("height", originalHeight);
+  await thickness.press("Tab");
+  await expect(pcbSlab).not.toHaveAttribute("height", originalHeight);
+  const committedHeight = (await pcbSlab.getAttribute("height"))!;
+  await thickness.fill("0");
+  await thickness.press("Enter");
+  await expect(thickness).toHaveAttribute("aria-invalid", "true");
+  await expect(pcbSlab).toHaveAttribute("height", committedHeight);
+  await thickness.press("Tab");
+  await expect(thickness).toHaveValue("2.5");
+  await thickness.fill("0.8");
+  await expect(pcbSlab).toHaveAttribute("height", committedHeight);
+  await thickness.press("Enter");
+  await expect(pcbSlab).not.toHaveAttribute("height", committedHeight);
   await page.getByRole("checkbox", {name:"Define each layer thickness",exact:true}).check();
   for (const [i,value] of [[1,"35"],[2,"18"],[3,"70"],[4,"35"]] as const) {
     const field=page.getByRole("spinbutton",{name:`Layer ${i} copper thickness (µm)`,exact:true});

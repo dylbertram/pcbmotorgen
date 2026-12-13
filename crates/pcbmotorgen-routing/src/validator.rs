@@ -113,7 +113,7 @@ fn validate_segments(
         let b = if s.is_active { bounds } else { &lead_bounds };
         check_point(&s.start, b, &format!("segments[{i}].start"), idx)?;
         check_point(&s.end, b, &format!("segments[{i}].end"), idx)?;
-        let len = length(s.start, s.end);
+        let len = s.start.distance_to(s.end);
         if !len.is_finite() || len <= bounds.eps {
             return Err(RoutingError::new(
                 idx,
@@ -148,7 +148,7 @@ fn validate_curves(
         check_point(&c.mid, bounds, &format!("curves[{i}].mid"), idx)?;
         check_point(&c.end, bounds, &format!("curves[{i}].end"), idx)?;
         // Degenerate arc: any two of start/mid/end coincide (radius ~ 0).
-        if length(c.start, c.mid) <= bounds.eps || length(c.mid, c.end) <= bounds.eps {
+        if c.start.distance_to(c.mid) <= bounds.eps || c.mid.distance_to(c.end) <= bounds.eps {
             return Err(RoutingError::new(
                 idx,
                 format!("curves[{i}]"),
@@ -176,7 +176,7 @@ fn validate_vias(
     let ends_a_lead = |p: Point| {
         result.segments.iter().any(|s| {
             !s.is_active
-                && (length(s.start, p) <= bounds.eps || length(s.end, p) <= bounds.eps)
+                && (s.start.distance_to(p) <= bounds.eps || s.end.distance_to(p) <= bounds.eps)
         })
     };
     for (i, v) in result.vias.iter().enumerate() {
@@ -221,7 +221,7 @@ fn validate_pole_regions(result: &RoutingResult, bounds: &Bounds) -> Result<(), 
             idx,
         )?;
         check_point(&region.end, bounds, &format!("pole_regions[{i}].end"), idx)?;
-        if length(region.start, region.end) <= bounds.eps {
+        if region.start.distance_to(region.end) <= bounds.eps {
             return Err(RoutingError::new(
                 idx,
                 format!("pole_regions[{i}]"),
@@ -414,7 +414,7 @@ fn validate_io_traces(
         let idx = i + 1;
         check_point(&t.start, bounds, &format!("io_traces[{i}].start"), idx)?;
         check_point(&t.end, bounds, &format!("io_traces[{i}].end"), idx)?;
-        let len = length(t.start, t.end);
+        let len = t.start.distance_to(t.end);
         if !len.is_finite() || len <= bounds.eps {
             return Err(RoutingError::new(
                 idx,
@@ -557,7 +557,7 @@ fn validate_continuity(
         for w in 0..chain.len() - 1 {
             let a = &chain[w];
             let b = &chain[w + 1];
-            let gap = length(a.end, b.start);
+            let gap = a.end.distance_to(b.start);
             // Allow the discontinuity to be at most a small multiple of the
             // min trace (corner clearance); larger gaps mean stranded copper.
             let tol = (ctx.min_trace_mm * 2.0).max(eps);
@@ -578,12 +578,6 @@ fn validate_continuity(
     }
 
     Ok(())
-}
-
-fn length(a: Point, b: Point) -> f64 {
-    let dx = b.x - a.x;
-    let dy = b.y - a.y;
-    (dx * dx + dy * dy).sqrt()
 }
 
 fn fmt_pt(p: Point) -> String {

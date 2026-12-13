@@ -99,6 +99,21 @@ describe("move summary", () => {
     expect(voltage?.reading).toContain("18.0 V required of 12.0 V");
   });
 
+  it("withholds supply totals when the source cannot take braking energy", () => {
+    const r = result({ source: false });
+    const d = r.result.demand;
+    d.electrical.source_accepts_regeneration = false;
+    d.samples[1].required_source_power_w = -1;
+    d.feasible = false;
+    d.limiting_factors = ["Source cannot absorb returned energy"];
+    d.sampled_requested_negative_acceleration_m_s2 = -4;
+    const summary = summariseMove(r);
+    expect(summary.scope).toBe("Partial estimate");
+    expect(Object.values(summary.headline)).toEqual(Array(4).fill("Unknown"));
+    expect(summary.checks.find(c => c.label === "Returned energy")?.status).toBe("fail");
+    expect(summary.motion.peakAcceleration).toBe("4.00 m/s²");
+  });
+
   it("carries recorded exclusions into the result", () => {
     const summary = summariseMove(result(), { exclusions: ["Backplane and housing are left out of this calculation."] });
     expect(summary.exclusions).toEqual(["Backplane and housing are left out of this calculation."]);

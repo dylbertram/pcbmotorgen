@@ -4,6 +4,11 @@ import { gotoDesignApp as gotoWorkspace } from "./helpers";
 async function gotoDesignApp(page: Page) {
   await gotoWorkspace(page);
   await page.getByRole("button", { name: "Stackup", exact: true }).click();
+  await page.getByRole("button", { name: "Add backplane", exact: true }).click();
+  const panel = page.locator('[aria-label="Periodic static reference"]');
+  await expect(panel).toBeHidden();
+  await page.locator("summary", { hasText: /^Advanced$/ }).click();
+  await expect(panel).toBeVisible();
 }
 
 // UI fixture only. Numerical agreement is tested against actual solver runs.
@@ -22,7 +27,6 @@ const referenceFixture = {
 
 test("periodic reference never fabricates a browser result", async ({ page }) => {
   await gotoDesignApp(page);
-  await page.getByRole("button", { name: "Add backplane", exact: true }).click();
   await page.getByRole("button", { name: "Run periodic reference", exact: true }).click();
   const panel = page.locator('[aria-label="Periodic static reference"]');
   await expect(panel).toContainText("requires the desktop app");
@@ -31,7 +35,6 @@ test("periodic reference never fabricates a browser result", async ({ page }) =>
 
 test("periodic reference is explicit, scoped and hidden after settings change", async ({ page }) => {
   await gotoDesignApp(page);
-  await page.getByRole("button", { name: "Add backplane", exact: true }).click();
   const panel = page.locator('[aria-label="Periodic static reference"]');
   await expect(panel.locator("dl")).toHaveCount(0);
   await page.evaluate((fixture) => {
@@ -54,7 +57,6 @@ test("periodic reference is explicit, scoped and hidden after settings change", 
 
 test("late reference completion cannot attach old physics to new settings", async ({ page }) => {
   await gotoDesignApp(page);
-  await page.getByRole("button", { name: "Add backplane", exact: true }).click();
   const panel = page.locator('[aria-label="Periodic static reference"]');
   await page.evaluate(() => {
     (window as any).__TAURI_INTERNALS__ = { invoke: (command: string) => {
@@ -75,7 +77,6 @@ test("late reference completion cannot attach old physics to new settings", asyn
 
 test("a rejected solve shows an error without a preview fallback", async ({ page }) => {
   await gotoDesignApp(page);
-  await page.getByRole("button", { name: "Add backplane", exact: true }).click();
   await page.evaluate(() => {
     (window as any).__TAURI_INTERNALS__ = { invoke: async () => { throw new Error("Reference failed its refinement gate"); } };
   });

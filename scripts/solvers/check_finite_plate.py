@@ -15,7 +15,7 @@ from pathlib import Path
 import magpylib as magpy
 import numpy as np
 
-from check_free_space import run
+from check_free_space import require_getdp_convergence, run, validate_field_table
 from check_plate2d import bh_points
 from read_vtu import sample_vector
 
@@ -26,10 +26,14 @@ OBSERVATIONS = np.column_stack([np.linspace(-0.003,0.003,25),np.zeros(25),np.ful
 def require_elmer_nonlinear_convergence(log, tolerance=1e-8):
     # CalcFields reports several projection solves under a different variable;
     # those are not iterations of the nonlinear magnetic-potential problem.
-    changes=re.findall(r'^ComputeChange: NS \(ITER=(\d+)\) \(NRM,RELC\): \(\s*\S+\s+(\S+)\s*\) :: mgdynamics\s*$',log,re.M)
-    if not changes or not np.isfinite(float(changes[-1][1])) or not 0<=float(changes[-1][1])<=tolerance:
+    changes=re.findall(r'^ComputeChange: NS \(ITER=(\d+)\) \(NRM,RELC\): \(\s*(\S+)\s+(\S+)\s*\) :: mgdynamics\s*$',log,re.M)
+    if not changes:
         raise ValueError('No nonlinear magnetic-potential convergence evidence')
-    return {'iterations':int(changes[-1][0]),'relative_change':float(changes[-1][1])}
+    iteration,norm,change=changes[-1]
+    norm,change=float(norm),float(change)
+    if not (0 <= norm < np.inf and 0 <= change <= tolerance < np.inf):
+        raise ValueError('Invalid nonlinear magnetic-potential norm or relative change')
+    return {'iterations':int(iteration),'relative_change':change}
 
 
 def validate_mesh(path, thickness, radius):
@@ -46,15 +50,20 @@ def validate_mesh(path, thickness, radius):
         if v[1] == 4:
             a,b,c,d = [nodes[i] for i in vertices]
             volume = abs(np.linalg.det(np.array([b-a,c-a,d-a])))/6
+            if not 0 < volume < np.inf:
+                raise ValueError('Invalid tetrahedron volume')
             volumes[v[3]] = volumes.get(v[3],0)+volume
         elif v[1] == 2 and v[3] == 4:
             outer_nodes.update(vertices)
-    assert set(volumes) == {1,2,3}, volumes
-    assert abs(volumes[2]/(0.005*0.005*0.003)-1)<1e-6, volumes
-    assert abs(volumes[3]/(0.012*0.012*thickness)-1)<1e-6, volumes
-    assert outer_nodes, 'Missing outer boundary'
+    if (set(volumes) != {1,2,3}
+            or not abs(volumes[2]/(0.005*0.005*0.003)-1)<1e-6
+            or not abs(volumes[3]/(0.012*0.012*thickness)-1)<1e-6):
+        raise ValueError(f'Invalid material volumes: {volumes}')
+    if not outer_nodes:
+        raise ValueError('Missing outer boundary')
     distances = np.linalg.norm(np.array([nodes[i] for i in outer_nodes])-[0,0,0.002],axis=1)
-    assert np.max(abs(distances-radius))<1e-8, 'A material interface is incorrectly tagged as the outer boundary'
+    if not np.max(abs(distances-radius))<1e-8:
+        raise ValueError('A material interface is incorrectly tagged as the outer boundary')
     return volumes
 
 
@@ -62,7 +71,8 @@ def elmer_input(mode, mu, bsat, relaxation=1.0):
     # Reuse the already-tested Whitney setup, with checked substitutions.
     text = (HERE / "cuboid.sif").read_text()
     old = 'Body 2\n  Target Bodies(1) = 2\n  Equation = 1\n  Material = 1\n  Body Force = 1\nEnd'
-    assert text.count(old) == 1
+    if text.count(old) != 1:
+        raise ValueError('Expected one magnet body in cuboid.sif')
     body = old+'''\nBody 3
   Target Bodies(1) = 3
   Equation = 1
@@ -76,7 +86,8 @@ Material 2
         body += '  H-B Curve = Variable "dummy"\n    Real\n      INCLUDE HB\n    End\n'
     text = text.replace(old,body+'End')
     old = '  Nonlinear System Consistent Norm = True'
-    assert text.count(old) == 1
+    if text.count(old) != 1:
+        raise ValueError('Expected one nonlinear solver configuration in cuboid.sif')
     return text.replace(old,old+f'''
   Nonlinear System Max Iterations = 100
   Nonlinear System Convergence Tolerance = 1e-8
@@ -101,7 +112,8 @@ def main():
     args=parser.parse_args()
     if bool(args.getdp)==bool(args.elmer) or (args.elmer and not args.elmergrid):
         parser.error('choose --getdp, or --elmer with --elmergrid')
-    if not (0<args.gap_mesh<=args.mesh<args.radius and 0<args.thickness<args.radius/2 and args.mu>1 and args.bsat>0 and 0<args.relaxation<=1):
+    if not (0<args.gap_mesh<=args.mesh<args.radius<np.inf and 0<args.thickness<args.radius/2
+            and 1<args.mu<np.inf and 0<args.bsat<np.inf and 0<args.relaxation<=1):
         parser.error('invalid geometry, mesh or material parameters')
     work=args.work.resolve()
     work.mkdir(parents=True,exist_ok=True)
@@ -129,10 +141,11 @@ def main():
                 '-setnumber','Relaxation',str(args.relaxation),
                 '-ksp_type','cg','-pc_type','gamg','-ksp_rtol','1e-11','-ksp_max_it','2000',
                 '-ksp_converged_reason','-ksp_error_if_not_converged'],job,'solve.log')
-            assert 'CONVERGED_' in (job/'solve.log').read_text()
+            require_getdp_convergence((job/'solve.log').read_text())
             if mode==2:
                 residual=np.loadtxt(job/'nonlinear.txt').reshape(-1,2)[-1]
-                assert np.isfinite(residual).all() and 0<=residual[0]<=1e-9, residual
+                if not np.isfinite(residual).all() or not 0<=residual[0]<=1e-9:
+                    raise ValueError(f'Invalid nonlinear residual: {residual}')
             table=np.loadtxt(job/'field.txt')
             inputs=['finite_plate.pro','plate.msh','request.json']
         else:
@@ -144,14 +157,15 @@ def main():
                 log=(job/'solve.log').read_text()
                 require_elmer_nonlinear_convergence(log)
             files=list(job.glob('**/fields*.vtu'))
-            assert len(files)==1,files
+            if len(files)!=1:
+                raise ValueError(f'Expected one Elmer field file, got {files}')
             table=np.column_stack([OBSERVATIONS,sample_vector(files[0],OBSERVATIONS)])
             np.savetxt(job/'field.txt',table)
             inputs=['case.sif','HB','plate.msh','request.json']
-        assert table.shape==(25,6) and np.isfinite(table).all()
-        np.testing.assert_allclose(table[:,:3],OBSERVATIONS,atol=1e-14,rtol=0)
+        validate_field_table(table, OBSERVATIONS)
         result={'solve_seconds':elapsed,'centre_bz_t':float(table[12,5]),
-                'input_sha256':{p:hashlib.sha256((job/p).read_bytes()).hexdigest() for p in inputs}}
+                'input_sha256':{p:hashlib.sha256((job/p).read_bytes()).hexdigest() for p in inputs},
+                'field_sha256':hashlib.sha256((job/'field.txt').read_bytes()).hexdigest()}
         if mode==0:
             magnet=magpy.magnet.Cuboid(dimension=(0.005,0.005,0.003),polarization=(0,0,1.34),position=(0,0,0.0028))
             expected=magnet.getB(OBSERVATIONS)

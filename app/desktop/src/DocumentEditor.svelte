@@ -20,7 +20,6 @@
     CoilPathDto,
     HeightStackResultDto,
     DriveAnalysis,
-    CadGeometry,
     TravelEnvelopeDto,
   } from "./lib/types";
   import type { SimulationAction } from "./lib/menu/simulationMenu";
@@ -98,9 +97,10 @@
   // prevent an unmatched force result from feeding the driver's Kf.
   let sweepInputKey = $state<string | null>(null);
   let driveInputKey = $state<string | null>(null);
-  let forceInputKey = $derived(JSON.stringify([config.toIpc(), geometryKey(projects.cadGeometry),
+  const motorInputs = $derived([config.toIpc(), geometryKey(projects.cadGeometry)]);
+  const forceInputKey = $derived(JSON.stringify([motorInputs,
     config.drive.outer_copper_oz, config.drive.inner_copper_oz, config.drive.winding_temp_c, config.drive.via_plating_m]));
-  let powerInputKey = $derived(JSON.stringify([config.toIpc(), config.drive, geometryKey(projects.cadGeometry)]));
+  const powerInputKey = $derived(JSON.stringify([motorInputs, config.drive]));
   let powerSweep = $derived(sweepInputKey === forceInputKey ? sweep : null);
   let powerDrive = $derived(driveInputKey === powerInputKey ? drive : null);
   let disposed = false;
@@ -176,15 +176,10 @@
   let previewGeneration = 0;
   // Equilibrium is a slow background solve, not part of drawing the copper.
   // Keep at most one native solve and replace queued edits with the latest.
-  const scheduleTravelEnvelope = new LatestAsyncTask<
-    { generation: number; ipc: ReturnType<typeof config.toIpc> }, TravelEnvelopeDto
-  >({
+  const scheduleTravelEnvelope = new LatestAsyncTask<ReturnType<typeof config.toIpc>, TravelEnvelopeDto>({
     delayMs: 300,
-    run: ({ ipc }) => fetchTravelEnvelope(ipc),
-    onResult: (envelope, { generation }) => {
-      if (generation === previewGeneration) motion.setEnvelope(envelope);
-    },
-    // Failure retains the previous envelope or the flagged placeholder.
+    run: fetchTravelEnvelope,
+    onResult: envelope => motion.setEnvelope(envelope),
   });
   const scheduleCoilPreview = debounce((generation: number) => {
     if (generation !== previewGeneration) return;
@@ -192,9 +187,7 @@
       coils = null;
       return;
     }
-    const ipc = config.toIpc();
-    void updateCoilPreview(generation, ipc);
-    scheduleTravelEnvelope.request({ generation, ipc });
+    void updateCoilPreview(generation, config.toIpc());
   }, 0);
 
   const sensorGeometry = new SensorGeometryController(sensorStore);
@@ -217,38 +210,33 @@
     }
   }
 
-  // Regenerate the coil preview when geometry or routing inputs change.
+  const layoutKey = $derived(getDrcLayoutKey());
   $effect(() => {
     const generation = ++previewGeneration;
-    scheduleTravelEnvelope.cancel();
-    if (!active || designType !== "motor") {
+    if (!active || designType !== "motor" || projects.cadGeometry) {
       scheduleCoilPreview.cancel();
       return;
     }
-    void [
-      config.desired_travel_mm,
-      config.active_area_length_mm,
-      config.active_area_width_mm,
-      config.magnet_count,
-      config.magnet_width_mm,
-      config.magnet_gap_mm,
-      config.electrical_pitch_mm,
-      config.routing_pattern,
-      config.routing_params_version,
-      JSON.stringify(config.routing_orientation),
-      geometryKey(projects.cadGeometry),
-      config.phases,
-      config.num_layers,
-      config.strands_per_phase,
-      config.min_trace_mm,
-      config.trace_width_mm,
-      config.min_space_mm,
-      config.min_via_drill_mm,
-      config.min_via_annular_ring_mm,
-    ];
+    void layoutKey;
     void valid;
-
     scheduleCoilPreview(generation);
+  });
+
+  // The planar solver generates its own winding and cannot model imported copper
+  // or a custom stack. Never carry bounds across a change of physical inputs.
+  $effect(() => {
+    if (!active || designType !== "motor") {
+      scheduleTravelEnvelope.cancel();
+      return;
+    }
+    motion.envelope = null;
+    if (!valid || projects.cadGeometry || config.pcb_stackup_mm) {
+      scheduleTravelEnvelope.cancel();
+      return;
+    }
+    void [layoutKey, config.air_gap_mm, config.magnet_height_mm, config.magnet_cross_width_mm,
+      config.magnet_remanence_t, config.max_current_a, config.pcb_thickness_mm];
+    scheduleTravelEnvelope.request(untrack(() => config.toIpc()));
   });
 
   // -----------------------------------------------------------------------
@@ -265,10 +253,6 @@
     void runSimulation(++simulationGeneration);
   }
 
-  /** An active import is always authoritative, even while its mapping is incomplete. */
-  function simulationCad(): CadGeometry | null {
-    return projects.cadGeometry;
-  }
   const scheduleSimulation = debounce((generation: number) => {
     if (!isCurrentSimulation(generation)) return;
     void runSimulation(generation);
@@ -329,7 +313,7 @@
 
     try {
       const results = await Promise.allSettled([
-        evaluateForceSweep(ipc, simulationCad(), $state.snapshot(config.drive)),
+        evaluateForceSweep(ipc, projects.cadGeometry, $state.snapshot(config.drive)),
         computeHeightStack(ipc),
       ]);
 
@@ -362,53 +346,7 @@
   // Inactive documents invalidate/cancel pending work without invoking IPC.
   $effect(() => {
     void forceInputKey;
-    void [
-      config.desired_travel_mm,
-      config.active_area_length_mm,
-      config.active_area_width_mm,
-      config.magnet_count,
-      config.magnet_width_mm,
-      config.magnet_gap_mm,
-      config.electrical_pitch_mm,
-      config.magnet_height_mm,
-      config.magnet_cross_width_mm,
-      config.magnet_remanence_t,
-      config.magnet_grade,
-      config.air_gap_mm,
-      config.routing_pattern,
-      config.routing_params_version,
-      JSON.stringify(config.routing_orientation),
-      config.phases,
-      config.num_layers,
-      config.strands_per_phase,
-      config.max_current_a,
-      config.supply_voltage_v,
-      config.pcb_thickness_mm,
-      config.min_trace_mm,
-      config.trace_width_mm,
-      config.min_space_mm,
-      config.min_via_drill_mm,
-      config.min_via_annular_ring_mm,
-      config.max_layers,
-      config.drive_frequency_hz,
-      config.max_temperature_rise_c,
-      config.target_force_n,
-      config.peak_force_n,
-      config.friction_n,
-      config.carriage_mass_kg,
-      config.max_accel_m_s2,
-      config.capacitor_bank_uf,
-      config.commutation,
-      config.n_positions,
-      config.meshing,
-      config.drive.outer_copper_oz,
-      config.drive.inner_copper_oz,
-      config.drive.winding_temp_c,
-      config.drive.via_plating_m,
-    ];
-    void JSON.stringify(config.backplane);
     void valid;
-    void geometryKey(projects.cadGeometry);
 
     const generation = ++simulationGeneration;
     // Driver-only work is debounced for 120ms, before the 150ms replacement
@@ -453,7 +391,7 @@
     const kf = currentSweep && currentSweep.current_a > 0 ? Math.abs(currentSweep.mean_thrust_n) / currentSweep.current_a : null;
     driveInputKey = null;
     try {
-      const result = await analyzeDrive(config.toIpc(), $state.snapshot(config.drive), kf, simulationCad());
+      const result = await analyzeDrive(config.toIpc(), $state.snapshot(config.drive), kf, projects.cadGeometry);
       if (generation !== driveGeneration) return;
       drive = result;
       driveInputKey = inputKey;
@@ -468,9 +406,7 @@
     void sweepInputKey;
     // Read all IPC inputs synchronously: reads inside the debounced async
     // run are not effect dependencies. A failed sweep must not block updates.
-    void JSON.stringify(config.toIpc());
-    void JSON.stringify(config.drive);
-    void geometryKey(projects.cadGeometry);
+    void powerInputKey;
     void valid;
     const generation = ++driveGeneration;
     if (!driveRequested) {
@@ -501,6 +437,7 @@
       config.magnet_count,
       config.magnet_width_mm,
       config.magnet_gap_mm,
+      config.electrical_pitch_mm,
       config.phases,
       config.active_area_length_mm,
       config.active_area_width_mm,
@@ -512,7 +449,7 @@
 
   const drc = new DrcController({
     config,
-    getLayoutKey: getDrcLayoutKey,
+    getLayoutKey: () => layoutKey,
     getCadGeometry: () => projects.cadGeometry,
   });
 
@@ -661,7 +598,7 @@
            </div>
            {:else}
              <div class="h-full">
-              <ScrollArea id="sensor-settings-scroll" class="h-full" viewportClass="p-4 lg:pl-2" aria-label="Sensor settings">
+               <ScrollArea id="sensor-settings-scroll" class="h-full border-slate-700 lg:border-l" viewportClass="p-4" aria-label="Sensor settings">
                 <SensorTab store={sensorStore} />
               </ScrollArea>
              </div>
@@ -704,7 +641,7 @@
   }
   @container (min-width: 60rem) {
     .sensor-workspace {
-      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
+      grid-template-columns: minmax(0, 1fr) clamp(24rem, 34%, 30rem);
       grid-template-rows: minmax(0, 1fr);
     }
   }

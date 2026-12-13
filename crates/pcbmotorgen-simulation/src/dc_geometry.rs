@@ -4,7 +4,7 @@
 //! choices. The network current is an electrical graph check, not a substitute
 //! for the separately qualified finite-volume current solve.
 use crate::{SimulationInput, drive::{DriveGeometryHints, DriveSettings, EdgeKind,
-    extract_phase_networks_with_terminals, solve_network, rho_cu_at, via_resistance_ohm}};
+    extract_phase_networks_with_terminals, solve_network, rho_cu_at, edge_resistances}};
 use pcbmotorgen_routing::RoutingResult;
 use serde_json::{Value, json};
 
@@ -36,13 +36,7 @@ fn snapshot_with_scope(sim: &SimulationInput, routing: &RoutingResult, drive: &D
         return Err("Explicit copper depth count differs from the layer count; no depths were filled in".into());
     }
     let rho = rho_cu_at(drive.winding_temp_c);
-    if [drive.outer_copper_oz, drive.inner_copper_oz, drive.via_plating_m, rho].iter().any(|value| !value.is_finite() || *value <= 0.)
-        || !drive.winding_temp_c.is_finite() {
-        return Err("Finite DC requires explicit finite copper weights, plating and resistivity settings".into());
-    }
-    if drive.via_plating_m > sim.min_via_annular_ring_m {
-        return Err("Via plating extends outside its physical annular pad".into());
-    }
+    drive.validate_copper(sim)?;
     let valid_layer = |layer: u32| layer < sim.num_layers && hints.layer_z(sim, layer).is_finite();
     if routing.curves.iter().any(|curve| !valid_layer(curve.layer)
         || ![curve.start.x,curve.start.y,curve.mid.x,curve.mid.y,curve.end.x,curve.end.y].iter().all(|x|x.is_finite())
@@ -67,13 +61,7 @@ fn snapshot_with_scope(sim: &SimulationInput, routing: &RoutingResult, drive: &D
         if network.node_count > 2048 {
             return Err("Finite DC graph preparation exceeds the declared 2048-node-per-net resource cap".into());
         }
-        let resistance: Vec<_> = network.edges.iter().map(|edge| match &edge.kind {
-            EdgeKind::Trace {layer, length_m, ..} => {
-                rho * length_m / (sim.min_trace_m * crate::drive::copper_thickness_m(*layer,sim,drive))
-            }
-            EdgeKind::Via {layers, ..} => via_resistance_ohm(sim.min_via_drill_m, drive.via_plating_m,
-                hints.via_length_m(sim, *layers), rho),
-        }).collect();
+        let resistance = edge_resistances(&network, sim, drive, hints);
         let solution = solve_network(&network, &resistance);
         if !solution.connected || !solution.resistance_ohm.is_finite() || solution.resistance_ohm <= 0.
             || solution.current_share.iter().any(|value| !value.is_finite()) {

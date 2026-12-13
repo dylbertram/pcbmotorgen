@@ -20,11 +20,11 @@
 use prost_types::Any;
 
 use pcbmotorgen_dfm::DesignRules;
-use pcbmotorgen_routing::{IoPad, IoPadKind, IoTrace, RoutingResult};
+use pcbmotorgen_routing::{IoPad, IoPadKind, IoTrace, PadSize, RoutingResult};
 
 use super::any_pack::pack_any;
 use super::via_writer::through_drill;
-use crate::layer_map::{layer_idx_to_board_layer, mm_to_nm};
+use crate::layer_map::{coil_board_layer, is_partial_via, layer_idx_to_board_layer, mm_to_nm};
 use crate::proto::board::types::{
     BoardLayer, Footprint, FootprintAttributes, FootprintInstance, FootprintMountingStyle, Pad,
     PadStack, PadStackLayer, PadStackShape, PadStackType, PadType, UnconnectedLayerRemoval,
@@ -47,10 +47,11 @@ pub(crate) fn emit_io_elements(
 ) {
     // --- IO fanout traces: one Track each (normal tracks, rule-sized) ------
     let trace_width_nm = mm_to_nm(rules.trace_width_mm);
+    let partial_vias = result.vias.iter().any(|via| is_partial_via(via, num_layers));
     for trace in &result.io_traces {
         items.push(pack_any(
             "kiapi.board.types.Track",
-            &io_trace_track(trace, num_layers, trace_width_nm, x_offset_nm),
+            &io_trace_track(trace, num_layers, partial_vias, trace_width_nm, x_offset_nm),
         ));
     }
 
@@ -58,7 +59,7 @@ pub(crate) fn emit_io_elements(
     for (i, pad) in result.io_pads.iter().enumerate() {
         items.push(pack_any(
             "kiapi.board.types.FootprintInstance",
-            &io_pad_footprint(pad, i, num_layers, x_offset_nm),
+            &io_pad_footprint(pad, i, num_layers, partial_vias, x_offset_nm),
         ));
     }
 }
@@ -83,6 +84,7 @@ pub(crate) fn io_elements_to_board_items(
 fn io_trace_track(
     trace: &IoTrace,
     num_layers: u32,
+    partial_vias: bool,
     trace_width_nm: i64,
     x_offset_nm: i64,
 ) -> Track {
@@ -98,7 +100,7 @@ fn io_trace_track(
         }),
         width: Some(Distance { value_nm: trace_width_nm }),
         locked: LockedState::LsUnlocked as i32,
-        layer: layer_idx_to_board_layer(trace.layer, num_layers) as i32,
+        layer: coil_board_layer(trace.layer, num_layers, partial_vias) as i32,
         net: Some(Net {
             code: None,
             name: format!("/{}", trace.net),
@@ -113,75 +115,90 @@ fn io_trace_track(
 /// is always `(0, 0)`. The footprint is placed on `F.Cu` and marked
 /// `not_in_schematic` / excluded from the BOM — these are generated board
 /// artifacts, not schematic-driven components.
-fn io_pad_footprint(pad: &IoPad, index: usize, num_layers: u32, x_offset_nm: i64) -> FootprintInstance {
+fn io_pad_footprint(pad: &IoPad, index: usize, num_layers: u32, partial_vias: bool, x_offset_nm: i64) -> FootprintInstance {
     let pad_number = pad
         .number
         .clone()
         .unwrap_or_else(|| (index + 1).to_string());
+    let child = pad_item(
+        &pad.net,
+        pad_number,
+        pad.kind,
+        Vector2::default(),
+        io_pad_stack(pad, num_layers, partial_vias),
+    );
+    let position = Vector2 {
+        x_nm: mm_to_nm(pad.position.x) - x_offset_nm,
+        y_nm: mm_to_nm(pad.position.y),
+    };
+    board_footprint(
+        format!("io_pad_{}_{}", pad.net, index + 1),
+        pad.kind,
+        position,
+        vec![child],
+        vec![],
+    )
+}
+
+pub(super) fn pad_item(
+    net: &str,
+    number: String,
+    kind: IoPadKind,
+    position: Vector2,
+    stack: PadStack,
+) -> Any {
     let ki_pad = Pad {
-        id: Some(Kiid { value: String::new() }),
+        id: Some(Kiid::default()),
         locked: LockedState::LsUnlocked as i32,
-        number: pad_number,
+        number,
         net: Some(Net {
             code: None,
-            name: format!("/{}", pad.net),
+            name: format!("/{net}"),
         }),
-        r#type: pad_type(pad.kind) as i32,
-        pad_stack: Some(io_pad_stack(pad, num_layers)),
-        // Pad positions are always relative to the footprint origin.
-        position: Some(Vector2 { x_nm: 0, y_nm: 0 }),
-        copper_clearance_override: None,
-        pad_to_die_length: None,
-        symbol_pin: None,
-        pad_to_die_delay: None,
+        r#type: pad_type(kind) as i32,
+        pad_stack: Some(stack),
+        position: Some(position),
+        ..Default::default()
     };
+    pack_any("kiapi.board.types.Pad", &ki_pad)
+}
+
+pub(super) fn board_footprint(
+    entry_name: String,
+    kind: IoPadKind,
+    position: Vector2,
+    items: Vec<Any>,
+    net_ties: Vec<crate::proto::board::types::NetTieDefinition>,
+) -> FootprintInstance {
     let definition = Footprint {
         id: Some(LibraryIdentifier {
             library_nickname: "pcbmotorgen".to_string(),
-            entry_name: format!("io_pad_{}_{}", pad.net, index + 1),
+            entry_name,
         }),
         anchor: Some(Vector2 { x_nm: 0, y_nm: 0 }),
         attributes: Some(FootprintAttributes {
-            description: String::new(),
-            keywords: String::new(),
             not_in_schematic: true,
-            exclude_from_position_files: false,
             exclude_from_bill_of_materials: true,
             exempt_from_courtyard_requirement: true,
-            do_not_populate: false,
-            mounting_style: mounting_style(pad.kind) as i32,
-            allow_soldermask_bridges: false,
+            mounting_style: mounting_style(kind) as i32,
+            ..Default::default()
         }),
-        overrides: None,
-        net_ties: Vec::new(),
-        private_layers: Vec::new(),
-        reference_field: None,
-        value_field: None,
-        datasheet_field: None,
-        description_field: None,
-        items: vec![pack_any("kiapi.board.types.Pad", &ki_pad)],
-        jumpers: None,
+        net_ties,
+        items,
+        ..Default::default()
     };
     FootprintInstance {
-        id: Some(Kiid { value: String::new() }),
-        position: Some(Vector2 {
-            x_nm: mm_to_nm(pad.position.x) - x_offset_nm,
-            y_nm: mm_to_nm(pad.position.y),
-        }),
-        orientation: None,
+        id: Some(Kiid::default()),
+        position: Some(position),
         layer: BoardLayer::BlFCu as i32,
         locked: LockedState::LsUnlocked as i32,
+        attributes: if definition.net_ties.is_empty() {
+            None
+        } else {
+            definition.attributes.clone()
+        },
         definition: Some(definition),
-        reference_field: None,
-        value_field: None,
-        datasheet_field: None,
-        description_field: None,
-        attributes: None,
-        overrides: None,
-        symbol_path: None,
-        symbol_sheet_name: String::new(),
-        symbol_sheet_filename: String::new(),
-        symbol_footprint_filters: String::new(),
+        ..Default::default()
     }
 }
 
@@ -213,24 +230,28 @@ fn mounting_style(kind: IoPadKind) -> FootprintMountingStyle {
 /// the pad kind's default set when the pattern left it empty (all copper
 /// layers for THT, the top layer for surface pads) — which must stay a subset
 /// of the live board's layers or KiCad's `UnpackLayerSet` rejects the item.
-fn io_pad_stack(pad: &IoPad, num_layers: u32) -> PadStack {
-    let shape = if pad.size.is_round(1e-9) {
-        PadStackShape::PssCircle
-    } else {
-        PadStackShape::PssRectangle
-    };
+fn io_pad_stack(pad: &IoPad, num_layers: u32, partial_vias: bool) -> PadStack {
     let layers = if pad.layers.is_empty() {
         default_pad_layers(pad.kind, num_layers)
     } else {
         pad.layers
             .iter()
-            .map(|&idx| layer_idx_to_board_layer(idx, num_layers) as i32)
+            .map(|&idx| coil_board_layer(idx, num_layers, partial_vias) as i32)
             .collect()
+    };
+    pad_stack(&pad.size, layers, pad.drill_mm)
+}
+
+pub(super) fn pad_stack(size: &PadSize, layers: Vec<i32>, drill_mm: Option<f64>) -> PadStack {
+    let shape = if size.is_round(1e-9) {
+        PadStackShape::PssCircle
+    } else {
+        PadStackShape::PssRectangle
     };
     PadStack {
         r#type: PadStackType::PstNormal as i32,
         layers,
-        drill: pad.drill_mm.map(|d| through_drill(mm_to_nm(d))),
+        drill: drill_mm.map(|d| through_drill(mm_to_nm(d))),
         // ULR_KEEP = 1 ("Keep annular rings on all layers"). ULR_UNKNOWN (0)
         // is the proto's "not set" sentinel and KiCad's IPC rejects it.
         unconnected_layer_removal: UnconnectedLayerRemoval::UlrKeep as i32,
@@ -239,8 +260,8 @@ fn io_pad_stack(pad: &IoPad, num_layers: u32) -> PadStack {
             layer: BoardLayer::BlFCu as i32,
             shape: shape as i32,
             size: Some(Vector2 {
-                x_nm: mm_to_nm(pad.size.x),
-                y_nm: mm_to_nm(pad.size.y),
+                x_nm: mm_to_nm(size.x),
+                y_nm: mm_to_nm(size.y),
             }),
             corner_rounding_ratio: 0.0,
             chamfer_ratio: 0.0,
@@ -461,7 +482,7 @@ mod tests {
 
     #[test]
     fn io_pad_footprint_proto_round_trips() {
-        let fp = io_pad_footprint(&tht_pad(), 0, 4, 0);
+        let fp = io_pad_footprint(&tht_pad(), 0, 4, false, 0);
         let mut buf = Vec::new();
         fp.encode(&mut buf).expect("encode FootprintInstance");
         let back = FootprintInstance::decode(buf.as_slice()).expect("decode");

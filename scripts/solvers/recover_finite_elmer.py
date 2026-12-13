@@ -38,20 +38,28 @@ def main():
     for mode,name in enumerate(['bare','linear','nonlinear']):
         job=work/name
         archived=json.loads((job/'request.json').read_text())
-        assert archived.pop('mode') == mode and archived == request, 'Mismatched archived request'
-        assert hashlib.sha256((job/'plate.msh').read_bytes()).hexdigest() == original['mesh_sha256']
+        if archived != dict(request,mode=mode):
+            raise ValueError('Mismatched archived request')
+        if hashlib.sha256((job/'plate.msh').read_bytes()).hexdigest() != original['mesh_sha256']:
+            raise ValueError('Mismatched archived mesh')
         if name in original['runs']:
             for file,digest in original['runs'][name]['input_sha256'].items():
-                assert hashlib.sha256((job/file).read_bytes()).hexdigest()==digest, f'Changed input {file}'
+                if hashlib.sha256((job/file).read_bytes()).hexdigest()!=digest:
+                    raise ValueError(f'Changed input {file}')
         log=(job/'solve.log').read_text()
-        assert 'ELMER SOLVER FINISHED AT:' in log and not any(marker in log for marker in ['FAILED:','ERROR::','NOT CONVERGED']), 'Incomplete or failed solver log'
+        if 'ELMER SOLVER FINISHED AT:' not in log or any(marker in log for marker in ['FAILED:','ERROR::','NOT CONVERGED']):
+            raise ValueError('Incomplete or failed solver log')
         result={}
         if mode==2:
             result['nonlinear_convergence']=require_elmer_nonlinear_convergence(log)
         files=list(job.glob('**/fields*.vtu'))
-        assert len(files)==1,files
+        if len(files)!=1:
+            raise ValueError(f'Expected one Elmer field file, got {files}')
         b=sample_vector(files[0],OBSERVATIONS)
+        if b.shape != OBSERVATIONS.shape or not np.isfinite(b).all():
+            raise ValueError('Invalid recovered field')
         np.savetxt(job/'postprocessed-field.txt',np.column_stack([OBSERVATIONS,b]))
+        result['field_sha256']=hashlib.sha256((job/'postprocessed-field.txt').read_bytes()).hexdigest()
         result['centre_bz_t']=float(b[12,2])
         if mode==0:
             result['magpylib_vector_error']=float(np.linalg.norm(b-reference)/np.linalg.norm(reference))

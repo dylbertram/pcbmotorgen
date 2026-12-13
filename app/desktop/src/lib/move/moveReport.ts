@@ -31,9 +31,10 @@ function statusLabel(status: MoveSummary["checks"][number]["status"]): string {
  * Standalone readable report. The summary values are the same strings the
  * panel shows; this module only lays them out.
  */
-export function moveReportHtml(summary: MoveSummary, meta: MoveReportMeta): string {
+function motionRows(summary: MoveSummary, meta: MoveReportMeta): [string, string][] {
   const p = meta.request.profile;
-  const motion: [string, string][] = [
+  return [
+    ["First magnet center, start to end", `${signed(p.start_m * 1000, "mm")} to ${signed(p.end_m * 1000, "mm")}`],
     ["Distance", summary.motion.distance],
     ["Duration", summary.motion.duration],
     ["Peak requested speed", summary.motion.peakSpeed],
@@ -43,8 +44,13 @@ export function moveReportHtml(summary: MoveSummary, meta: MoveReportMeta): stri
     ["Sliding friction", signed(p.coulomb_friction_n, "N")],
     ["External load", signed(p.external_load_n, "N")],
     ["Viscous damping", signed(p.damping_n_s_per_m, "N·s/m")],
-    ["Source", meta.request.source.accepts_regeneration ? "Stiff 12 V link, accepts returned energy" : "Stiff 12 V link, cannot absorb returned energy"],
+    ["Source", `Stiff ${meta.supplyVoltageV} V link, ${meta.request.source.accepts_regeneration ? "accepts" : "cannot absorb"} returned energy`],
+    ["Sampling", `${meta.request.force_positions} force-map positions, ${summary.timeStep} actual step`],
   ];
+}
+
+export function moveReportHtml(summary: MoveSummary, meta: MoveReportMeta): string {
+  const p = meta.request.profile;
   const electrical: [string, string][] = [
     ["Phase peak, no ripple", summary.electrical.phasePeak],
     ["Phase peak including declared ripple", summary.electrical.phasePeakIncludingRipple ?? "Not modelled"],
@@ -111,7 +117,7 @@ export function moveReportHtml(summary: MoveSummary, meta: MoveReportMeta): stri
   <div><strong>${escape(summary.headline.peakSupplyCurrent)}</strong><span>Peak supply current at ${escape(`${meta.supplyVoltageV} V`)}</span></div>
 </div>
 
-${table("Move and load", motion)}
+${table("Move and load", motionRows(summary, meta))}
 ${table("Electrical", electrical)}
 <p>${escape(summary.electrical.phaseCurrentVersusSupply)}</p>
 
@@ -139,7 +145,6 @@ ${summary.exclusions.length ? `<section><h2>Analysis-only exclusions</h2><div cl
       <tr><th scope="row">Assumed winding temperature</th><td>${escape(`${meta.windingTempC} °C`)}</td></tr>
       <tr><th scope="row">Controller</th><td>Balanced star sine, electrical reference ${escape(meta.request.electrical_angle_at_zero_rad.toFixed(6))} rad</td></tr>
       <tr><th scope="row">Motion profile</th><td>Imposed quintic, ${signed(p.initial_velocity_m_s, "m/s")} to ${signed(p.final_velocity_m_s, "m/s")} endpoints</td></tr>
-      <tr><th scope="row">Sampling</th><td>${escape(`${meta.request.force_positions} force-map positions, ${p.time_step_s * 1000} ms step`)}</td></tr>
       <tr><th scope="row">Native model</th><td><code>${escape(meta.modelVersion)}</code></td></tr>
       <tr><th scope="row">Input SHA-256</th><td><code>${escape(meta.inputSha256)}</code></td></tr>
       <tr><th scope="row">Generated</th><td>${escape(meta.generatedAt)} by pcbmotorgen ${escape(meta.appVersion)}</td></tr>
@@ -159,20 +164,10 @@ ${summary.lossReferences.length ? `<section><h2>Estimates and references</h2><ul
 }
 
 export function moveReportMarkdown(summary: MoveSummary, meta: MoveReportMeta): string {
-  const p = meta.request.profile;
   const line = (k: string, v: string) => `| ${k} | ${v.replaceAll("|", "\\|")} |`;
   const section = (title: string, entries: [string, string][]) => `## ${title}\n\n| Item | Value |\n| --- | --- |\n${entries.map(([k, v]) => line(k, v)).join("\n")}`;
   return `# ${meta.designName} move power report\n\n**${summary.scope}.** ${summary.scopeText}\n\n`
-    + section("Move and load", [
-      ["Distance", summary.motion.distance],
-      ["Duration", summary.motion.duration],
-      ["Peak requested speed", summary.motion.peakSpeed],
-      ["Peak requested acceleration", summary.motion.peakAcceleration],
-      ["Moving mass", signed(p.moving_mass_kg * 1000, "g")],
-      ["Sliding friction", signed(p.coulomb_friction_n, "N")],
-      ["External load", signed(p.external_load_n, "N")],
-      ["Source", meta.request.source.accepts_regeneration ? "Stiff DC link, accepts returned energy" : "Stiff DC link, cannot absorb returned energy"],
-    ]) + "\n\n"
+    + section("Move and load", motionRows(summary, meta)) + "\n\n"
     + section("Power", [
       ["Peak supply power", summary.headline.peakPower],
       ["Average power during the move", summary.headline.averagePower],
