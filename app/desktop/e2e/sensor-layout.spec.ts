@@ -40,19 +40,21 @@ test("sensor fields and preview reflow without clipping at full and narrow width
   await checkFields(page);
 });
 
-test("sensor panes reflow to the width of a split editor rather than the window", async ({ page }) => {
+test("each split sensor workspace has its own routing drawer and CAD controls", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openSensor(page);
   await page.getByRole("navigation", { name: "Open files", exact: true }).getByRole("tab").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
   for (const side of ["Left", "Right"]) {
     const group = page.getByRole("region", { name: `${side} editor group`, exact: true });
-    const preview = (await group.getByRole("complementary", { name: "Coil preview panel", exact: true }).boundingBox())!;
+    const preview = (await group.getByRole("img", { name: "Coil preview", exact: true }).boundingBox())!;
     const settings = (await group.locator("#sensor-settings-scroll").boundingBox())!;
-    expect(settings.y).toBeGreaterThanOrEqual(preview.y + preview.height - 1);
+    expect(settings.x + settings.width).toBeLessThan(preview.x + preview.width - 44);
     const last = group.getByRole("spinbutton", { name: "TX annular ring width (mm)", exact: true });
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport();
     expect(await group.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await group.getByRole("button", { name: "Close routing panel" }).click();
+    await expect(group.getByRole("button", { name: "3D", exact: true })).toBeVisible();
   }
 });

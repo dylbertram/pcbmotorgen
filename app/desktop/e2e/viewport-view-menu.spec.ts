@@ -160,7 +160,9 @@ test("menu follows the active file and ignores stale events and modal actions", 
   await expect.poll(() => checked(page, "view:vias")).toBe(false);
   await page.getByRole("button", { name: "New coil file", exact: true }).first().click();
   await page.getByRole("dialog", { name: "New coil file", exact: true }).getByRole("button", { name: /^Sensor coil/ }).click();
-  await expect.poll(async () => (await snapshot(page)).items.every(item => !item.enabled)).toBe(true);
+  await expect.poll(async () => (await snapshot(page)).items.find(item => item.id === "view:3d")?.enabled).toBe(true);
+  await nativeAction(page, "view:3d");
+  await expect(page.getByRole("button", { name: "3D", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("mobile view switches remain accessible beside the position/layers controls", async ({ page }, testInfo) => {

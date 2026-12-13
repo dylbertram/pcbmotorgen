@@ -3,17 +3,29 @@
   import SensorParamField from "../pcb/DimensionField.svelte";
   import SensorViaFields from "./SensorViaFields.svelte";
 
-  let { store }: { store: SensorStore } = $props();
+  import RoutingSelect from "../design/routing/RoutingSelect.svelte";
+
+  let { store, onImportCad }: { store: SensorStore; onImportCad: () => void } = $props();
+  const sources = $derived([
+    ...(store.cadGeometry ? [{ value: "imported", label: store.cadGeometry.source_file_name || "Imported DXF design" }] : []),
+    { value: "generated", label: "Inductive sensor" },
+    { value: "load", label: "Load design from file…", action: true },
+  ]);
 
 </script>
 
 <div class="sensor-settings min-w-0 divide-y divide-slate-700">
-  {#if store.cadGeometry}
-    <section class="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3" aria-label="Sensor geometry source">
-      <p class="text-xs text-emerald-100">Using imported sensor CAD. Generator settings below do not change the imported geometry.</p>
-      <button type="button" onclick={() => (store.cadGeometry = null)} class="mt-2 rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">Use generated sensor geometry</button>
-    </section>
-  {/if}
+  <section class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-xs text-slate-300">
+    <label for="sensor-source" class="font-medium">Routing source</label>
+    <RoutingSelect id="sensor-source" label="Routing source" items={sources} value={store.cadGeometry ? "imported" : "generated"}
+      onChange={value => {
+        if (value === "load") onImportCad();
+        if (value === "generated") store.cadGeometry = null;
+      }} />
+    {#if store.cadGeometry}
+      <p class="col-span-2 text-slate-400">Imported CAD sets the trace paths and widths. Choose Inductive sensor to return to the generator.</p>
+    {/if}
+  </section>
 
   <section aria-labelledby="sensor-dimensions-heading">
     <h2 id="sensor-dimensions-heading" class="mb-3">Sensor dimensions</h2>

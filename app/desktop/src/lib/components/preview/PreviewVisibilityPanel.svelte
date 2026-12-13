@@ -26,13 +26,21 @@
     assignmentDisabled?: boolean;
   } = $props();
   const sortId = $props.id();
+  function coilLabel(name: string) {
+    if (!showMotorControls) {
+      if (name === "CL1") return "CL1 · Cosine receiver";
+      if (name === "CL2") return "CL2 · Sine receiver";
+      if (name === "OSC") return "OSC · Transmitter";
+    }
+    return `${/^[ABC]$/.test(name) ? 'Phase' : 'Coil'} ${name}`;
+  }
   const layerPhases = $derived([
     ...uniquePhases.map(ph => ({
       name: ph.name, label: `Phase ${ph.name}`, colorIdx: ph.colorIdx,
       visible: view.isPhaseVisible(ph.idx), onShow: () => { view.phaseVisibility[ph.idx] = true; },
     })),
     ...(isCoilVisible && onToggleCoil ? coils.map(coil => ({
-      name: coil.name, label: `${/^[ABC]$/.test(coil.name) ? 'Phase' : 'Coil'} ${coil.name}`, colorIdx: coil.colorIdx,
+      name: coil.name, label: coilLabel(coil.name), colorIdx: coil.colorIdx,
       visible: isCoilVisible(coil.name), onShow: () => { if (!isCoilVisible?.(coil.name)) onToggleCoil?.(coil.name); },
     })) : []),
   ]);
@@ -42,7 +50,7 @@
   <div class="sort-row">
     <span id={`${sortId}-label`}>Sort by</span>
     <div class="sort-options" role="radiogroup" aria-labelledby={`${sortId}-label`}>
-      <label class={view.layerSortMode === "phases" ? "active text-emerald-300" : ""}><input type="radio" name={sortId} value="phases" bind:group={view.layerSortMode} />Phases</label>
+      <label class={view.layerSortMode === "phases" ? "active text-emerald-300" : ""}><input type="radio" name={sortId} value="phases" bind:group={view.layerSortMode} />{showMotorControls ? "Phases" : "Coils"}</label>
       <label class={view.layerSortMode === "layers" ? "active text-emerald-300" : ""}><input type="radio" name={sortId} value="layers" bind:group={view.layerSortMode} />Layers</label>
     </div>
   </div>
@@ -60,7 +68,7 @@
   {#if coils.length > 0 && isCoilVisible && onToggleCoil}
     <fieldset aria-label="Coil visibility">
       {#each coils as coil (coil.name)}
-        <CoilLayerTreeGroup name={coil.name} colorIdx={coil.colorIdx} label={`${/^[ABC]$/.test(coil.name) ? 'Phase' : 'Coil'} ${coil.name}`} visibilityLabel={`Coil ${coil.name}`}
+        <CoilLayerTreeGroup name={coil.name} colorIdx={coil.colorIdx} label={coilLabel(coil.name)} visibilityLabel={`Coil ${coil.name}`}
           visible={isCoilVisible(coil.name)} onToggle={() => onToggleCoil?.(coil.name)}
           layers={uniqueLayers} {view} {geometry} {selection} disabled={assignmentDisabled} />
       {/each}

@@ -117,7 +117,7 @@
 <div bind:this={railEl} class="relative h-full w-11">
   <div role="toolbar" aria-label={designOnly ? "Design side tools" : "Preview side tools"} aria-orientation="vertical" class="flex h-full w-full flex-col items-center gap-2 overflow-y-auto {designOnly ? 'border-r' : 'border-l'} border-slate-700 bg-slate-900 py-2">
     {#if designSettings}
-      {#each DESIGN_PANELS as panel (panel.id)}
+      {#each DESIGN_PANELS.filter(panel => showMotorControls || panel.id === "routing") as panel (panel.id)}
       {@const Icon = designIcons[panel.id]}
       <button type="button" bind:this={triggers[panel.id]} aria-label={panel.label} aria-expanded={open === panel.id} onclick={() => toggle(panel.id)}
         class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-slate-300 hover:bg-slate-800 aria-expanded:border-emerald-500 aria-expanded:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -155,7 +155,7 @@
   </div>
 
   {#if activeDesignPanel && designSettings}
-    <div role="dialog" aria-label={activeDesignPanel.label} aria-modal="false" class="absolute bottom-14 lg:bottom-0 left-full top-0 z-30 flex w-[400px] max-w-[calc(100vw-8.25rem)] flex-col overflow-hidden border-r border-slate-700 bg-slate-900 text-slate-200 shadow-[12px_0_20px_-8px_rgba(0,0,0,0.4)] [clip-path:inset(0_-32px_0_0)]" transition:fly={{ x: -16, duration: 140 }}>
+    <div role="dialog" aria-label={activeDesignPanel.label} aria-modal="false" class="absolute bottom-0 left-full top-0 z-30 flex w-[400px] max-w-[calc(100cqw-8.25rem)] flex-col overflow-hidden border-r border-slate-700 bg-slate-900 text-slate-200 shadow-[12px_0_20px_-8px_rgba(0,0,0,0.4)] [clip-path:inset(0_-32px_0_0)]" transition:fly={{ x: -16, duration: 140 }}>
       <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-2">
         <div class="flex items-center"><h3 class="text-sm font-semibold">{activeDesignPanel.label}</h3>{#if activeDesignPanel.id === "stackup"}<HelpTag label="About the backplane model" tip="Fundamental-field model with saturation and eddy currents. Infinite layers; ignores edges, hysteresis and core losses." />{/if}</div>
         <button type="button" aria-label={`Close ${activeDesignPanel.label.toLowerCase()} panel`} onclick={close} class="rounded p-1 text-slate-400 hover:bg-slate-800"><X size={16} aria-hidden="true" /></button>

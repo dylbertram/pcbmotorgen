@@ -14,13 +14,14 @@ const geometry: SensorGeometry = {
   }],
 };
 
-test("sensor preview uses the edited ring, drill and plating", async ({ page }) => {
+test("sensor fallback uses the edited ring, drill and plating", async ({ page }) => {
+  await page.route("**/CoilPreview3DView.svelte*", route => route.abort());
   await page.route("**/src/lib/ipc/sensor.ts", route => route.fulfill({
     contentType: "application/javascript",
     body: `export async function generateSensorGeometry(config) {
       const result = ${JSON.stringify(geometry)};
       const { via_size_mm, via_drill_mm, via_plating_um } = config;
-      Object.assign(result.nets[0], { via_size_mm, via_drill_mm, via_plating_um, vias: [{position: {x: 2, y: 1}}] });
+      Object.assign(result.nets[0], { via_size_mm, via_drill_mm, via_plating_um, vias: [{position: {x: 2, y: 1}, net: "CL1", from_layer: 0, to_layer: 1}] });
       return result;
     }
     export async function exportSensorDxf() {}
@@ -32,11 +33,11 @@ test("sensor preview uses the edited ring, drill and plating", async ({ page }) 
   await page.locator("#sensor-rx-via-drill").fill("0.3");
   await page.locator("#sensor-rx-via-ring").fill("0.25");
   await page.locator("#sensor-via-plating").fill("50");
-  const circles = page.getByRole("img", { name: "Generated two-layer induction position sensor traces" }).locator("circle");
+  const circles = page.getByTestId("sensor-overlay").locator("circle");
   await expect.poll(() => circles.evaluateAll(nodes => nodes.map(node => Number(Number(node.getAttribute("r")).toFixed(4))))).toEqual([0.4, 0.2, 0.15]);
 });
 
-test("sensor curves stay curved in inline and expanded previews", async ({ page }) => {
+test("sensor curves use the shared CAD camera and retain layer visibility when expanded", async ({ page }, info) => {
   await page.route("**/src/lib/ipc/sensor.ts", (route) => route.fulfill({
     contentType: "application/javascript",
     body: `export async function generateSensorGeometry() { return ${JSON.stringify(geometry)}; }
@@ -46,23 +47,29 @@ test("sensor curves stay curved in inline and expanded previews", async ({ page 
   await gotoDesignApp(page);
   await page.getByRole("button", { name: "New coil file", exact: true }).click();
   await page.getByRole("dialog", { name: "New coil file" }).getByRole("button", { name: /^Sensor coil/ }).click();
-  const preview = page.locator('section[aria-labelledby="sensor-preview-title"]');
-  await expect(preview.locator("line")).toHaveCount(0);
-  await expect(preview.getByRole("img").locator("path")).toHaveCount(2);
-  await expect(preview.locator('path[d*=" C "]')).toHaveCount(1);
-  await expect(preview.locator('path[d*=" A "]')).toHaveCount(1);
+  const preview = page.getByRole("region", { name: "Coil design workspace" });
+  await expect(preview.getByTestId("coil-top")).toHaveAttribute("data-segments", "2");
+  for (const [label, mode] of [["Front", "front"], ["Left", "left"], ["3D", "iso"], ["Top-down", "top"]]) {
+    await preview.getByRole("button", { name: label, exact: true }).click();
+    const scene = preview.getByTestId(`coil-${mode}`);
+    await expect(scene).toHaveAttribute("data-layer-z-mm", "[0,-1.6]");
+    await expect(scene).toHaveAttribute("data-camera", /position/);
+    if (mode === "iso" || mode === "top") await page.screenshot({path: info.outputPath(`sensor-${mode}.png`)});
+  }
   await preview.getByRole("button", { name: "Expand sensor preview" }).click();
   const modal = page.getByRole("dialog", { name: "Induction sensor preview", exact: true });
-  await expect(modal.getByRole("img").locator("path")).toHaveCount(2);
-  await modal.getByRole("checkbox", { name: "Show layer 0" }).uncheck();
-  await expect(modal.locator('path[d*=" C "]')).toHaveCount(0);
-  await expect(modal.locator('path[d*=" A "]')).toHaveCount(1);
+  await expect(modal.getByTestId("coil-top")).toHaveAttribute("data-segments", "2");
+  await modal.getByRole("button", { name: "Layer 2", exact: true }).click();
+  await expect(modal.getByTestId("coil-top")).toHaveAttribute("data-segments", "1");
+  await page.keyboard.press("Escape");
+  await expect(modal.getByRole("dialog", { name: "Routing" })).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(modal).toBeHidden();
-  await expect(preview.getByRole("img").locator("path")).toHaveCount(1);
+  await expect(preview.getByTestId("coil-top")).toHaveAttribute("data-segments", "1");
 });
 
-test("CAD import retains spline-only geometry in its preview and the motor designer", async ({ page }) => {
+for (const kind of ["motor", "sensor"]) {
+test(`CAD import retains spline-only geometry in its preview and the ${kind} designer`, async ({ page }) => {
   const cad: CadGeometry = {
     routing: { format_version: 2, segments: [], curves: [], vias: [], splines: geometry.nets[0].splines },
     layer_z_mm: [-1.6, 0], trace_width_mm: 0.15,
@@ -75,7 +82,11 @@ test("CAD import retains spline-only geometry in its preview and the motor desig
     await route.fulfill({ response, body: `${body}\nexport async function importCadDxf() { return ${JSON.stringify({ geometry: cad, warnings: [] })}; }` });
   });
   await gotoDesignApp(page);
-  await selectDesignPanel(page, "Routing");
+  if (kind === "sensor") {
+    await page.getByRole("button", { name: "New coil file", exact: true }).click();
+    await page.getByRole("dialog", { name: "New coil file" }).getByRole("button", { name: /^Sensor coil/ }).click();
+  }
+  if (kind === "motor") await selectDesignPanel(page, "Routing");
   await page.getByRole("button", { name: "Routing source", exact: true }).click();
   await page.getByRole("option", { name: "Load design from file…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import CAD", exact: true });
@@ -83,8 +94,17 @@ test("CAD import retains spline-only geometry in its preview and the motor desig
   await expect(dialog.locator('path[d*=" C "]')).toHaveCount(1);
   await dialog.getByRole("button", { name: "Open with this geometry" }).click();
   await expect(dialog).toBeHidden();
+  if (kind === "sensor") {
+    await expect(page.getByTestId("coil-top")).toHaveAttribute("data-segments", "1");
+    await expect(page.getByTestId("coil-top")).toHaveAttribute("data-layer-z-mm", "[-1.6,0]");
+    await page.getByRole("button", { name: "Routing source", exact: true }).click();
+    await page.getByRole("option", { name: "Inductive sensor" }).click();
+    await expect(page.getByRole("alert")).toContainText("require the desktop app");
+    return;
+  }
   // The canvas counts spline paths as visible elements without storing a
   // tessellated copy in the imported CAD model.
   await expect(page.locator("canvas[data-segments]")).toHaveAttribute("data-segments", "1");
   await expect(page.getByRole("group", { name: "Imported CAD pattern", exact: true })).toBeVisible();
 });
+}

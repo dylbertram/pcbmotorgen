@@ -1,6 +1,7 @@
 import { BufferGeometry, ExtrudeGeometry, Path, Shape, Vector2, type Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Ring } from "polygon-clipping";
+import type { NetSize } from "./coilScene";
 
 const VIA_RADIAL_SEGMENTS = 48;
 export interface CopperPad {
@@ -8,6 +9,7 @@ export interface CopperPad {
   thickness: number;
   layer: number;
   net: string;
+  size?: NetSize;
 }
 
 /** One shared polygon for pads and trace cutouts, so their edges meet exactly. */
@@ -37,16 +39,17 @@ function mergeAndDispose(parts: BufferGeometry[]): BufferGeometry {
 
 /** Annuli use their actual copper thickness and layer positions. */
 export function annularPadsGeometry(pads: CopperPad[], diameter: number, drill: number): BufferGeometry {
-  return mergeAndDispose(pads.map(({ point, thickness }) => annularSolid(point.x, point.z,
-    drill / 2, diameter / 2, point.y - thickness / 2, thickness)));
+  return mergeAndDispose(pads.map(({ point, thickness, size }) => annularSolid(point.x, point.z,
+    (size?.drill ?? drill) / 2, (size?.diameter ?? diameter) / 2, point.y - thickness / 2, thickness)));
 }
 
 /** Hollow plated barrel, rather than an opaque tube spanning the bore. */
-export function viaBarrelsGeometry(paths: { points: Vector3[] }[], drill: number, plating: number): BufferGeometry {
-  const parts = paths.flatMap(({ points }) => {
+export function viaBarrelsGeometry(paths: { points: Vector3[]; size?: NetSize }[], drill: number, plating: number): BufferGeometry {
+  const parts = paths.flatMap(({ points, size }) => {
     const a = points[0], b = points.at(-1);
     if (!a || !b || Math.abs(a.y - b.y) < 1e-12) return [];
-    return [annularSolid(a.x, a.z, drill / 2, drill / 2 + plating, Math.min(a.y, b.y), Math.abs(a.y - b.y))];
+    const bore = (size?.drill ?? drill) / 2;
+    return [annularSolid(a.x, a.z, bore, bore + (size?.plating ?? plating), Math.min(a.y, b.y), Math.abs(a.y - b.y))];
   });
   return mergeAndDispose(parts);
 }

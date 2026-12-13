@@ -91,8 +91,8 @@ test("sensor preview supports layer visibility, zoom, pan and reset", async ({ p
       return { board_bounds_mm: [0, -5, 40, 5], terminal_markers: [], nets: [{
         name: 'CL1', trace_width_mm: 0.15, via_size_mm: 0.6, vias: [],
         segments: [
-          { start: {x: 0, y: 0}, end: {x: 40, y: 0}, layer: 0 },
-          { start: {x: 0, y: 1}, end: {x: 40, y: 1}, layer: 1 }
+          { start: {x: 0, y: 0}, end: {x: 40, y: 0}, layer: 0, net: "CL1" },
+          { start: {x: 0, y: 1}, end: {x: 40, y: 1}, layer: 1, net: "CL1" }
         ]
       }] };
     }
@@ -101,23 +101,27 @@ test("sensor preview supports layer visibility, zoom, pan and reset", async ({ p
   }));
   await gotoDesignApp(page);
   await selectDesignType(page, "Sensor");
-  const preview = page.locator('section[aria-labelledby="sensor-preview-title"]');
-  await expect(preview.locator("line")).toHaveCount(2);
+  const preview = page.getByRole("region", { name: "Coil design workspace" });
+  const drawing = preview.getByTestId("coil-top");
+  await expect(drawing).toHaveAttribute("data-segments", "2");
+  await preview.getByRole("button", { name: "Layers", exact: true }).click();
+  await preview.getByRole("radio", { name: "Layers" }).check();
   await preview.getByRole("checkbox", { name: "Show layer 1" }).uncheck();
-  await expect(preview.locator("line")).toHaveCount(1);
+  await expect(drawing).toHaveAttribute("data-segments", "1");
   await preview.getByRole("checkbox", { name: "Show layer 1" }).check();
-  await expect(preview.locator("line")).toHaveCount(2);
-  const transform = preview.locator("svg > g");
+  await expect(drawing).toHaveAttribute("data-segments", "2");
+  await preview.getByRole("button", { name: "Layers", exact: true }).click();
+  const transform = preview.getByTestId("sensor-overlay").locator(":scope > g");
   const initial = await transform.getAttribute("transform");
   for (const x of [24, 736]) {
-    const frame = preview.getByRole("img");
+    const frame = preview.getByRole("img", { name: "Coil preview", exact: true });
     const bounds = (await frame.boundingBox())!;
     // MouseEvent coordinates are integer CSS pixels. Measure the anchor at
     // the actual dispatched cursor, not its unrounded virtual position.
     const clientX = Math.floor(bounds.x + x / 760 * bounds.width);
     const clientY = Math.floor(bounds.y + 24 / 260 * bounds.height);
     const vx = (clientX - bounds.x) / bounds.width * 760;
-    const vy = (clientY - bounds.y) / bounds.height * 260;
+    const vy = (clientY - bounds.y) / bounds.width * 760;
     const anchorAt = async () => {
       const matrix = (await transform.getAttribute("transform"))!
         .slice(7, -1).split(" ").map(Number);
@@ -146,15 +150,16 @@ test("sensor preview supports layer visibility, zoom, pan and reset", async ({ p
   await expect(transform).not.toHaveAttribute("transform", initial!);
   await preview.getByRole("button", { name: "Reset view" }).click();
   await expect(transform).toHaveAttribute("transform", initial!);
-  const frame = preview.getByRole("img");
+  const frame = preview.getByRole("img", { name: "Coil preview", exact: true });
   const bounds = (await frame.boundingBox())!;
   await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-  await page.mouse.down();
+  await page.mouse.down({ button: "middle" });
   await page.mouse.move(bounds.x + bounds.width / 2 + 40, bounds.y + bounds.height / 2 + 20, { steps: 5 });
-  await page.mouse.up();
+  await page.mouse.up({ button: "middle" });
   await expect(transform).not.toHaveAttribute("transform", initial!);
   await preview.getByRole("button", { name: "Reset view" }).click();
   await expect(transform).toHaveAttribute("transform", initial!);
+  await preview.getByRole("button", { name: "Routing", exact: true }).click();
   await page.locator("#sensor-wavelength").fill("48");
   await page.locator("#sensor-wavelength").press("Enter");
   await expect.poll(() => page.evaluate(() => (window as any).__sensorRequests?.at(-1))).toBe(48);

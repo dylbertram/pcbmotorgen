@@ -49,7 +49,6 @@
   import KicadDialog from "./lib/components/export/KicadDialog.svelte";
   import CadImportDialog from "./lib/components/cad/CadImportDialog.svelte";
   import SensorTab from "./lib/components/sensor/SensorTab.svelte";
-  import SensorPreview from "./lib/components/sensor/SensorPreview.svelte";
   import ProjectVersionsDialog from "./lib/components/layout/ProjectVersionsDialog.svelte";
   import PreferencesDialog from "./lib/components/layout/PreferencesDialog.svelte";
 
@@ -487,6 +486,12 @@
     backplaneAnalysis={height?.backplane_analysis ?? null} driveBackplane={drive?.backplane ?? null} />
 {/snippet}
 
+{#snippet sensorSettings()}
+  <ScrollArea id="sensor-settings-scroll" class="h-full" viewportClass="p-3" aria-label="Sensor settings">
+    <SensorTab store={sensorStore} onImportCad={() => cadImportDialogOpen = true} />
+  </ScrollArea>
+{/snippet}
+
 {#snippet toolbarStatus()}
   <DrcStatus {drc} />
   <StatusIndicator loading={loading || exportingDxf} />
@@ -543,26 +548,17 @@
         </div>
       {/if}
 
-      <!-- Scroll viewports fill the space below the workflow divider.
-           Insets belong inside them, so content scrolls to the edges. -->
       <div
         inert={externalDialogOpen}
         aria-hidden={externalDialogOpen || undefined}
-        class="grid min-h-0 flex-1 {designType === 'sensor' ? 'sensor-workspace' : 'grid-cols-1 grid-rows-[minmax(0,1fr)] items-stretch'}"
+        class="flex min-h-0 flex-1 flex-col"
+        bind:clientHeight={motorWorkspaceHeight}
       >
-        <!-- Reflow follows this editor's width, including split groups. -->
-        {#if designType === "sensor"}<aside
-          class="relative min-w-0 min-h-0 h-full"
-          aria-label="Coil preview panel"
-        >
-          <ScrollArea class="h-full min-h-0" viewportClass="p-4 lg:pr-2">
-               <SensorPreview store={sensorStore} camera={editorView.camera} previewView={editorView.previewView} />
-          </ScrollArea>
-        </aside>{/if}
-
-        <div class="min-w-0 min-h-0 h-full" bind:clientHeight={motorWorkspaceHeight}>
-          {#if designType === "motor"}
-           <div class="flex h-full min-h-0 flex-col">
+          {#if designType === "sensor"}
+            <CoilPreview workspace {config} {motion} coils={null} sensor={sensorStore}
+              active={active && !externalDialogOpen} {focused} designSettings={sensorSettings}
+              bind:sidePanel={previewPanel} camera={editorView.camera} view={editorView.previewView} />
+          {:else}
              <div class="min-h-0 flex-1">
                <CoilPreview bind:this={coilPreview} workspace {config} coils={activeCoils} {motion}
                  simulationActive={active}
@@ -595,15 +591,7 @@
               <div class="shrink-0" bind:clientHeight={motorStatusHeight}>
                 <PreviewStatus {config} {motion} stats={computePreviewSummary(activeCoils)} />
                </div>
-           </div>
-           {:else}
-             <div class="h-full">
-               <ScrollArea id="sensor-settings-scroll" class="h-full border-slate-700 lg:border-l" viewportClass="p-4" aria-label="Sensor settings">
-                <SensorTab store={sensorStore} />
-              </ScrollArea>
-             </div>
           {/if}
-        </div>
       </div>
 
        <KicadDialog bind:open={kicadDialogOpen} {config} {projects} {drc} sensor={sensorStore} />
@@ -635,14 +623,4 @@
 
 <style>
   .document-editor { container-type: inline-size; }
-  .sensor-workspace {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  }
-  @container (min-width: 60rem) {
-    .sensor-workspace {
-      grid-template-columns: minmax(0, 1fr) clamp(24rem, 34%, 30rem);
-      grid-template-rows: minmax(0, 1fr);
-    }
-  }
 </style>

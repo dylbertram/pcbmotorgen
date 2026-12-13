@@ -23,7 +23,7 @@
     { "id": "view:waveform", "label": "Phase waveform", "property": "showWaveform", "capability": "waveform" }
   ],
   [
-    { "id": "view:one-period", "label": "One electrical period", "property": "oneSection" }
+    { "id": "view:one-period", "label": "One electrical period", "property": "oneSection", "capability": "onePeriod" }
   ],
   [
     { "id": "view:zoom-extents", "label": "Zoom extents", "action": "fitExtents", "submenu": "Zoom" },

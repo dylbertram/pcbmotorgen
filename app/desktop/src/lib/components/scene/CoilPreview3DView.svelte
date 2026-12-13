@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Canvas } from "@threlte/core";
   import type { CadGeometry } from "../../types";
-  import { buildCoilScene, isViaVisible, viaPads } from "../../visualization/coilScene";
+  import { buildCoilScene, isViaVisible, viaPads, type NetSize } from "../../visualization/coilScene";
   import type { CoilPreviewViewState } from "../../preview/coilPreviewViewState.svelte";
   import CoilPreviewScene from "./CoilPreviewScene.svelte";
   import { untrack, onDestroy } from "svelte";
@@ -23,12 +23,13 @@
   import ViewportAxes from "./ViewportAxes.svelte";
   import type { Snippet } from "svelte";
 
-  let { geometry: sourceGeometry, pcbThicknessMm, pcbStackup = null, copperThicknessMm = { outer: .035, inner: .035 }, viaSizeMm = {diameter:.4,drill:.2}, view, isVisible = () => true, showTerminals = true, simulation = null, measure = null, topCamera = null, visibleCopperKeys = null, onRenderStatus, onFieldSettings, axisRightInset = 0 }: {
+  let { geometry: sourceGeometry, pcbThicknessMm, pcbStackup = null, copperThicknessMm = { outer: .035, inner: .035 }, viaSizeMm = {diameter:.4,drill:.2}, netSizesMm, view, isVisible = () => true, showTerminals = true, simulation = null, measure = null, topCamera = null, visibleCopperKeys = null, onRenderStatus, onFieldSettings, axisRightInset = 0 }: {
     onFieldSettings?: (settings: Snippet | null) => void;
     geometry: CadGeometry | null;
     pcbThicknessMm: number;
     pcbStackup?: PcbStackupMm | null;
     viaSizeMm?: {diameter:number;drill:number;plating?:number};
+    netSizesMm?: Map<string, NetSize>;
     topCamera?: TopCameraTransform | null;
     visibleCopperKeys?: Set<string> | null;
     onRenderStatus?: (available:boolean)=>void;
@@ -46,7 +47,7 @@
     catch (error) { return { geometry: null, error: errorMessage(error) }; }
   });
   const geometry = $derived(placement.geometry);
-  let scene = $derived(buildCoilScene(geometry, { ...copperThicknessMm, layers: pcbStackup?.copper_mm }));
+  let scene = $derived(buildCoilScene(geometry, { ...copperThicknessMm, layers: pcbStackup?.copper_mm }, netSizesMm));
   const board = $derived(geometry && scene ? computePcbBody(geometry, scene, pcbThicknessMm, pcbStackup ? 0 : undefined) : null);
   $effect(() => { void geometry; untrack(() => measure?.clear()); });
   let paths = $derived(scene?.paths.filter(p => view.isLayerVisible(p.layer) && isVisible(p.net, p.layer) && (!visibleCopperKeys || visibleCopperKeys.has(p.key))) ?? []);

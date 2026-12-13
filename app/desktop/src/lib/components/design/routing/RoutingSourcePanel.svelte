@@ -1,11 +1,9 @@
 <script lang="ts">
-  import { Check, ChevronDown } from "@lucide/svelte";
-  import { Select } from "bits-ui";
+  import RoutingSelect from "./RoutingSelect.svelte";
   import type { ConfigStore } from "../../../stores/config.svelte";
   import { formatLayerRange } from "../../../constraints/layerConstraints";
   import { routingSources } from "../../../routing/routingSources";
   import GeneratorUploadPanel from "../../plugins/GeneratorUploadPanel.svelte";
-  import Separator from "../../ui/Separator.svelte";
   import RoutingParamsPanel from "./RoutingParamsPanel.svelte";
 
   let { config, cadGeometryActive = false, cadSourceFileName, onImportCad, onUseGenerated }: {
@@ -24,8 +22,8 @@
   const patternItems = $derived([
     ...(cadGeometryActive ? [{ value: IMPORTED, label: cadSourceFileName?.trim() || "Imported DXF design" }] : []),
     ...sources.map(({ value, label }) => ({ value, label })),
-    { value: LOAD, label: "+ Load new generator…" },
-    { value: FILE, label: "Load design from file…" },
+    { value: LOAD, label: "+ Load new generator…", action: true },
+    { value: FILE, label: "Load design from file…", action: true },
   ]);
   const layerItems = $derived(config.layerOptions.map(n => ({ value: String(n), label: String(n) })));
 
@@ -58,32 +56,10 @@
   }
 </script>
 
-{#snippet menu(id: string, label: string, items: { value: string; label: string }[], current: string)}
-  <Select.Trigger {id} aria-label={label} title={items.find(item => item.value === current)?.label}
-    class="flex min-h-8 min-w-0 items-center justify-between gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 text-left text-xs text-slate-100 transition-colors enabled:hover:border-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 disabled:opacity-60">
-    <span class="truncate"><Select.Value placeholder="Loading patterns…" /></span>
-    <ChevronDown size={14} class="shrink-0 text-slate-400" aria-hidden="true" />
-  </Select.Trigger>
-  <Select.Portal>
-    <Select.Content class="z-50 max-h-72 min-w-[var(--bits-select-anchor-width)] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border border-slate-700 bg-slate-800 p-1 shadow-lg focus:outline-none">
-      {#each items as item (item.value)}
-        {#if item.value === LOAD && items.length > 2}<Separator class="my-1" />{/if}
-        <Select.Item {...item}
-          class="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-xs outline-none data-[highlighted]:bg-slate-700 data-[selected]:text-emerald-300 {item.value === LOAD || item.value === FILE ? 'text-emerald-300' : 'text-slate-100'}">
-          <span class="break-all">{item.label}</span>
-          {#if item.value === current}<Check size={14} class="shrink-0" aria-hidden="true" />{/if}
-        </Select.Item>
-      {/each}
-    </Select.Content>
-  </Select.Portal>
-{/snippet}
-
 <div class="space-y-2.5 text-xs text-slate-300">
   <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
     <label id="routing-source-heading" for="routing-pattern" class="font-medium">Routing source</label>
-    <Select.Root type="single" bind:value={selectedPattern, selectPattern} items={patternItems}>
-      {@render menu("routing-pattern", "Routing source", patternItems, selectedPattern())}
-    </Select.Root>
+    <RoutingSelect id="routing-pattern" label="Routing source" items={patternItems} value={selectedPattern()} onChange={selectPattern} />
   </div>
   {#if !cadGeometryActive}
     <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
@@ -92,12 +68,10 @@
           <span class="ml-1 text-[11px] text-slate-400" role="note">{formatLayerRange(config.patternLayerRange)}</span>
         {/if}
       </label>
-      <Select.Root type="single" items={layerItems} value={String(config.num_layers)}
-        disabled={layerItems.length <= 1} onValueChange={value => {
+      <RoutingSelect id="num-layers" label="Copper layer count" items={layerItems} value={String(config.num_layers)}
+        disabled={layerItems.length <= 1} onChange={value => {
           if (config.layerOptions.includes(Number(value))) config.num_layers = Number(value);
-        }}>
-        {@render menu("num-layers", "Copper layer count", layerItems, String(config.num_layers))}
-      </Select.Root>
+        }} />
     </div>
     <RoutingParamsPanel {config} />
   {/if}

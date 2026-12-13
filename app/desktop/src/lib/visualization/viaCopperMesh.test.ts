@@ -14,6 +14,33 @@ function hits(geometry:BufferGeometry, origin:Vector3, direction=new Vector3(0,-
 }
 
 describe("physical via copper",()=>{
+  it("uses each net's dimensions for inner-layer contact and mixed via meshes", () => {
+    const nets = ["wide", "default"];
+    const scene = buildCoilScene({
+      trace_width_mm: .2, layer_z_mm: [0, -.5, -1],
+      routing: { format_version: 2, curves: [],
+        segments: nets.map((net, i) => ({ net, layer: 1, is_active: true,
+          start: { x: 2*i-1, y: .45 }, end: { x: 2*i+1, y: .45 } })),
+        vias: nets.map((net, i) => ({ net, position: { x: 2*i, y: 0 }, from_layer: 0, to_layer: 2 })),
+      },
+    }, undefined, new Map([["wide", { width: .4, diameter: .6, drill: .3, plating: .04 }]]))!;
+    const s = scene.scale;
+    const pads = viaPads(scene, scene.paths, .4*s);
+    expect(pads.filter(p => p.layer === 1).map(p => p.net)).toEqual(["wide"]);
+    const rings = annularPadsGeometry(pads, .4*s, .2*s);
+    const barrels = viaBarrelsGeometry(scene.vias, .2*s, .025*s);
+    for (const [i, via] of scene.vias.entries()) {
+      const top = via.points[0], middle = top.clone().setY(scene.layerY[1]);
+      const outward = new Vector3(1, 0, 0), inward = new Vector3(-1, 0, 0);
+      expect(hits(rings, top, outward)[0].distance / s).toBeCloseTo(i ? .1 : .15);
+      expect(hits(rings, top.clone().addScaledVector(outward, s), inward)[0].distance / s).toBeCloseTo(i ? .8 : .7);
+      expect(hits(barrels, middle, outward)[0].distance / s).toBeCloseTo(i ? .1 : .15);
+      expect(hits(barrels, middle.clone().addScaledVector(outward, s), inward)[0].distance / s).toBeCloseTo(i ? .875 : .81);
+    }
+    rings.dispose();
+    barrels.dispose();
+  });
+
   it("leaves only barrel plating on unconnected layers while retaining connected annuli",()=>{
     const scene=buildCoilScene({trace_width_mm:.2,layer_z_mm:[0,-.16,-.32,-.48,-.64,-.8],routing:{format_version:2,
       segments:[0,2,5].map(layer=>({start:{x:0,y:0},end:{x:1,y:0},layer,net:"A",is_active:true})),curves:[],

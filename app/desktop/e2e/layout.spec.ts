@@ -58,19 +58,19 @@ test.describe("Workspace layout geometry", () => {
     await page.screenshot({ path: testInfo.outputPath("simulation-insets.png") });
   });
 
-  test("sensor settings still fill the space below the file tabs", async ({ page }) => {
+  test("sensor routing drawer scrolls independently below the CAD toolbar", async ({ page }) => {
     await page.setViewportSize({ width: page.viewportSize()!.width, height: 600 });
     await page.goto("/");
     await page.getByRole("button", { name: "New coil file", exact: true }).first().click();
     await page.getByRole("dialog", { name: "New coil file", exact: true }).getByRole("button", { name: /^Sensor coil/ }).click();
     const viewport = page.locator("#sensor-settings-scroll [data-scroll-area-viewport]");
-    const nav = (await page.getByRole("navigation", { name: "Open files" }).boundingBox())!;
+    const header = (await page.getByRole("dialog", { name: "Routing" }).locator("header").boundingBox())!;
     await expect(viewport).toBeVisible();
     expect(await viewport.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
     for (const position of [0, 160, Infinity]) {
       await viewport.evaluate((el, position) => { el.scrollTop = Number.isFinite(position) ? position : el.scrollHeight; }, position);
       const bounds = (await viewport.boundingBox())!;
-      expect(Math.abs(bounds.y - (nav.y + nav.height))).toBeLessThanOrEqual(1);
+      expect(Math.abs(bounds.y - (header.y + header.height))).toBeLessThanOrEqual(1);
       expect(Math.abs(bounds.y + bounds.height - page.viewportSize()!.height)).toBeLessThanOrEqual(1);
     }
   });

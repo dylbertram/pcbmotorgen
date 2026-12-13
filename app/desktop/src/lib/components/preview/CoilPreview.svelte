@@ -40,9 +40,14 @@
   import { CoilPreviewViewState } from "../../preview/coilPreviewViewState.svelte";
   import type { VisualizationInput } from "../../types/simulationVisualization";
   import { previewCopperKeys } from "../../preview/previewCopperKeys";
+  import type { SensorStore } from "../../sensor/sensor.svelte";
+  import { sensorScene } from "../../sensor/sensorCadPreview";
+  import SensorOverlay from "../sensor/SensorOverlay.svelte";
+  import { Maximize } from "@lucide/svelte";
 
   let {
     config,
+    sensor,
     coils,
     motion,
     expanded = $bindable(false),
@@ -58,8 +63,10 @@
     onGeometryChange,
     camera,
     view = new CoilPreviewViewState(),
-  }: { config: ConfigStore; coils: CoilPathDto | null; motion: MotionStore; expanded?: boolean; workspace?: boolean; active?: boolean; focused?: boolean; simulationActive?: boolean; onOpenDriverCalculator?: () => void; designSettings?: Snippet<[DesignPanelId]>; statusContent?: Snippet; sidePanel?: PreviewPanelId | null; importedGeometry?: CadGeometry | null; onGeometryChange?: (geometry: CadGeometry) => void; camera?: PreviewCamera; view?: CoilPreviewViewState } =
+  }: { config: ConfigStore; sensor?: SensorStore; coils: CoilPathDto | null; motion: MotionStore; expanded?: boolean; workspace?: boolean; active?: boolean; focused?: boolean; simulationActive?: boolean; onOpenDriverCalculator?: () => void; designSettings?: Snippet<[DesignPanelId]>; statusContent?: Snippet; sidePanel?: PreviewPanelId | null; importedGeometry?: CadGeometry | null; onGeometryChange?: (geometry: CadGeometry) => void; camera?: PreviewCamera; view?: CoilPreviewViewState } =
     $props();
+
+  const scene = $derived(sensor ? sensorScene(sensor.geometry, sensor.cadGeometry, sensor.config) : null);
 
   /** Open the field/loss rail without leaving the current viewer mode. */
   export function showFieldSettings(): void {
@@ -141,6 +148,8 @@
     untrack(() => terminalTool.rebind(geometry));
   });
   function isTerminalVisible(coil: string, layer: number): boolean {
+    if (scene) return view.isPhaseVisible(scene.coils.find(p => p.name === coil)?.idx ?? -1)
+      && view.isLayerVisible(layer) && view.isCoilLayerVisible(coil, layer);
     const phase = coils?.phases.find((p) => p.phase_name === coil);
     return Boolean(phase && view.isPhaseVisible(phase.phase_idx) && view.isLayerVisible(layer) && view.isCoilLayerVisible(coil, layer));
   }
@@ -180,6 +189,12 @@
     const leftInset = interactive && designSettings ? 44 + (isLeftPanel(sidePanel) ? Math.min(drawerWidth, Math.max(0, viewportWidth - 132)) : 0) : 0;
     const inset = interactive ? leftInset + 44 + (sidePanel && !isLeftPanel(sidePanel) ? Math.min(drawerWidth, Math.max(0, viewportWidth - 132)) : 0) : 0;
     const fitWidth = W * Math.max(0.15, 1 - inset / Math.max(viewportWidth, 1));
+    if (sensor) {
+      const [x0, y0, x1, y1] = sensor.geometry?.board_bounds_mm ?? [0, 0, 1, 1];
+      const bounds = { minX: (x0 - 1) / 1000, minY: (y0 - 1) / 1000, maxX: (x1 + 1) / 1000, maxY: (y1 + 1) / 1000 };
+      const transform = fitWorldToView(bounds, fitWidth, H, Math.min(PAD, fitWidth / 8, H / 8), zoom);
+      return { ...transform, tx: transform.tx + W * leftInset / Math.max(viewportWidth, 1) };
+    }
     const fit = (bounds: typeof overlayFitBounds) => {
       // The layer/position controls must never sit on a pickable endpoint.
       const bottomInset = terminalTool.active ? (view.positionBarHeight + 24 + (viewportWidth < 1024 ? 52 : 0)) * W / Math.max(viewportWidth, 1) : 0;
@@ -237,11 +252,11 @@
     const leadAtMax = motion.moverMaxMm / 1000 - halfSpanM - restStartM;
     return Math.max(0, leadAtMin, leadAtMax);
   });
-  let uniquePhases = $derived(computeUniquePhases(coils));
-  let uniqueLayers = $derived(computeUniqueLayers(coils));
+  let uniquePhases = $derived(scene?.coils ?? computeUniquePhases(coils));
+  let uniqueLayers = $derived(scene?.layers ?? computeUniqueLayers(coils));
 
   // Header stat line, shared verbatim by the inline card and the lightbox.
-  let stats = $derived(computePreviewSummary(coils));
+  let stats = $derived(scene ? `${scene.coils.length} coil${scene.coils.length === 1 ? "" : "s"} · ${scene.layers.length} layer${scene.layers.length === 1 ? "" : "s"}` : computePreviewSummary(coils));
 
   let visibleSegments = $derived(
     computeVisibleSegments(coils, view.oneSection, oneSectionConductorCount),
@@ -539,13 +554,35 @@
 
 {#if expanded}{@render viewer(false)}{/if}
 
+{#snippet sensorStatus()}
+  {#if sensor?.loading}
+    <span role="status" class="text-xs text-slate-400">Generating…</span>
+  {:else if sensor?.geometry && !expanded}
+    <span class="hidden text-xs text-slate-400 sm:inline">{sensor.cadGeometry ? "Imported CAD · " : ""}{stats}</span>
+  {/if}
+  {#if !expanded}
+    <button type="button" aria-label="Expand sensor preview" title="Expand sensor preview"
+      class="rounded p-2 text-slate-300 hover:bg-slate-800" onclick={() => expanded = true}><Maximize size={16} /></button>
+  {/if}
+{/snippet}
+
+{#snippet sensorOverlay()}
+  {#if sensor?.geometry && scene}
+    <SensorOverlay geometry={sensor.geometry} {scene} {view} {worldTransform} {gestures} {W} {H}
+      fallback={webglUnavailable} visible={isTerminalVisible} />
+  {/if}
+{/snippet}
+
 {#snippet viewer(inline: boolean)}
     <CoilPreviewLightbox
       embedded={inline}
+      sensor={scene}
+      overlay={sensor ? sensorOverlay : undefined}
+      sensorError={sensor?.error}
       {active}
       simulation={visualizationInput}
        {designSettings}
-       {statusContent}
+       statusContent={sensor ? sensorStatus : statusContent}
        {onOpenDriverCalculator}
        {focused}
       bind:sidePanel
