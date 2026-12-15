@@ -24,8 +24,29 @@ Match the end of the filename to your platform.
 | macOS, Intel | `darwin-x86_64.dmg` | Drag pcbmotorgen into Applications. |
 | Linux x64 | `linux-x86_64.AppImage` | Make the file executable and run it from a writable folder. |
 
-Windows and macOS may warn about an unverified publisher. You can skip the
-`.sig`, `.app.tar.gz` and `latest.json` files. They're for the updater.
+### Opening v0.1.0 for the first time
+
+> [!IMPORTANT]
+> The Windows installer has no publisher signature. The macOS app has no
+> Apple Developer ID signature and hasn't been notarized. We plan to add
+> publisher signing in a future release.
+
+If you downloaded pcbmotorgen from this project's GitHub Releases page and
+trust the download, you can approve it for this app alone:
+
+- **Windows:** If SmartScreen says "Windows protected your PC", select
+  **More info → Run anyway**. Confirm the installer prompt if it appears.
+- **macOS:** Drag pcbmotorgen into **Applications** and try to open it.
+  If macOS can't verify the developer, dismiss the alert. Go to
+  **System Settings → Privacy & Security**, scroll to **Security** and
+  click **Open Anyway** next to pcbmotorgen. Authenticate if asked, then
+  click **Open**.
+
+### Updates
+
+The updater checks its own digital signature, separate from publisher signing.
+You can skip the `.sig`, `.app.tar.gz` and `latest.json` files when installing
+manually.
 
 Choose **pcbmotorgen → Check for Updates…** to look for a newer version.
 The app asks before downloading, verifies the signature and prompts you
