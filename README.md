@@ -11,7 +11,6 @@ before exporting the layout to DXF or KiCad 10.
 ## Install
 
 Choose the file for your computer from [GitHub Releases](https://github.com/dylbertram/pcbmotorgen/releases).
-The first release is **0.1.0**.
 
 | Platform | Download | Installation |
 | --- | --- | --- |
@@ -71,18 +70,6 @@ Run `cargo test --workspace --locked` at the repository root for the Rust
 tests. The Tauri host uses four Rust crates for routing, simulation, design
 rules and export. The Svelte frontend also runs in Chromium with mock IPC
 for Playwright tests.
-
-## Releasing
-
-Run **Actions → Desktop release → Run workflow** to build test artifacts.
-For a release, match `Cargo.toml` and `app/desktop/package.json`, refresh
-`Cargo.lock`, then push a matching tag such as `v0.1.0`. GitHub Actions
-builds the four packages and prepares a draft with one `latest.json`.
-Test the installers before publishing the draft as the latest stable release.
-
-Keep the original updater key backed up securely. The repository secret
-`TAURI_SIGNING_PRIVATE_KEY` must match the public key in `tauri.conf.json`.
-Existing installations reject updates signed with a different key.
 
 ## Simulation controls and model scope
 
