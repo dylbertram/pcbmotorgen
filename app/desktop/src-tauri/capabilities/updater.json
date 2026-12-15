@@ -1,0 +1,5 @@
+{
+  "identifier": "updater",
+  "windows": ["main"],
+  "permissions": ["updater:allow-check", "updater:allow-download", "updater:allow-install"]
+}

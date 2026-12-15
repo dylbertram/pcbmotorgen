@@ -16,6 +16,7 @@
   import { recentFiles } from "./lib/stores/recentFiles.svelte";
   import { isTauriAvailable, revealInFinder } from "./lib/ipc";
   import { bindProjectMenuActions } from "./lib/menu/projectMenu";
+  import { checkForUpdates } from "./lib/menu/updates";
   import type { DocumentKind } from "./lib/types";
   import PreferencesDialog from "./lib/components/layout/PreferencesDialog.svelte";
   import { ConfigStore } from "./lib/stores/config.svelte";
@@ -135,6 +136,7 @@
       if (last && !workspace.pending && !workspace.documents.length) await workspace.openPath(last);
     }).catch(() => undefined).finally(() => (recentLoading = false));
     const unbind = bindProjectMenuActions({
+      checkUpdates: () => void checkForUpdates(workspace),
       simulate: command => { if (!workspace.pending) { if (command === "driver") void calculator(); else editor?.handleSimulationAction(command); } },
       newFile: () => { if (!workspace.pending) newFileOpen = true; }, newProject: () => { void workspace.newProject(); },
       open: () => { void workspace.open(); }, save: () => saveFile(), saveAs: () => saveFile(true),

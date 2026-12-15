@@ -1,6 +1,6 @@
 # pcbmotorgen-simulation API
 
-**Status:** Active (SI-unit physics core, workspace version 0.5.0)
+**Status:** Active (SI-unit physics core)
 **Owner:** `crates/pcbmotorgen-simulation` — analytical magnetic B-field,
 Lorentz-force thrust / torque, force ripple, PCB stackup, power budget, friction
 budget, and vertical height stack.

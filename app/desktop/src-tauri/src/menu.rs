@@ -126,6 +126,12 @@ fn file_label(path: &str) -> String {
 
 pub struct WorkspaceMenu(pub Menu<Wry>);
 
+pub const UPDATE_ID: &str = "menu:check-updates";
+
+fn update_item(app: &tauri::AppHandle) -> tauri::Result<MenuItem<Wry>> {
+    MenuItem::with_id(app, UPDATE_ID, "Check for Updates…", true, None::<&str>)
+}
+
 #[cfg(target_os = "macos")]
 struct CalculatorMenu(Menu<Wry>);
 
@@ -160,7 +166,7 @@ pub fn install(app: &tauri::AppHandle) -> tauri::Result<()> {
     #[cfg(not(target_os = "macos"))]
     let menu = {
         let settings = MenuItem::with_id(app, SETTINGS_ID, "Settings…", true, Some("CmdOrCtrl+,"))?;
-        let app_menu = Submenu::with_id_and_items(app, "app", "pcbmotorgen", true, &[&settings])?;
+        let app_menu = Submenu::with_id_and_items(app, "app", "pcbmotorgen", true, &[&settings, &update_item(app)?])?;
         Menu::with_items(app, &[&app_menu, &file, &edit, &view, &simulate])?
     };
 
@@ -403,7 +409,7 @@ fn app_submenu(app: &tauri::AppHandle, workspace: bool) -> tauri::Result<Submenu
     let menu = Submenu::with_id_and_items(app, "app", "pcbmotorgen", true, &[&about, &sep1])?;
     if workspace {
         let settings = MenuItem::with_id(app, SETTINGS_ID, "Settings…", true, Some("CmdOrCtrl+,"))?;
-        menu.append_items(&[&settings, &PredefinedMenuItem::separator(app)?])?;
+        menu.append_items(&[&settings, &update_item(app)?, &PredefinedMenuItem::separator(app)?])?;
     }
     menu.append_items(&[&services, &sep2, &hide, &hide_others, &show_all, &sep3, &quit])?;
     Ok(menu)

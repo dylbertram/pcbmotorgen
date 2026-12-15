@@ -1,72 +1,65 @@
 # pcbmotorgen
 
-![Heavily In Progress](./imgs/in-progress-banner.svg)
+Design multilayer PCB stators for coreless linear motors. Choose a winding
+pattern, preview the copper and magnet travel, then estimate thrust and power
+before exporting the layout to DXF or KiCad 10.
 
-A tool for generating multi-layer PCB stator layouts for linear coreless
-motors.
+![Motor workspace with winding settings, a top-down preview and move inputs](imgs/workspace.png)
 
-Rather than drawing copper traces by hand, `pcbmotorgen` computes coil
-geometry via extensible **routing patterns**, validates the motor force and
-DFM (design-rule) constraints, and writes the complete track/arc/via layout to
-an open KiCad 10 PCB file over the KiCad 10 IPC (protobuf over NNG) interface.
+*Browser preview with example geometry. The desktop app runs the Rust solvers.*
 
-The user interface is a **Tauri + Svelte desktop app** (`pcbmotorgen` parent
-crate) backed by four independently-buildable Rust sub-crates:
-`pcbmotorgen-routing` (traces & generation), `pcbmotorgen-simulation` (all
-physics), `pcbmotorgen-dfm` (design rules + DRC diagnostics, downstream of
-routing), and `pcbmotorgen-export` (KiCad adapter + DXF exporter). The default
-workflow runs without Python. Python routing plugins and the optional DC solver
-worker require it.
+## Install
 
----
+Choose the file for your computer from [GitHub Releases](https://github.com/dylbertram/pcbmotorgen/releases).
+The first release is **0.1.0**.
 
-## What it generates
+| Platform | Download | Installation |
+| --- | --- | --- |
+| Windows x64 | `windows-x86_64.exe` | Run the installer. |
+| macOS, Apple silicon | `darwin-aarch64.dmg` | Drag pcbmotorgen into Applications. |
+| macOS, Intel | `darwin-x86_64.dmg` | Drag pcbmotorgen into Applications. |
+| Linux x64 | `linux-x86_64.AppImage` | Make the file executable and run it from a writable folder. |
 
-Given mechanical and electrical parameters the tool produces:
+These are filename endings. The `.sig`, `.app.tar.gz` and `latest.json` files
+are for the updater. Windows and macOS may warn about an unverified publisher.
 
-- **Extensible coil geometry** — a selected _routing pattern_ (bundled
-  `infinity-braid` by default, or a user-authored Rust `cdylib` / Python runner
-  plugin) produces segments, arcs, and vias, each owning its `layer` and `net`.
-- **DFM diagnostics downstream** — any routing is allowed in the generator;
-  the `pcbmotorgen-dfm` crate applies the `DesignRules` sizing authority and
-  runs overlap / via-pad DRC (`check_interference`) on the generated geometry
-  afterwards, reporting violations as diagnostics (never altering geometry).
-- **Multiphysics feedback** — magnetic B-field grid, Lorentz force sweep with
-  ripple %, stackup, power budget, friction, and height stack, all computed in
-  the simulation crate.
-- **KiCad export** — the KiCad adapter consumes the generic geometry model and
-  writes tracks/arcs/vias atomically (single undo step).
+Choose **pcbmotorgen → Check for Updates…** to check the latest published
+release. The app asks before downloading, verifies the signature and prompts
+you about unsaved files before installation. Windows may close the app during
+installation. On macOS and Linux, quit and reopen it to use the new version.
 
-The result is sent directly to KiCad as one undoable commit via the IPC API.
+## First design
 
----
+1. Choose **New coil file → Motor coil**. Start with the Infinity Braid winding or select another routing pattern.
+2. Set the copper layer count, travel and active area. Move the position slider to inspect the magnet strip at each end of travel. Review the design-rule diagnostics before exporting.
+3. In **Move & power**, enter the move distance, time and mass, then choose **Calculate power**. Use **Force** to inspect thrust over travel.
+4. Export DXF, or open a board in KiCad 10 with its IPC API enabled and send the layout directly. KiCad adds the tracks, arcs and vias in one undoable operation.
 
-## Requirements
+KiCad is only required for direct board export. The bundled routing pattern
+and standard simulations run without Python. Python routing plugins and the
+optional DC solver worker need a Python environment.
 
-- **KiCad 10.0+** — PCB editor open, IPC API enabled
-- **Rust (stable, 1.80+)** — sub-crates + Tauri backend
-- **Node.js 18+** — Svelte frontend
-- macOS 12+ or Linux (Windows untested)
+## Driver calculator
 
----
+Open **Simulate → Driver calculator…** to check a winding against the supply
+voltage and driver limits. Change the target speed to see how back-EMF affects
+voltage headroom. The calculator works on a copy of the motor inputs.
 
-## Installation
+![Driver calculator showing winding inputs, back-EMF estimates and voltage margins](imgs/driver-calculator.png)
+
+## Build from source
+
+Install [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/),
+stable Rust, CMake, Node.js 24 and pnpm 11.
 
 ```bash
-git clone https://github.com/<your-handle>/pcbmotorgen.git
-cd pcbmotorgen
-
-# Desktop app (primary UI)
-cd app/desktop
-pnpm install
+git clone https://github.com/dylbertram/pcbmotorgen.git
+cd pcbmotorgen/app/desktop
+pnpm install --frozen-lockfile
 pnpm run tauri dev
 ```
 
----
-
-## Frontend checks
-
-Run the desktop frontend checks from `app/desktop` after installing its locked dependencies:
+Run the frontend checks from `app/desktop`:
 
 ```bash
 pnpm check       # Svelte and TypeScript diagnostics
@@ -74,28 +67,24 @@ pnpm test        # Frontend unit tests
 pnpm build      # Production frontend build
 ```
 
-`pnpm check` uses the project's pinned checker and TypeScript dependencies, not an external `npx` environment. These checks do not establish numerical qualification or native WKWebView acceptance.
-The Playwright `desktop-tauri` project also runs in Chromium, using browser IPC mocks.
+Run `cargo test --workspace --locked` at the repository root for the Rust
+tests. The Tauri host uses four Rust crates for routing, simulation, design
+rules and export. The Svelte frontend also runs in Chromium with mock IPC
+for Playwright tests.
 
-## Quick start
+## Releasing
 
-### 1. Enable the KiCad IPC API (one-time)
+Run **Actions → Desktop release → Run workflow** to build test artifacts.
+For a release, match `Cargo.toml` and `app/desktop/package.json`, refresh
+`Cargo.lock`, then push a matching tag such as `v0.1.0`. GitHub Actions
+builds the four packages and prepares a draft with one `latest.json`.
+Test the installers before publishing the draft as the latest stable release.
 
-1. Open KiCad 10
-2. **Preferences → Plugins → Enable IPC API**
-3. Restart KiCad
+Keep the original updater key backed up securely. The repository secret
+`TAURI_SIGNING_PRIVATE_KEY` must match the public key in `tauri.conf.json`.
+Existing installations reject updates signed with a different key.
 
-### 2. Launch the desktop app
-
-```bash
-cd app/desktop
-pnpm run tauri dev
-```
-
-Configure your motor in the UI, preview the magnetic field and force plots,
-then click **Write to KiCad** when ready.
-
-### Simulation controls and model scope
+## Simulation controls and model scope
 
 The bottom simulation dock stays open alongside the design, with **Move & power** selected first. Enter the move in millimetres, seconds and grams, check the inherited mass and friction, then choose **Calculate power**. The **min** and **max** links reset the start and end independently. One action prepares the winding analysis, builds the documented estimate and calculates the native move demand. Backplane or housing designs require an explicit analysis-only exclusion for this calculation. **Save report** writes a standalone HTML report; Markdown, time-series and reproducibility exports are under **Export data**. **Force** holds thrust over travel. Field visualization and field/loss settings live in the viewport and do not change the selected simulation tab. The restricted material-coupled DC analysis sits under **Advanced**.
 
@@ -139,6 +128,3 @@ commutation. **Audited DC force** is a different, restricted material-coupled
 calculation at one fixed current and magnet offset. It is not a holding-force
 curve over travel or a closed-loop holding-stiffness calculation. Copper loss
 colors show cycle-average I²R in W/m, not predicted temperature.
-
-All generated tracks and vias appear as **one undo step** — `Ctrl+Z` rolls
-back the entire layout cleanly.

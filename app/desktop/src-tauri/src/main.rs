@@ -18,6 +18,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // The Open Recent mirror state (kata eap8) must exist before the
             // menu is installed / any command resolves it.
@@ -72,6 +73,7 @@ fn main() {
                     | menu::SAVE_AS_ID
                     | menu::SAVE_NEW_VERSION_ID
                     | menu::SETTINGS_ID
+                    | menu::UPDATE_ID
                     | menu::CLEAR_RECENT_ID
                     | menu::IMPORT_CAD_ID
             ) {

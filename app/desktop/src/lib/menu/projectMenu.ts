@@ -18,6 +18,7 @@ export async function bindProjectMenuActions(handlers: {
   saveAs: () => void;
   saveNewVersion?: () => void;
   settings?: () => void;
+  checkUpdates?: () => void;
   importCad?: () => void;
   openRecent?: (path: string) => void;
   clearRecent?: () => void;
@@ -38,6 +39,7 @@ export async function bindProjectMenuActions(handlers: {
     listen("menu:save-project-as", handlers.saveAs),
     listen("menu:save-project-new-version", () => handlers.saveNewVersion?.()),
     listen("menu:settings", () => handlers.settings?.()),
+    listen("menu:check-updates", () => handlers.checkUpdates?.()),
     listen("menu:import-cad", () => handlers.importCad?.()),
     listen<string>("menu:open-project-recent", (event) => handlers.openRecent?.(event.payload)),
     listen("menu:clear-recent-files", () => handlers.clearRecent?.()),
