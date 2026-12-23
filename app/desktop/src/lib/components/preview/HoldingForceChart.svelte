@@ -33,6 +33,8 @@
   let minX = $derived(motion.moverMinMm);
   let maxX = $derived(Math.max(motion.moverMinMm + 1e-6, motion.moverMaxMm));
 
+  const restPhaseMm = $derived(motion.restPhaseMm);
+
   let phaseCount = $derived(Math.max(1, Math.floor(config.phases)));
 
   // Shared sample grid; each phase wave is evaluated on the same xs.
@@ -42,6 +44,8 @@
 
   /** Per-phase polyline point strings, indexed by phase. */
   let wavePoints = $derived.by(() => {
+    const rest = restPhaseMm;
+    if (rest === null) return [];
     const sx = createLinearScale(minX, maxX, PAD_X, W - 2 * PAD_X);
     const sy = createLinearScale(-1.15, 1.15, H - PAD_Y, -(H - 2 * PAD_Y));
     return Array.from({ length: phaseCount }, (_, p) =>
@@ -50,7 +54,7 @@
         sy,
         samples,
         samples.map((x) =>
-          holdingForceAtPhase(x, p, phaseCount, motion.restPhaseMm, motion.electricalPeriodMm),
+          holdingForceAtPhase(x, p, phaseCount, rest, motion.electricalPeriodMm),
         ),
       ),
     );
@@ -59,17 +63,22 @@
   let sx = $derived(createLinearScale(minX, maxX, PAD_X, W - 2 * PAD_X));
   let sy = $derived(createLinearScale(-1.15, 1.15, H - PAD_Y, -(H - 2 * PAD_Y)));
   let zeroY = $derived(sy(0));
-  let rests = $derived(restPositions(minX, maxX, motion.restPhaseMm, motion.electricalPeriodMm));
+  let rests = $derived(restPhaseMm === null ? [] : restPositions(minX, maxX, restPhaseMm, motion.electricalPeriodMm));
 
   let markerX = $derived(sx(motion.clampedPositionMm));
   /** Marker dot y per phase at the current position. */
-  let markerYs = $derived.by(() =>
-    Array.from({ length: phaseCount }, (_, p) =>
-      sy(holdingForceAtPhase(motion.clampedPositionMm, p, phaseCount, motion.restPhaseMm, motion.electricalPeriodMm)),
-    ),
-  );
+  let markerYs = $derived.by(() => {
+    const rest = restPhaseMm;
+    if (rest === null) return [];
+    return Array.from({ length: phaseCount }, (_, p) =>
+      sy(holdingForceAtPhase(motion.clampedPositionMm, p, phaseCount, rest, motion.electricalPeriodMm)),
+    );
+  });
 </script>
 
+{#if restPhaseMm === null}
+<p class="p-3 pr-9 text-xs text-slate-300">Holding force is only available for three-phase star (wye) windings.</p>
+{:else}
 <svg bind:clientWidth={chartWidth}
   viewBox="0 0 {W} {H}"
   role="img"
@@ -115,3 +124,4 @@
   <text x={PAD_X} y={H - 3} class="fill-slate-400 text-[10px]">{minX.toFixed(0)} mm</text>
   <text x={W - PAD_X} y={H - 3} text-anchor="end" class="fill-slate-400 text-[10px]">{maxX.toFixed(0)} mm</text>
 </svg>
+{/if}

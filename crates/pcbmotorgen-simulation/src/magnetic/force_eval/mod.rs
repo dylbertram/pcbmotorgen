@@ -284,6 +284,11 @@ impl ForceEvaluator {
     // Public API
     // ------------------------------------------------------------------
 
+    /// Extent along travel of the traces that carry current [m], once routed.
+    pub fn routed_copper_x_m(&self) -> Option<(f64, f64)> {
+        self.routed_x_bounds_m
+    }
+
     /// Physical center limits over actual current-carrying routed copper.
     /// Analytic fixtures without routing use the configured active area.
     pub fn sweep_center_limits_m(&self, config: &SimulationInput) -> Result<(f64, f64), SimulationError> {

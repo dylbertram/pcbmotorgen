@@ -266,11 +266,11 @@ describe("browser travel envelope", () => {
     expect(isPlaceholderEnvelope(a)).toBe(true);
   });
 
-  it("placeholder values stay the default design: 35.25 → 110.25 mm, φ = 10 mm, P_e = 12 mm", async () => {
+  it("placeholder values stay the default design: 35.25 → 108.25 mm, φ = 1.75 mm, P_e = 12 mm", async () => {
     const env = await fetchTravelEnvelope(makeConfig());
     expect(env.electrical_period_m).toBeCloseTo(0.012, 12);
     expect(env.min_position_m).toBeCloseTo(0.03525, 12);
-    expect(env.max_position_m).toBeCloseTo(0.11025, 12);
-    expect(env.rest_phase_m).toBeCloseTo(0.010, 12);
+    expect(env.max_position_m).toBeCloseTo(0.10825, 12);
+    expect(env.rest_phase_m).toBeCloseTo(0.00175, 12);
   });
 });

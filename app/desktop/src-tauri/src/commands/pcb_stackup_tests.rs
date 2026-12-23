@@ -110,11 +110,13 @@ fn generated_editable_and_dxf_use_the_same_custom_centers() {
 
 #[test]
 fn custom_stackup_assembly_height_includes_copper_once_and_keeps_travel_limits() {
-    let input = config();
+    let mut input = config(); input.phases = 3;
     let sim = input.to_core().to_simulation();
     let height = pcbmotorgen_simulation::stackup::HeightStackCalculator::default().calculate(&sim);
     assert_eq!(height.cu_protrusion_m,0.);
     assert!((height.pcb_thickness_m-stack().thickness_m()).abs()<1e-15);
-    let travel = tauri::async_runtime::block_on(super::physics::travel_envelope(input)).unwrap();
-    assert!((travel.max_position_m - travel.min_position_m - sim.travel_m()).abs() < 1e-12);
+    let travel = tauri::async_runtime::block_on(super::physics::travel_envelope(input.clone())).unwrap();
+    input.pcb_stackup = None;
+    let uniform = tauri::async_runtime::block_on(super::physics::travel_envelope(input)).unwrap();
+    assert_eq!((travel.min_position_m, travel.max_position_m), (uniform.min_position_m, uniform.max_position_m));
 }

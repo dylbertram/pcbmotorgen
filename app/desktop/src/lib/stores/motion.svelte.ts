@@ -12,8 +12,8 @@
  *
  * Travel envelope (kata ab30): the RANGE endpoints and the rest phase come
  * EXCLUSIVELY from the backend — the `travel_envelope` Tauri command backed
- * by `pcbmotorgen_simulation::equilibrium::travel_envelope` (the physical
- * magnet array flush with each end of the copper). This store does NOT re-derive that
+ * by `pcbmotorgen_simulation::equilibrium::routed_travel` (the physical
+ * magnet array flush with each end of the routed copper). This store does NOT re-derive that
  * math. Until a plausible envelope is installed — and whenever the
  * browser-dev placeholder mock is active — the bounds come from the shared
  * fixed PLACEHOLDER_TRAVEL_ENVELOPE (lib/simulation/travelEnvelopePlaceholder.ts) and the
@@ -37,7 +37,7 @@ const ENVELOPE_PLACEHOLDER_WARNING: Finding = {
   level: "warning",
   message:
     "Travel envelope unavailable — backend required. Showing the fixed " +
-    "placeholder envelope (default design, 35.25–110.25 mm), which is not " +
+    "placeholder envelope (default design, 35.25–108.25 mm), which is not " +
     "derived from this configuration.",
 };
 
@@ -73,9 +73,12 @@ export class MotionStore {
   /**
    * Rest phase φ (mm): stable rest centres satisfy x ≡ φ (mod P_e).
    * Comes from the backend envelope, or the flagged placeholder while none
-   * is installed.
+   * is installed. Null when the winding has no known rest positions.
    */
-  restPhaseMm = $derived(this.activeEnvelope.rest_phase_m * 1000);
+  restPhaseMm = $derived.by(() => {
+    const phase = this.activeEnvelope.rest_phase_m;
+    return phase === null ? null : phase * 1000;
+  });
 
   /**
    * Leftmost allowed mover centre (mm) — from the backend envelope, or the

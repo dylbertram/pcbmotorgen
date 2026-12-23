@@ -81,9 +81,6 @@ describe("holdingForceAtPhase (per-phase waves)", () => {
 
   it("offsets each phase by P_e/N in space (120° for 3 phases)", () => {
     // Phase A zero at φ; phase B zero at φ + 4; phase C zero at φ + 8.
-    // Pinned reference rest phase (authority:
-    // `equilibrium::travel_envelope_over_slots`; the TS re-derivation
-    // `fallbackRestPhaseMm` was removed by kata ab30).
     const phi = 10;
     expect(holdingForceAtPhase(phi, 0, 3, phi, PE)).toBeCloseTo(0, 12);
     expect(holdingForceAtPhase(phi + 4, 1, 3, phi, PE)).toBeCloseTo(0, 12);

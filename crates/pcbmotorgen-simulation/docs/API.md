@@ -42,7 +42,7 @@ app crate or on `pcbmotorgen-export`. It depends on:
 | `magnetic::force_eval` | `ForceEvaluator`, `CommutationMode`, `ForceResult`. |
 | `stackup` | `HeightStackCalculator`, `PowerEstimator`, `FrictionEstimator`. |
 | `backplane` | `BackplaneStack` below the PCB (t707, 04n2, q9nw): reflection `R`, saturation, inductance factor, attraction, eddy currents. See §8.4. |
-| `equilibrium` | Mover equilibrium rest positions + travel envelope (Clarke baseline). |
+| `equilibrium` | Travel limits and rest positions from routed copper, plus ideal-winding references. |
 | `equilibrium::charge` | Charge-based travel endpoints (kata k5r5) — first/last magnet equilibrium under the phase-band charge state. |
 
 ### Re-exported routing types
@@ -715,6 +715,31 @@ pub fn get_grade(grade: &str) -> Option<MagnetGrade>; // same suffix tolerance
 
 ## 10b. Mover equilibrium: `equilibrium`
 
+### Routed designs
+
+```rust
+pub struct RoutedTravel {
+    pub min_position_m: f64,       // array edge flush with the copper start [m]
+    pub max_position_m: f64,       // array edge flush with the copper end [m]
+    pub rest_phase_m: Option<f64>, // stable rests ≡ this (mod P_e) [m]
+    pub electrical_period_m: f64,
+}
+pub fn routed_travel(config, routing, settings, hints) -> RoutedTravel;
+```
+
+The desktop slider and holding-force chart use this, through the
+`travel_envelope` command (`TravelEnvelopeIpc`). The limits are those of the
+force sweep: the physical array, `(N − 1)·τ_p + magnet width` long, stays over
+the copper that carries current. A pattern repeats whole pole pitches, so this
+can be less than `SimulationInput::travel_m()`. The default design has 145.5 mm
+of active length and copper to 143.5 mm, so its limits are **35.25 → 108.25 mm**.
+
+`rest_phase_m` is the stable zero of the routed force `k_A − k_C`, fitted over
+one electrical period. It is `None` when the winding has no solved
+terminal-to-neutral path; the command also returns null for delta.
+
+### Ideal winding
+
 Stable rest positions of the mover array centre under the fixed balanced
 baseline excitation (`I_A = +I`, `I_B = 0`, `I_C = −I`). The Clarke transform
 gives θe = π/6, i.e. an N-pole field peak at `x_peak = P_e/12` inside each
@@ -745,12 +770,8 @@ pub fn travel_envelope_from_phase_bands(electrical_period_m, magnet_count,
     -> Option<TravelEnvelope>;
 ```
 
-`travel_envelope(config)` gives the limits the desktop slider uses: the
-physical array, `(N − 1)·τ_p + magnet width` long, is flush with each end of
-the active copper. The range equals `SimulationInput::travel_m()` and matches
-the force sweep. For the defaults below with 4.5 mm magnets and 145.5 mm of
-copper it is **35.25 → 110.25 mm**. The functions above use the pitch-cell
-span `N · τ_p` instead, which is one inter-magnet gap longer.
+The functions above describe an ideal winding whose phase-A axis sits at the
+copper start. They are references, not results for a routed design.
 
 Their endpoints are the glossary-normative SPAN-AWARE FLUSH LIMITS
 of the copper active area (kata 5c7r, 2026-09-02; supersedes the xb16
@@ -765,8 +786,8 @@ rest-snapped revisions after field verification):
   the endpoints DEPEND on N.
 - **The endpoints are MECHANICAL LIMITS, not stable rest positions**: the
   stable rests remain on the `x ≡ φ (mod P_e)` lattice (reported via
-  `rest_phase_m`) and are marked by the holding-force chart zeros; the
-  slider may hold position between rests (a closed-loop drive compensates
+  `rest_phase_m`); the
+  mover may hold position between rests (a closed-loop drive compensates
   the non-zero fixed-excitation force there). History: the endpoints were
   rest-snapped under kata xb16 — inward snapping lost up to `2·P_e` of
   travel (36% at the app defaults); nearest snapping left the array
@@ -782,18 +803,13 @@ rest-snapped revisions after field verification):
   clamps to `min`; the envelope never inverts, but the array necessarily
   overhangs the copper at that single position.
 - `rest_phase_m` is the TRACK-FRAME phase `(copper_region_start + φ) mod P_e`
-  (= 10 mm for the defaults), so holding-force zero markers align to the
-  stable rests.
+  (= 10 mm for the defaults).
 - Declared phase bands (kata hzs2): when the routing contract carries
   resolved band records, `copper_region_from_phase_bands` unions their
   along-travel extents into the copper region and
   `travel_envelope_from_phase_bands` applies the same flush clamp to it.
   Both return `None` when no bands are declared — callers keep their
   analytic copper arguments.
-
-Exposed to the desktop UI as the `travel_envelope` command
-(`TravelEnvelopeIpc`) — composed with §10c's charge-based refinement, so the
-UI envelope is the refined (charge-based, flush-clamped) endpoints.
 
 ## 10c. Charge-based travel endpoints: `equilibrium::charge` (kata k5r5)
 

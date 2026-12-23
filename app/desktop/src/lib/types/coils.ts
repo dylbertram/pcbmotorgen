@@ -136,7 +136,8 @@ export interface CoilPathDto {
 }
 
 /**
- * Stable rest positions of the mover magnet array (travel_envelope).
+ * Travel limits and stable rest positions of the mover magnet array, from the
+ * routed copper (travel_envelope).
  *
  * With the baseline excitation (IA = +I, IB = 0, IC = −I) the array centre
  * rests at discrete stable equilibria: every stable rest position of the
@@ -150,8 +151,9 @@ export interface TravelEnvelopeDto {
   /** Largest travel limit of the array centre (m): trailing array edge
    *  flush with the copper end (kata 5c7r). */
   max_position_m: number;
-  /** Rest phase φ: every stable rest centre ≡ φ (mod electrical_period_m). */
-  rest_phase_m: number;
+  /** Rest phase φ: every stable rest centre ≡ φ (mod electrical_period_m).
+   *  Null when the winding has no solved current path, such as delta. */
+  rest_phase_m: number | null;
   /** Electrical period P_e = 2 × pole pitch τp (one full 360° electrical
    *  cycle, m). */
   electrical_period_m: number;

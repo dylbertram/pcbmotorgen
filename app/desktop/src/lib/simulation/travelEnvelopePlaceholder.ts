@@ -3,7 +3,7 @@ import type { TravelEnvelopeDto } from "../types";
 /**
  * Fixed UI placeholder, not a configuration-derived travel envelope. These
  * values match the default design (12 magnets of 4.5 mm, 12 mm electrical
- * period, 145.5 mm of copper) and
+ * period, copper from 0 to 143.5 mm) and
  * keep the preview usable until the native backend responds. They are not
  * valid for other configurations. MotionStore
  * must surface its unavailable warning whenever this is active. Actual
@@ -11,8 +11,8 @@ import type { TravelEnvelopeDto } from "../types";
  */
 export const PLACEHOLDER_TRAVEL_ENVELOPE: TravelEnvelopeDto = {
   min_position_m: 0.035_25,
-  max_position_m: 0.110_25,
-  rest_phase_m: 0.01,
+  max_position_m: 0.108_25,
+  rest_phase_m: 0.001_75,
   electrical_period_m: 0.012,
 };
 

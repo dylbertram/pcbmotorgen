@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { gotoDesignApp, selectDesignPanel } from "./helpers";
+import { installViewMenu, nativeViewAction, viewMenuSnapshot } from "./view-menu-helpers";
 
 async function holdBackgroundWork(page: Page) {
   await page.addInitScript(() => {
@@ -100,4 +101,22 @@ test("a late geometry response cannot replace newer traces while background chec
   await page.evaluate(() => (window as any).previewWork.heldPreviews[0].resolve());
   await expectRenderedCount(page, 6);
   await expect(page.getByRole("button", { name: "Design rule check: DRC checking", exact: true })).toBeVisible();
+});
+
+test("the phase waveform says when a winding has no rest positions", async ({ page }) => {
+  await installViewMenu(page);
+  await holdBackgroundWork(page);
+  const resolve = (index: number, rest: number | null) => page.evaluate(([index, rest]) => (window as any).previewWork.envelopes[index!]
+    .resolve({ min_position_m: 0.04, max_position_m: 0.1, rest_phase_m: rest, electrical_period_m: 0.012 }), [index, rest] as const);
+  await resolve(0, null);
+  await expect(page.getByRole("spinbutton", { name: "Mover position (mm)" })).toHaveAttribute("max", "100");
+  await expect.poll(async () => (await viewMenuSnapshot(page))?.items.find((item) => item.id === "view:waveform")?.enabled).toBe(true);
+  await nativeViewAction(page, "view:waveform");
+  const dialog = page.getByRole("dialog", { name: "Phase waveform" });
+  await expect(dialog).toContainText("only available for three-phase star (wye) windings");
+  await expect(dialog.getByRole("img")).toHaveCount(0);
+  await page.getByRole("spinbutton", { name: /^Z Thickness/ }).fill("4.25");
+  await expect.poll(() => page.evaluate(() => (window as any).previewWork.envelopes.length)).toBe(2);
+  await resolve(1, 0.00175);
+  await expect(dialog.getByRole("img", { name: /Per-phase holding force/ }).locator("polyline")).toHaveCount(3);
 });

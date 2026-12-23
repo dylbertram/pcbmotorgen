@@ -356,17 +356,24 @@ pub async fn analyze_drive(
 // travel_envelope
 // ===========================================================================
 
-/// Travel limits of the mover array centre, where the physical magnet array is
-/// flush with either end of the active copper. `rest_phase_m` reports the
-/// stable-rest lattice for the holding-force chart zeros. The UI clamps its
-/// position slider to [min_position_m, max_position_m].
+/// Travel limits and rest phase of the mover array centre, from the generated
+/// copper. The limits match the force sweep. The UI clamps its position slider
+/// to them and marks the rest positions on the holding-force chart.
 #[tauri::command]
 pub async fn travel_envelope(config: LinearMotorConfigIpc) -> Result<TravelEnvelopeIpc, String> {
     let core = config.to_core();
     core.validate_for_simulation().map_err(|e| e.to_string())?;
-    Ok(TravelEnvelopeIpc::from(
-        pcbmotorgen_simulation::equilibrium::travel_envelope(&core.to_simulation()),
-    ))
+    tauri::async_runtime::spawn_blocking(move || {
+        let (routing, sim, hints) = winding_input(&core, None)?;
+        let mut travel = pcbmotorgen_simulation::equilibrium::routed_travel(&sim, &routing, &Default::default(), &hints);
+        if is_delta(&core, None) {
+            // Delta force is not modelled, so neither are its rest positions.
+            travel.rest_phase_m = None;
+        }
+        Ok(TravelEnvelopeIpc::from(travel))
+    })
+    .await
+    .map_err(|e| format!("travel_envelope worker failed: {e}"))?
 }
 
 #[cfg(test)]

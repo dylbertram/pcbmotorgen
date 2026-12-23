@@ -1,5 +1,14 @@
 //! Mover equilibrium positions under a fixed balanced excitation.
 //!
+//! [`routed_travel`] gives the travel limits and rest positions of a real
+//! design, from its solved copper and routed forces. The app uses only that.
+//!
+//! The other functions are analytic references for an ideal winding whose
+//! phase-A magnetic axis sits at the copper start. A routed winding's axis is
+//! elsewhere, so their rest phase does not apply to it.
+//!
+//! ## Ideal winding
+//!
 //! Implements the project's mover-equilibrium spec: the Clarke transform of
 //! the baseline phase currents (I_A = +I, I_B = 0, I_C = −I) yields an
 //! electrical angle θe = π/6 (30°), which maps to a spatial N-pole field
@@ -14,8 +23,7 @@
 //! The travel envelope ([`travel_envelope_over_slots`]) exposes the slider
 //! endpoints as the span-aware FLUSH limits of the copper active area —
 //! the array edges sit exactly on the copper bounds at the endpoints
-//! (kata 5c7r; see that function's docs). The stable rests themselves are
-//! reported via `rest_phase_m` and marked on the holding-force chart.
+//! (kata 5c7r; see that function's docs).
 //!
 //! ## Declared phase bands (kata hzs2)
 //!
@@ -35,6 +43,10 @@
 //! flush clamp kept as the documented mechanical limit and fallback, and the
 //! [`travel_envelope_over_slots`] output below is unchanged by it.
 
+use pcbmotorgen_routing::{PhaseCoil, RoutingResult};
+
+use crate::drive::{extract_phase_networks_with_terminals, DriveGeometryHints, DriveSettings, EdgeKind};
+use crate::magnetic::{CommutationMode, ForceEvaluator};
 use crate::params::{PhaseBandPosition, SimulationInput};
 
 pub mod charge;
@@ -77,8 +89,9 @@ pub fn baseline_field_peak_m(electrical_period_m: f64) -> f64 {
     baseline_electrical_angle() * electrical_period_m / (2.0 * std::f64::consts::PI)
 }
 
-/// Rest phase φ of the mover array centre [m]: stable rest centres satisfy
-/// `x ≡ φ (mod electrical_period_m)`.
+/// Rest phase φ of the mover array centre [m] for an ideal winding with its
+/// phase-A axis at x = 0: stable rest centres satisfy
+/// `x ≡ φ (mod electrical_period_m)`. Use [`routed_travel`] for a real design.
 ///
 /// `electrical_period_m` is P_e = 2 × pole pitch (one full 360° electrical
 /// cycle); `magnet_count` is N ≥ 1.
@@ -122,9 +135,7 @@ pub fn rest_phase_m(electrical_period_m: f64, magnet_count: u32) -> f64 {
 ///
 /// `rest_phase_m` is unchanged: the track-frame lattice phase
 /// `(copper_region_start + φ) mod P_e` (φ the baseline rest phase, see
-/// [`rest_phase_m`]), so the holding-force chart's zero markers stay
-/// aligned to the stable rests — which remain on the `x ≡ φ (mod P_e)`
-/// lattice even though the slider endpoints generally do not.
+/// [`rest_phase_m`]). The endpoints generally are not on that lattice.
 #[must_use]
 pub fn travel_envelope_over_slots(
     electrical_period_m: f64,
@@ -161,24 +172,108 @@ pub fn travel_envelope_over_slots(
     }
 }
 
-/// Travel limits of the mover array centre: the physical outer edges of the
-/// magnet array meet the ends of the active copper, the same limits as
-/// [`SimulationInput::sweep_center_limits_m`]. The range equals
-/// [`SimulationInput::travel_m`] and never inverts.
+/// Travel of the mover array centre over one design's routed copper.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RoutedTravel {
+    /// Array centre with its first edge flush with the copper start [m].
+    pub min_position_m: f64,
+    /// Array centre with its last edge flush with the copper end [m] (≥ min).
+    pub max_position_m: f64,
+    /// Every stable rest centre ≡ this (mod `electrical_period_m`) with
+    /// I_A = +I, I_B = 0, I_C = −I [m]. `None` unless the winding is a solved
+    /// A/B/C network with a holding force.
+    pub rest_phase_m: Option<f64>,
+    /// Electrical period P_e = 2 × pole pitch [m].
+    pub electrical_period_m: f64,
+}
+
+/// Conductor subdivisions for the rest phase. Only the phase of the force
+/// matters here, so this can be coarser than a force sweep.
+const REST_MESHING: usize = 8;
+/// Positions over one electrical period used to fit the holding force.
+const REST_POSITIONS: usize = 12;
+
+/// Travel limits and rest phase from the copper that carries current: the same
+/// limits as the force sweep ([`ForceEvaluator::sweep_center_limits_m`]).
 ///
-/// These are mechanical limits. A closed-loop drive can hold the mover there,
-/// so a limit does not need to be a stable rest of any fixed excitation.
+/// A pattern repeats whole pole pitches, so its copper can end before the
+/// configured active length. The limits are mechanical; a closed-loop drive can
+/// hold the mover there, so they need not be rest positions.
+///
+/// A winding without a solved terminal-to-neutral path still has limits, from
+/// its drawn copper, but no rest phase.
 #[must_use]
-pub fn travel_envelope(config: &SimulationInput) -> TravelEnvelope {
-    let period = 2.0 * config.pole_pitch_m();
-    let (first_min, first_max) = config.sweep_center_limits_m();
-    let to_centre = f64::from(config.magnet_count.saturating_sub(1)) / 2.0 * config.pole_pitch_m();
-    TravelEnvelope {
-        min_position_m: first_min + to_centre,
-        max_position_m: first_max.max(first_min) + to_centre,
-        rest_phase_m: rest_phase_m(period, config.magnet_count),
-        electrical_period_m: period,
+pub fn routed_travel(
+    config: &SimulationInput,
+    routing: &RoutingResult,
+    settings: &DriveSettings,
+    hints: &DriveGeometryHints,
+) -> RoutedTravel {
+    let solved = ForceEvaluator::new(2, REST_MESHING, CommutationMode::MaxThrust, 0.0)
+        .with_routed_currents(routing, config, settings, hints)
+        .ok();
+    let (left, right) = solved.as_ref()
+        .and_then(|(evaluator, _)| evaluator.routed_copper_x_m())
+        .or_else(|| drawn_copper_x_m(routing, hints))
+        .unwrap_or((0.0, config.active_area_length_m));
+    let half_array = config.magnet_array_span_m() / 2.0;
+    let min_position_m = left + half_array;
+    let max_position_m = (right - half_array).max(min_position_m);
+    RoutedTravel {
+        min_position_m,
+        max_position_m,
+        rest_phase_m: solved.and_then(|(evaluator, coils)|
+            routed_rest_phase_m(config, &evaluator, &coils, (min_position_m + max_position_m) / 2.0)),
+        electrical_period_m: 2.0 * config.pole_pitch_m(),
     }
+}
+
+/// Extent of all drawn traces along travel [m].
+fn drawn_copper_x_m(routing: &RoutingResult, hints: &DriveGeometryHints) -> Option<(f64, f64)> {
+    let mut bounds: Option<(f64, f64)> = None;
+    for net in extract_phase_networks_with_terminals(routing, &hints.terminals) {
+        for edge in &net.edges {
+            if let EdgeKind::Trace { points, .. } = &edge.kind {
+                for p in points {
+                    let (left, right) = bounds.unwrap_or((p[0], p[0]));
+                    bounds = Some((left.min(p[0]), right.max(p[0])));
+                }
+            }
+        }
+    }
+    bounds
+}
+
+/// Stable zero of the holding force F(x) = k_A(x) − k_C(x), from its
+/// fundamental over the electrical period around `centre_m`.
+fn routed_rest_phase_m(
+    config: &SimulationInput,
+    evaluator: &ForceEvaluator,
+    coils: &[PhaseCoil],
+    centre_m: f64,
+) -> Option<f64> {
+    let slot = |name: &str| coils.iter().position(|coil| coil.phase_name == name);
+    let (a, _, c) = (slot("A")?, slot("B")?, slot("C")?);
+    if coils.len() != 3 {
+        return None;
+    }
+    let period = 2.0 * config.pole_pitch_m();
+    let to_first_magnet = f64::from(config.magnet_count.saturating_sub(1)) / 2.0 * config.pole_pitch_m();
+    let (mut cosine, mut sine, mut size) = (0.0, 0.0, 0.0);
+    for i in 0..REST_POSITIONS {
+        let x = centre_m + period * ((i as f64 + 0.5) / REST_POSITIONS as f64 - 0.5);
+        let k = evaluator.unit_phase_force_constants_at(config, x - to_first_magnet).ok()?;
+        let (sin, cos) = (std::f64::consts::TAU * x / period).sin_cos();
+        cosine += (k[a] - k[c]) * cos;
+        sine += (k[a] - k[c]) * sin;
+        size += k[a].abs() + k[c].abs();
+    }
+    // F = −M·sin(2π(x − φ)/P_e). Phases that cancel have no rest position.
+    if !(cosine.hypot(sine) > 0.05 * size) {
+        return None;
+    }
+    let phase = cosine.atan2(-sine) / std::f64::consts::TAU * period;
+    Some(phase.rem_euclid(period)).map(|phase| if phase < period { phase } else { 0.0 })
 }
 
 /// Copper region bounds from declared phase bands (kata hzs2) [m]: the union

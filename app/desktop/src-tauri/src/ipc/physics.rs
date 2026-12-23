@@ -71,26 +71,23 @@ pub struct FrictionBudgetIpc {
     pub minimum_drive_force_n: f64,
 }
 
-/// Stable-equilibrium travel envelope of the mover array centre: the
-/// charge-based electromagnetic endpoints (kata k5r5) clamped into the
-/// span-aware flush limits (kata 5c7r). Every stable rest centre satisfies
-/// `rest_phase_m ≡ x (mod electrical_period_m)`; the slider range endpoints
-/// are the travel limits, not the rests.
+/// Travel of the mover array centre over the routed copper.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct TravelEnvelopeIpc {
-    /// First stable rest position of the array centre [m].
+    /// Array centre with its first edge flush with the copper start [m].
     pub min_position_m: f64,
-    /// Last stable rest position of the array centre [m] (≥ min).
+    /// Array centre with its last edge flush with the copper end [m] (≥ min).
     pub max_position_m: f64,
-    /// Rest phase φ [m].
-    pub rest_phase_m: f64,
+    /// Every stable rest centre ≡ this (mod `electrical_period_m`) [m]; null
+    /// when the winding has no solved current path.
+    pub rest_phase_m: Option<f64>,
     /// Electrical period P_e = 2 × pole pitch (one full 360° electrical cycle) [m].
     pub electrical_period_m: f64,
 }
 
-impl From<pcbmotorgen_simulation::equilibrium::TravelEnvelope> for TravelEnvelopeIpc {
-    fn from(env: pcbmotorgen_simulation::equilibrium::TravelEnvelope) -> Self {
+impl From<pcbmotorgen_simulation::equilibrium::RoutedTravel> for TravelEnvelopeIpc {
+    fn from(env: pcbmotorgen_simulation::equilibrium::RoutedTravel) -> Self {
         Self {
             min_position_m: env.min_position_m,
             max_position_m: env.max_position_m,
