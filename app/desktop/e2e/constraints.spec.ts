@@ -145,7 +145,7 @@ test.describe("Design constraints restructure", () => {
     ).toHaveCount(0);
 
     // The heading exists unboxed.
-    const heading = page.locator("#routing-source-heading");
+    const heading = page.locator("label[for='routing-pattern']");
     await expect(heading).toBeVisible();
 
     // The pattern dropdown shares the title row: vertically centred against

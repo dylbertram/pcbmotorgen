@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateDesign, hasErrors, type DesignConfigInput } from "./validation";
+import { validateDesign, hasErrors, importedCopperOffset, type DesignConfigInput } from "./validation";
 
 /** Valid baseline — all checks should pass. */
 function validConfig(overrides: Partial<DesignConfigInput> = {}): DesignConfigInput {
@@ -138,5 +138,29 @@ describe("hasErrors", () => {
   it("is true only when at least one finding is error-level", () => {
     expect(hasErrors(validateDesign(validConfig({ travel_mm: 0 })))).toBe(true);
     expect(hasErrors(validateDesign(validConfig({ magnet_cross_width_mm: 25 })))).toBe(false);
+  });
+});
+
+describe("importedCopperOffset", () => {
+  const copper = (y0: number, y1: number) => ({
+    segments: [0, 5, 10].flatMap((x) => [
+      { start: { x, y: y0 }, end: { x, y: y1 }, layer: 0, net: "A", is_active: true },
+      // A long lead along the travel axis does not make force.
+      { start: { x, y: y0 }, end: { x: x + 5, y: y0 }, layer: 0, net: "A", is_active: false },
+    ]),
+    curves: [],
+  });
+
+  it("accepts copper centred under the magnets", () => {
+    expect(importedCopperOffset(copper(5, 15), 20, 10)).toBeNull();
+    expect(importedCopperOffset(copper(5.5, 15.5), 20, 10)).toBeNull();
+    expect(importedCopperOffset({ segments: [], curves: [] }, 20, 10)).toBeNull();
+  });
+
+  it("warns with the distance and direction when it is off centre", () => {
+    const finding = importedCopperOffset(copper(-5, 5), 20, 10);
+    expect(finding?.level).toBe("warning");
+    expect(finding?.message).toContain("10.0 mm");
+    expect(finding?.message).toContain("Y = 10.0 mm");
   });
 });

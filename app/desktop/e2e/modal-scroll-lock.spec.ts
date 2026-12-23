@@ -48,13 +48,14 @@ test.describe("active modal scroll containment", () => {
   });
 
   test("a short modal scrolls its own content without chaining to the workspace", async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 480 });
+    await page.setViewportSize({ width: 1280, height: 320 });
     const modal = await openModal(page);
     const before = await scrollState(page);
-    await expect.poll(() => modal.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
-    const box = (await modal.boundingBox())!;
+    const body = modal.locator("[data-dialog-body]");
+    await expect.poll(() => body.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    const box = (await body.boundingBox())!;
     await wheel(page, box.x + box.width - 10, box.y + box.height / 2, 600);
-    await expect.poll(() => modal.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await expect.poll(() => body.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
     expect(await scrollState(page)).toEqual(before);
     await modal.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(modal).toHaveCount(0);

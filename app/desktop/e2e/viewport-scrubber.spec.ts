@@ -15,14 +15,14 @@ for (const simulate of [false, true]) for (const mobile of [false, true]) {
       const viewer = workspace.getByTestId(`coil-${id}`);
       await expect(viewer).toHaveAttribute("data-camera", /position/);
       await expect(modes).toBeVisible();
-      await modes.getByRole("button", { name: "position", exact: true }).click();
+      await modes.getByRole("button", { name: "Position slider", exact: true }).click();
       const slider = workspace.getByRole("slider", { name: "Mover position slider (mm)", exact: true });
       await expect(slider).toBeVisible();
       if (position !== null) await expect(slider).toHaveAttribute("aria-valuenow", position);
       await slider.focus(); await page.keyboard.press(id === "top" ? "Home" : "ArrowRight");
       position = await slider.getAttribute("aria-valuenow");
       await expect(workspace.getByRole("spinbutton", { name: "Mover position (mm)", exact: true })).toHaveValue(position!);
-      await modes.getByRole("button", { name: "layers", exact: true }).click();
+      await modes.getByRole("button", { name: "Layers slider", exact: true }).click();
       const layers = workspace.getByRole("slider", { name: "Preview layer", exact: true });
       await expect(layers).toBeVisible();
       await layers.fill("1");

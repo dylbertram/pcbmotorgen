@@ -45,6 +45,26 @@ describe("imported motor mapping", () => {
   it("accepts a complete mapping without a review checkbox", () => {
     expect(cadMappingProblems(mapped(), 1, 0.127)).toEqual([]);
   });
+  it("lands vias within rounding error wherever they sit", () => {
+    for (const x of [0, 0.01, -0.01, 0.9999999, 12.34, -7.77]) for (const off of [0, 9e-7, -9e-7, 2e-6]) {
+      const g = mapped();
+      g.routing.segments[0].end = { x, y: x };
+      g.routing.segments[1].start = { x, y: x };
+      g.routing.vias[0].position = { x: x + off, y: x };
+      const missing = cadMappingProblems(g, 1, 0.127).some((problem) => problem.includes("must connect trace endpoints"));
+      expect(missing, `${x} ${off}`).toBe(Math.abs(off) > 1e-6);
+    }
+  });
+  it("checks thousands of vias without comparing each one to every trace", () => {
+    const g = mapped();
+    const n = 10_000;
+    g.routing.segments = Array.from({ length: n }, (_, i) => ({
+      start: { x: Math.floor(i / 2), y: 0 }, end: { x: Math.floor(i / 2), y: i % 2 ? 1 : -1 }, net: "A", layer: i % 2, is_active: true }));
+    g.routing.vias = Array.from({ length: n / 2 }, (_, i) => ({ position: { x: i, y: 0 }, net: "A", from_layer: 0, to_layer: 1 }));
+    const started = performance.now();
+    expect(cadMappingProblems(g, 1, 0.127).filter((problem) => problem.startsWith("Via"))).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(400);
+  });
   it("names incomplete phase, width and missing via landings", () => {
     const g = mapped();
     g.trace_width_mm = 0.05;

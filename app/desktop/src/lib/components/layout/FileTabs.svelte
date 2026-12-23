@@ -1,4 +1,6 @@
 <script lang="ts">
+  import IconButton from "../ui/IconButton.svelte";
+  import { Plus, X } from "@lucide/svelte";
   import { ContextMenu } from "bits-ui";
   import type { DocumentSession } from "../../stores/documentSession.svelte";
   import type { EditorSide } from "../../stores/editorGroups.svelte";
@@ -22,8 +24,8 @@
   }
 </script>
 
-<nav class="flex min-h-10 min-w-0 shrink-0 items-stretch overflow-x-auto border-b border-slate-700 bg-slate-950/60 {side === 'left' ? 'pl-[95px]' : ''}" aria-label={side === "left" ? "Open files" : "Right editor files"} data-tauri-drag-region>
-  <div role="tablist" aria-label={side === "left" ? "Coil files" : "Right coil files"} class="flex items-stretch">
+<nav class="flex min-h-10 min-w-0 shrink-0 items-stretch border-b border-slate-700 bg-slate-950/60 {side === 'left' ? 'pl-[95px]' : ''}" aria-label={side === "left" ? "Open files" : "Right editor files"} data-tauri-drag-region>
+  <div role="tablist" aria-label={side === "left" ? "Coil files" : "Right coil files"} class="flex min-w-0 items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     {#each documents as source, index (source.id)}
       <ContextMenu.Root>
         <ContextMenu.Trigger class="flex shrink-0 items-center gap-1 border-r border-t-2 border-slate-700 pr-1 {selected === source.id ? 'border-t-emerald-400 bg-slate-800' : 'border-t-transparent bg-slate-950/30'}">
@@ -37,10 +39,10 @@
           </button>
           <button type="button" onclick={() => onVersions(source, false)} disabled={busy}
             aria-label={selected === source.id ? "Project versions" : `Project versions for ${source.title}`}
-            class="shrink-0 rounded border border-slate-700 bg-slate-900/70 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-emerald-500/50 hover:text-emerald-200 focus-visible:outline focus-visible:outline-emerald-400">
+            class="shrink-0 rounded border border-slate-700 bg-slate-900/70 px-1.5 py-0.5 text-[11px] text-slate-300 hover:border-emerald-500/50 hover:text-emerald-200 focus-visible:outline focus-visible:outline-emerald-400">
             {source.projects.activeVersionId !== null ? `Version ${source.projects.activeVersionId}` : "Versions"}
           </button>
-          <button type="button" class="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-700 hover:text-slate-100 focus-visible:outline focus-visible:outline-emerald-400" disabled={busy} aria-label={`Close ${source.title}`} onclick={() => onClose(source.id)}>×</button>
+          <IconButton label={`Close ${source.title}`} disabled={busy} onclick={() => onClose(source.id)} class="h-6 min-w-6"><X size={14} aria-hidden="true" /></IconButton>
         </ContextMenu.Trigger>
         <ContextMenu.Portal>
           <ContextMenu.Content preventScroll={false} class="z-[150] min-w-44 rounded-lg border border-slate-600 bg-slate-800 p-1 text-slate-100 shadow-xl">
@@ -57,5 +59,5 @@
       </ContextMenu.Root>
     {/each}
   </div>
-  <button type="button" class="shrink-0 px-4 py-2 text-slate-400 hover:bg-slate-800 focus-visible:outline focus-visible:outline-emerald-400" disabled={busy} aria-label="New coil file" onclick={onNew}>+</button>
+  <IconButton label="New coil file" disabled={busy} onclick={onNew} class="mx-1.5 self-center"><Plus size={16} aria-hidden="true" /></IconButton>
 </nav>

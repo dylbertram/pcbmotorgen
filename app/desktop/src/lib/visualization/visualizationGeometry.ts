@@ -70,13 +70,18 @@ export function mapCopperLoss(geometry: CadGeometry, heat: CopperLossPreview, qu
 /** Batched shafts and heads: one draw call, magnitude color in physical tesla. */
 export function fieldGlyphGeometry(field: FieldPreview, scene: CoilScene): BufferGeometry {
   const positions: number[] = [], colors: number[] = [];
-  const maximum = Math.max(0, ...field.samples.map(v => v.magnitude_t));
+  const inMagnet = (p: number[]) => field.magnets.some(m => p.every((v, axis) => Math.abs(v - m.center_m[axis]) <= m.size_m[axis] / 2));
+  const outside = field.samples.filter(sample => !inMagnet(sample.position_m));
+  const maximum = outside.reduce((largest, sample) => Math.max(largest, sample.magnitude_t), 0);
+  // Show an even subset of a dense grid. Every arrow is still an exact sample.
+  const order = [0, 1, 2].map(axis => new Map([...new Set(field.samples.map(s => s.position_m[axis]))].sort((a, b) => a - b).map((v, i) => [v, i])));
+  const stride = order.map((places, axis) => Math.ceil(places.size / [42, 4, 9][axis]));
   const length = .32;
   const segment = (a: Vector3, b: Vector3, color: Color) => {
     positions.push(...a.toArray(), ...b.toArray());colors.push(...color.toArray(), ...color.toArray());
   };
-  for (const sample of field.samples) {
-    if (sample.magnitude_t === 0) continue;
+  for (const sample of outside) {
+    if (sample.magnitude_t === 0 || order.some((places, axis) => places.get(sample.position_m[axis])! % stride[axis] !== 0)) continue;
     const fraction = maximum > 0 ? sample.magnitude_t / maximum : 0;
     const color = new Color(FIELD_PALETTE[Math.min(FIELD_PALETTE.length - 1, Math.floor(fraction * (FIELD_PALETTE.length - 1)))]);
     const start = physicalToScene(sample.position_m, scene);

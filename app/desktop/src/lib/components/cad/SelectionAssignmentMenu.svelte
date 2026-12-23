@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "../ui/Button.svelte";
   import type { Snippet } from "svelte";
   import { ContextMenu, DropdownMenu, Dialog } from "bits-ui";
   import { ChevronRight, Ellipsis } from "@lucide/svelte";
@@ -114,7 +115,7 @@
         <label class="text-xs">Coil name<input class="mt-1 w-full rounded border border-slate-600 bg-slate-950 p-2 focus:outline-none focus:ring-2 focus:ring-emerald-500" bind:value={coilName} /></label>
         <div class="flex justify-end gap-2 text-xs">
           <Dialog.Close class="rounded border border-slate-700 px-3 py-2">Cancel</Dialog.Close>
-          <button type="submit" disabled={unavailable || !coilName.trim()} class="rounded border border-emerald-600 px-3 py-2 text-emerald-300 disabled:opacity-40">Move selection</button>
+          <Button variant="primary" type="submit" disabled={unavailable || !coilName.trim()}>Move selection</Button>
         </div>
       </form>
     </Dialog.Content>

@@ -343,7 +343,7 @@ fn test_force_sweep() {
         assert_eq!(level.positions_m.len(), 20);
         let mut ev = ForceEvaluator::new(
             level.positions_m.len(), level.subdivisions, CommutationMode::MaxThrust, 0.0,
-        );
+        ).with_declared_reference(std::f64::consts::PI);
         let result = ev.evaluate(&cfg, &coils)
             .expect("declared excitation model must evaluate");
         assert_eq!(result.n_positions(), level.force_xyz_n.len());
@@ -374,10 +374,9 @@ fn test_ripple_percentage_matches_independent_corrected_reference() {
         .map(coil_vector_to_phase_coil)
         .collect();
 
-    let mut ev = ForceEvaluator::new(20, 20, CommutationMode::MaxThrust, 0.0);
-    let result = ev
-        .evaluate(&cfg, &coils)
-        .expect("default FOC must pass 3-point polarity + alignment guard");
+    let mut ev = ForceEvaluator::new(20, 20, CommutationMode::MaxThrust, 0.0)
+        .with_declared_reference(std::f64::consts::PI);
+    let result = ev.evaluate(&cfg, &coils).expect("declared excitation model must evaluate");
 
     // Compare the descriptor of an independently evaluated force array, not a
     // desired ripple ceiling or a value captured from live Rust output.

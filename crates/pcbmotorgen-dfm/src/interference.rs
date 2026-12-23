@@ -36,37 +36,161 @@ pub struct InterferenceViolation {
     pub message: String,
 }
 
-/// A same-layer copper run to clearance-check: a routing segment or an IO
-/// fanout trace. `label` renders into violation messages (`3` for
-/// `segments[3]`, `io_traces[2]` for IO traces).
-struct CopperRun<'a> {
+/// Largest distance between a drawn arc and the chords that stand in for it [mm].
+const ARC_ERROR_MM: f64 = 0.000_5;
+/// Spline sampling step [mm]; longer splines use proportionally longer steps.
+const SPLINE_STEP_MM: f64 = 0.02;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Segment(usize),
+    Curved,
+    Io,
+}
+
+/// One straight piece of drawn copper. Arcs and splines contribute several
+/// pieces with the same `owner`, and are reported as one item.
+/// `label` renders into violation messages (`3` for `segments[3]`).
+pub(crate) struct CopperRun<'a> {
+    pub(crate) owner: usize,
+    source: Source,
     label: String,
-    is_io: bool,
     start: Point,
     end: Point,
+    /// Ends of the drawn item, not of this piece.
+    ends: (Point, Point),
     net: &'a str,
 }
 
-impl<'a> CopperRun<'a> {
-    fn from_segment(segment: &'a RouteSegment, index: usize) -> Self {
-        Self {
-            label: index.to_string(),
-            is_io: false,
-            start: segment.start,
-            end: segment.end,
-            net: &segment.net,
-        }
+impl CopperRun<'_> {
+    pub(crate) fn net(&self) -> &str {
+        self.net
     }
+    pub(crate) fn distance_to(&self, point: Point) -> f64 {
+        point.distance_to_segment(self.start, self.end)
+    }
+    pub(crate) fn ends_at(&self, point: Point) -> bool {
+        self.ends.0.distance_to(point) < 1e-6 || self.ends.1.distance_to(point) < 1e-6
+    }
+    /// Cheap bounding-box test before an exact distance.
+    pub(crate) fn may_be_within(&self, point: Point, reach: f64) -> bool {
+        point.x >= self.start.x.min(self.end.x) - reach
+            && point.x <= self.start.x.max(self.end.x) + reach
+            && point.y >= self.start.y.min(self.end.y) - reach
+            && point.y <= self.start.y.max(self.end.y) + reach
+    }
+}
 
-    fn from_io_trace(trace: &'a pcbmotorgen_routing::io::IoTrace, index: usize) -> Self {
-        Self {
-            label: format!("io_traces[{index}]"),
-            is_io: true,
-            start: trace.start,
-            end: trace.end,
-            net: &trace.net,
+pub(crate) type RunsByLayer<'a> = BTreeMap<u32, Vec<CopperRun<'a>>>;
+
+/// Every drawn trace by layer. Copper that cannot be flattened is reported,
+/// because leaving it out would make an unchecked board look clear.
+fn collect_runs<'a>(
+    result: &'a RoutingResult,
+    violations: &mut Vec<InterferenceViolation>,
+) -> RunsByLayer<'a> {
+    let mut runs: RunsByLayer = BTreeMap::new();
+    let mut owner = 0;
+    let mut add = |layer: u32, net: &'a str, source: Source, label: String, points: Vec<(Point, Point)>| {
+        if let (Some(first), Some(last)) = (points.first(), points.last()) {
+            let ends = (first.0, last.1);
+            runs.entry(layer).or_default().extend(points.iter().map(|&(start, end)| CopperRun {
+                owner, source, label: label.clone(), start, end, ends, net,
+            }));
+        }
+        owner += 1;
+    };
+    let pieces = |s: Vec<RouteSegment>| s.iter().map(|s| (s.start, s.end)).collect::<Vec<_>>();
+    for (i, s) in result.segments.iter().enumerate() {
+        add(s.layer, &s.net, Source::Segment(i), i.to_string(), vec![(s.start, s.end)]);
+    }
+    for (i, c) in result.curves.iter().enumerate() {
+        add(c.layer, &c.net, Source::Curved, format!("curves[{i}]"), pieces(c.tessellate(ARC_ERROR_MM)));
+    }
+    for (i, s) in result.splines.iter().enumerate() {
+        let length: f64 = s.control_points.windows(2).map(|p| p[0].distance_to(p[1])).sum();
+        match s.tessellate(SPLINE_STEP_MM.max(length / 50_000.0)) {
+            Ok(parts) => add(s.layer, &s.net, Source::Curved, format!("splines[{i}]"), pieces(parts)),
+            Err(reason) => violations.push(InterferenceViolation {
+                layer: s.layer,
+                net_a: s.net.clone(),
+                net_b: s.net.clone(),
+                kind: "not_checked",
+                gap_mm: 0.0,
+                message: format!("splines[{i}] (net {}) could not be checked: {reason}", s.net),
+            }),
         }
     }
+    for (i, t) in result.io_traces.iter().enumerate() {
+        add(t.layer, &t.net, Source::Io, format!("io_traces[{i}]"), vec![(t.start, t.end)]);
+    }
+    runs
+}
+
+/// Closest approach of every different-net pair of drawn items on one layer
+/// that comes nearer than `reach`. A sweep along x visits only neighbours, so
+/// every pair is covered without comparing distant copper.
+fn close_pairs<'r, 'a>(runs: &'r [CopperRun<'a>], reach: f64) -> Vec<(&'r CopperRun<'a>, &'r CopperRun<'a>, f64)> {
+    let mut order: Vec<_> = runs.iter().map(|r| {
+        (r.start.x.min(r.end.x), r.start.x.max(r.end.x), r.start.y.min(r.end.y), r.start.y.max(r.end.y), r)
+    }).collect();
+    order.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut found: BTreeMap<(usize, usize), (&CopperRun, &CopperRun, f64)> = BTreeMap::new();
+    for (i, &(_, max_x, min_y, max_y, a)) in order.iter().enumerate() {
+        for &(b_min_x, _, b_min_y, b_max_y, b) in &order[i + 1..] {
+            if b_min_x > max_x + reach {
+                break;
+            }
+            if a.net == b.net || b_min_y > max_y + reach || b_max_y < min_y - reach {
+                continue;
+            }
+            let distance = seg_seg_distance(a, b);
+            if distance < reach {
+                // Fanout traces lead a mixed pair, otherwise drawing order does.
+                let (first, second) = match (a.source == Source::Io, b.source == Source::Io) {
+                    (true, false) => (a, b),
+                    (false, true) => (b, a),
+                    _ if a.owner < b.owner => (a, b),
+                    _ => (b, a),
+                };
+                let entry = found.entry((first.owner, second.owner)).or_insert((first, second, distance));
+                if distance < entry.2 {
+                    *entry = (first, second, distance);
+                }
+            }
+        }
+    }
+    found.into_values().collect()
+}
+
+/// Nearest different-net piece of each drawn item closer than `reach` to `point`.
+fn near_point<'r, 'a>(runs: &'r [CopperRun<'a>], point: Point, net: &str, reach: f64) -> Vec<(&'r CopperRun<'a>, f64)> {
+    let mut found: Vec<(&CopperRun, f64)> = Vec::new();
+    for run in runs {
+        if run.net == net || !run.may_be_within(point, reach) {
+            continue;
+        }
+        let distance = run.distance_to(point);
+        if distance >= reach {
+            continue;
+        }
+        // Pieces of one item are adjacent in the list.
+        match found.last_mut() {
+            Some(last) if last.0.owner == run.owner => if distance < last.1 { *last = (run, distance) },
+            _ => found.push((run, distance)),
+        }
+    }
+    found
+}
+
+/// The declared star point joins phases on purpose: its bus may touch the bus
+/// and the phase leads, but nothing else, and leads may not touch each other.
+fn is_star_join(result: &RoutingResult, a: &CopperRun, b: &CopperRun) -> bool {
+    let (Some(star), Source::Segment(a), Source::Segment(b)) = (&result.star_junction, a.source, b.source) else {
+        return false;
+    };
+    let member = |i| star.bus.contains(&i) || star.leads.contains(&i);
+    (star.bus.contains(&a) || star.bus.contains(&b)) && member(a) && member(b)
 }
 
 /// Run design-rule (interference) checks on a validated [`RoutingResult`]
@@ -89,9 +213,9 @@ impl<'a> CopperRun<'a> {
 ///   diagonal of the pad bounding box, conservative for circular and
 ///   rectangular pads. Pads without declared layers are skipped.
 ///
-/// The segment-pair and IO-trace-pair loops each stop evaluating after
-/// 200,001 pairs. Pad and via checks have no corresponding cap. Hitting a
-/// cap does not add a violation indicating that the result is incomplete.
+/// Arcs and splines are checked as closely fitted chords. Every pair is
+/// covered; copper that cannot be checked is reported as `not_checked`, so an
+/// empty result means the whole layout was compared.
 pub fn check_interference(
     rules: &DesignRules,
     result: &RoutingResult,
@@ -105,55 +229,29 @@ pub fn check_interference(
     // Centerline pitch at the required edge-to-edge clearance.
     let copper_pitch = trace_width + min_space;
 
-    // Keep segments before fanout traces on each layer.
-    let mut runs_by_layer: BTreeMap<u32, Vec<CopperRun>> = BTreeMap::new();
-    for (i, s) in result.segments.iter().enumerate() {
-        runs_by_layer
-            .entry(s.layer)
-            .or_default()
-            .push(CopperRun::from_segment(s, i));
-    }
-    for (i, t) in result.io_traces.iter().enumerate() {
-        runs_by_layer
-            .entry(t.layer)
-            .or_default()
-            .push(CopperRun::from_io_trace(t, i));
-    }
+    let runs_by_layer = collect_runs(result, &mut violations);
 
-    // Each pass has its own budget. IO traces check all segments plus later IO traces.
-    for (io, label) in [(false, "segments"), (true, "IO trace")] {
-        let pairs = runs_by_layer.iter().flat_map(|(&layer, runs)| {
-            let (segments, traces) = runs.split_at(runs.partition_point(|r| !r.is_io));
-            let (primary, extra) = if io {
-                (traces, segments)
-            } else {
-                (segments, &segments[..0])
-            };
-            primary.iter().enumerate().flat_map(move |(i, a)| {
-                extra
-                    .iter()
-                    .chain(&primary[i + 1..])
-                    .map(move |b| (layer, a, b))
-            })
-        });
-        for (layer, run_a, run_b) in pairs.take(200_001) {
-            if run_a.net == run_b.net {
+    for (&layer, runs) in &runs_by_layer {
+        for (run_a, run_b, d) in close_pairs(runs, copper_pitch * 0.999) {
+            if is_star_join(result, run_a, run_b) {
                 continue;
             }
-            let d = seg_seg_distance(run_a, run_b);
-            if d < copper_pitch * 0.999 {
-                violations.push(InterferenceViolation {
-                        layer,
-                        net_a: run_a.net.to_string(),
-                        net_b: run_b.net.to_string(),
-                        kind: "clearance",
-                        gap_mm: d,
-                        message: format!(
-                            "{label} {} (net {}) and {} (net {}) on layer {} are {:.3} mm apart — below copper clearance {:.3} mm",
-                            run_a.label, run_a.net, run_b.label, run_b.net, layer, d, min_space
-                        ),
-                    });
-            }
+            let label = match (run_a.source, run_b.source) {
+                (Source::Io, _) => "IO trace",
+                (Source::Segment(_), Source::Segment(_)) => "segments",
+                _ => "copper",
+            };
+            violations.push(InterferenceViolation {
+                layer,
+                net_a: run_a.net.to_string(),
+                net_b: run_b.net.to_string(),
+                kind: "clearance",
+                gap_mm: d,
+                message: format!(
+                    "{label} {} (net {}) and {} (net {}) on layer {} are {:.3} mm apart — below copper clearance {:.3} mm",
+                    run_a.label, run_a.net, run_b.label, run_b.net, layer, d, min_space
+                ),
+            });
         }
     }
 
@@ -170,12 +268,7 @@ pub fn check_interference(
             if *layer != v.from_layer && *layer != v.to_layer {
                 continue;
             }
-            for run in runs {
-                if run.net == v.net {
-                    continue;
-                }
-                let d = v.position.distance_to_segment(run.start, run.end);
-                if d < via_min_distance * 0.999 {
+            for (run, d) in near_point(runs, v.position, &v.net, via_min_distance * 0.999) {
                     violations.push(InterferenceViolation {
                         layer: *layer,
                         net_a: v.net.clone(),
@@ -187,7 +280,6 @@ pub fn check_interference(
                             vi, v.net, d, run.label, run.net, layer, via_min_distance
                         ),
                     });
-                }
             }
         }
     }
@@ -198,6 +290,7 @@ pub fn check_interference(
         rules,
         result,
         &series_vias,
+        &runs_by_layer,
     ));
 
     violations
@@ -211,7 +304,7 @@ fn io_pad_radius_mm(pad: &IoPad) -> f64 {
 fn check_io_pad_clearance(
     rules: &DesignRules,
     result: &RoutingResult,
-    runs_by_layer: &BTreeMap<u32, Vec<CopperRun>>,
+    runs_by_layer: &RunsByLayer,
     violations: &mut Vec<InterferenceViolation>,
 ) {
     let trace_width = rules.trace_width_mm;
@@ -225,12 +318,7 @@ fn check_io_pad_clearance(
             let Some(runs) = runs_by_layer.get(&layer) else {
                 continue;
             };
-            for run in runs {
-                if run.net == pad.net {
-                    continue;
-                }
-                let d = pad.position.distance_to_segment(run.start, run.end);
-                if d < pad_min_distance * 0.999 {
+            for (run, d) in near_point(runs, pad.position, &pad.net, pad_min_distance * 0.999) {
                     violations.push(InterferenceViolation {
                         layer,
                         net_a: pad.net.clone(),
@@ -242,7 +330,6 @@ fn check_io_pad_clearance(
                             pi, pad.net, d, run.label, run.net, layer, pad_min_distance
                         ),
                     });
-                }
             }
         }
     }
@@ -335,6 +422,133 @@ mod tests {
             io_traces: Vec::new(),
             ..RoutingResult::default()
         }
+    }
+
+    /// Parallel traces 1 mm apart, enough that all pairs exceed any small budget.
+    fn large_clear_board(per_layer: usize, layers: u32) -> RoutingResult {
+        let mut segments = Vec::new();
+        for layer in 0..layers {
+            for i in 0..per_layer {
+                let net = if i % 2 == 0 { "A" } else { "B" };
+                segments.push(seg(i as f64, 0.0, i as f64, 10.0, layer, net));
+            }
+        }
+        result(segments, Vec::new())
+    }
+
+    #[test]
+    fn short_on_the_last_layer_of_a_large_board_is_reported() {
+        let mut r = large_clear_board(900, 4);
+        assert!(check_interference(&rules(), &r).is_empty());
+        r.segments.push(seg(850.0, 4.0, 850.0, 5.0, 3, "C"));
+        let v = check_interference(&rules(), &r);
+        assert_eq!(v.len(), 1);
+        assert_eq!((v[0].layer, v[0].kind, v[0].gap_mm), (3, "clearance", 0.0));
+    }
+
+    fn half_circle(net: &str) -> pcbmotorgen_routing::RouteCurve {
+        pcbmotorgen_routing::RouteCurve {
+            start: Point::new(0.0, 0.0),
+            mid: Point::new(5.0, 5.0),
+            end: Point::new(10.0, 0.0),
+            layer: 0,
+            net: net.into(),
+            is_active: false,
+        }
+    }
+
+    #[test]
+    fn trace_crossing_an_arc_is_reported_once() {
+        let mut r = result(vec![seg(5.0, 4.0, 5.0, 6.0, 0, "B")], Vec::new());
+        r.curves.push(half_circle("A"));
+        let v = check_interference(&rules(), &r);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].kind, "clearance");
+        assert!(v[0].gap_mm < 1e-3);
+        assert!(v[0].message.contains("curves[0]"));
+    }
+
+    #[test]
+    fn trace_under_an_arc_but_clear_of_it_passes() {
+        let mut r = result(vec![seg(2.0, 1.0, 8.0, 1.0, 0, "B")], Vec::new());
+        r.curves.push(half_circle("A"));
+        assert!(check_interference(&rules(), &r).is_empty());
+    }
+
+    #[test]
+    fn via_pad_on_an_arc_is_reported_once() {
+        let mut r = result(Vec::new(), vec![Via {
+            position: Point::new(5.0, 5.1), from_layer: 0, to_layer: 1, net: "B".into(),
+        }]);
+        r.curves.push(half_circle("A"));
+        let v = check_interference(&rules(), &r);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].kind, "via_clearance");
+    }
+
+    fn line_spline(control_points: Vec<Point>) -> pcbmotorgen_routing::RouteSpline {
+        pcbmotorgen_routing::RouteSpline {
+            degree: 2,
+            knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            control_points,
+            weights: Vec::new(),
+            layer: 0,
+            net: "A".into(),
+            is_active: false,
+        }
+    }
+
+    #[test]
+    fn trace_crossing_a_spline_is_reported_once() {
+        let mut r = result(vec![seg(5.0, 4.0, 5.0, 6.0, 0, "B")], Vec::new());
+        r.splines.push(line_spline(vec![Point::new(0.0, 0.0), Point::new(5.0, 10.0), Point::new(10.0, 0.0)]));
+        let v = check_interference(&rules(), &r);
+        assert_eq!(v.len(), 1);
+        assert!(v[0].message.contains("splines[0]"));
+    }
+
+    #[test]
+    fn a_spline_that_cannot_be_checked_is_never_reported_as_clear() {
+        let mut r = result(Vec::new(), Vec::new());
+        r.splines.push(line_spline(vec![Point::new(0.0, 0.0)]));
+        let v = check_interference(&rules(), &r);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].kind, "not_checked");
+    }
+
+    fn star() -> RoutingResult {
+        let mut r = result(
+            vec![
+                seg(0.0, 5.0, 0.0, 0.0, 0, "A"),
+                seg(2.0, 5.0, 2.0, 0.0, 0, "B"),
+                seg(4.0, 5.0, 4.0, 0.0, 0, "C"),
+                seg(0.0, 0.0, 2.0, 0.0, 0, "A"),
+                seg(2.0, 0.0, 4.0, 0.0, 0, "C"),
+            ],
+            Vec::new(),
+        );
+        r.star_junction = Some(pcbmotorgen_routing::model::StarJunction {
+            driver_leads: Vec::new(), leads: vec![0, 1, 2], bus: vec![3, 4],
+        });
+        r
+    }
+
+    #[test]
+    fn declared_star_junction_is_not_a_short() {
+        let mut r = star();
+        assert!(check_interference(&rules(), &r).is_empty());
+        r.star_junction = None;
+        assert_eq!(check_interference(&rules(), &r).len(), 3, "undeclared joins stay violations");
+    }
+
+    #[test]
+    fn star_junction_still_checks_other_copper_and_lead_pairs() {
+        let mut r = star();
+        r.segments.push(seg(1.0, -1.0, 1.0, 1.0, 0, "B"));
+        assert_eq!(check_interference(&rules(), &r).len(), 1, "foreign copper on the bus");
+        let mut r = star();
+        r.segments[1].start = Point::new(0.0, 5.0);
+        assert_eq!(check_interference(&rules(), &r).len(), 1, "two phase leads touching away from the bus");
     }
 
     #[test]

@@ -61,10 +61,10 @@ fn dispatch(
 ) -> Result<RoutingReport, String> {
     validate_routing_params(id, &ctx.params)?;
 
-    if let Ok(guard) = runtime().lock() {
-        if let Some(p) = guard.get(id) {
-            return generate_with_report(p, ctx, id, io);
-        }
+    // Generation can take a while, so the registry is not held during it.
+    let loaded = runtime().lock().ok().and_then(|guard| guard.get_shared(id));
+    if let Some(pattern) = loaded {
+        return generate_with_report(pattern.as_ref(), ctx, id, io);
     }
 
     let reg = bundled_registry();
@@ -487,5 +487,34 @@ mod tests {
             err.contains("IO fanout generation failed"),
             "unexpected: {err}"
         );
+    }
+}
+
+#[cfg(test)]
+mod registry_tests {
+    use super::*;
+    use crate::error::RoutingError;
+
+    /// Asks the registry for its own metadata while generating.
+    struct AsksRegistry;
+    impl RoutingPattern for AsksRegistry {
+        fn id(&self) -> &'static str { "asks-registry" }
+        fn display_name(&self) -> &'static str { "Asks registry" }
+        fn generate(&self, _: &RoutingContext) -> Result<RoutingResult, RoutingError> {
+            assert!(crate::pattern_metadata("asks-registry").is_some());
+            Err(RoutingError::new(0, "test", crate::error::RoutingErrorKind::Generation, "finished"))
+        }
+    }
+
+    #[test]
+    fn a_running_generator_does_not_block_the_registry() {
+        register_runtime_pattern(Box::new(AsksRegistry)).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let ctx = RoutingContext { active_area_length_mm: 50.0, board_width_mm: 20.0, num_layers: 2, phases: 3, ..Default::default() };
+            tx.send(generate_routing_result(&ctx, "asks-registry").unwrap_err())
+        });
+        let error = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("generation blocked on the registry");
+        assert!(error.contains("finished"), "{error}");
     }
 }

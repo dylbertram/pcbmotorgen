@@ -1,4 +1,5 @@
 import type { VisualizationRequest, VisualizationReport } from "../types/simulationVisualization";
+import { FIELD_SAMPLE_CAP } from "../visualization/simulationFieldGeometry";
 
 const vector = (v: number[]) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 
@@ -13,7 +14,7 @@ export function validateVisualization(report: VisualizationReport, request: Visu
     const expectedMethod = request.field_source === "coils" ? "routed-current-biot-savart-xyz"
       : request.field_source === "coils-and-pm" ? "routed-current-plus-pm-xyz" : "analytical-pm-only-xyz";
     if (!field || field.method !== expectedMethod || (request.field_source === "coils" && field.magnets.length !== 0) || field.samples.length !== request.counts.reduce((a, b) => a * b, 1)
-      || field.samples.length > 2048 || field.magnets.length > 12) throw new Error("Missing bounded XYZ field samples");
+      || field.samples.length > FIELD_SAMPLE_CAP || field.magnets.length > 12) throw new Error("Missing bounded XYZ field samples");
     for (let i = 0; i < field.samples.length; i++) {
       const sample = field.samples[i];
       const indices = [i % request.counts[0], Math.floor(i / request.counts[0]) % request.counts[1], Math.floor(i / (request.counts[0] * request.counts[1]))];

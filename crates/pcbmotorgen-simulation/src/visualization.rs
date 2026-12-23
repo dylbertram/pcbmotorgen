@@ -12,7 +12,9 @@ use crate::{
 use pcbmotorgen_routing::RoutingResult;
 use serde::{Deserialize, Serialize};
 
-pub const SAMPLE_CAP: usize = 2048;
+/// Keep in step with FIELD_SAMPLE_CAP and AXIS_CAP in the desktop viewer.
+pub const SAMPLE_CAP: usize = 32_768;
+pub const AXIS_CAP: usize = 512;
 pub const EDGE_CAP: usize = 10_000;
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -60,11 +62,11 @@ impl VisualizationRequest {
             .counts
             .iter()
             .try_fold(1usize, |n, &v| n.checked_mul(v));
-        if self.counts.iter().any(|&n| !(2..=64).contains(&n))
+        if self.counts.iter().any(|&n| !(2..=AXIS_CAP).contains(&n))
             || count.map_or(true, |n| n > SAMPLE_CAP)
         {
             return Err(format!(
-                "XYZ sampling requires 2..64 points per axis and at most {SAMPLE_CAP} total"
+                "XYZ sampling requires 2..{AXIS_CAP} points per axis and at most {SAMPLE_CAP} total"
             ));
         }
         if self.bounds_m.iter().any(|v| {
@@ -137,8 +139,8 @@ pub fn coil_field(sim: &SimulationInput, graph: &CopperLossPreview, request: &Vi
         }
     }
     let count: usize = request.counts.iter().product();
-    if filaments.len().saturating_mul(count) > 25_000_000 {
-        return Err("Coil-field estimate exceeds 25 million filament/sample pairs. Reduce sample density.".into());
+    if filaments.len().saturating_mul(count) > 400_000_000 {
+        return Err("Coil-field estimate exceeds 400 million filament/sample pairs. Reduce sample density.".into());
     }
     let samples = (0..count).into_par_iter().map(|i| {
         let indices = [i % request.counts[0], (i / request.counts[0]) % request.counts[1], i / (request.counts[0] * request.counts[1])];
@@ -439,6 +441,17 @@ mod tests {
         let b = pm_field(&sim, &moved).unwrap();
         assert!((b.magnets[0].center_m[0] - v.magnets[0].center_m[0] - 0.0001).abs() < 1e-15);
         assert_ne!(b.samples[0].b_t, v.samples[0].b_t);
+        // Magnets alone look the same from their own frame at every position.
+        // The viewer relies on this to slide one result along with the mover.
+        let mut riding = r.clone();
+        riding.mover_position_m += 0.0137;
+        riding.bounds_m[0] = riding.bounds_m[0].map(|x| x + 0.0137);
+        for (a, b) in v.samples.iter().zip(&pm_field(&sim, &riding).unwrap().samples) {
+            assert!((nalgebra::Vector3::from(a.b_t) - nalgebra::Vector3::from(b.b_t)).norm() < 1e-9);
+        }
+        let mut dense = r.clone();
+        dense.counts = [106, 11, 26];
+        assert!(dense.validate().is_ok());
         let mut overflow = r.clone();
         overflow.counts = [usize::MAX, 64, 64];
         assert!(overflow.validate().is_err());

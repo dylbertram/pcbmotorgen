@@ -1,5 +1,6 @@
 <script lang="ts">
-  import RoutingSelect from "./RoutingSelect.svelte";
+  import Field from "../../ui/Field.svelte";
+  import SelectMenu from "../../ui/SelectMenu.svelte";
   import type { ConfigStore } from "../../../stores/config.svelte";
   import { formatLayerRange } from "../../../constraints/layerConstraints";
   import { routingSources } from "../../../routing/routingSources";
@@ -56,23 +57,22 @@
   }
 </script>
 
-<div class="space-y-2.5 text-xs text-slate-300">
-  <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
-    <label id="routing-source-heading" for="routing-pattern" class="font-medium">Routing source</label>
-    <RoutingSelect id="routing-pattern" label="Routing source" items={patternItems} value={selectedPattern()} onChange={selectPattern} />
-  </div>
+<div class="space-y-2">
+  <Field label="Routing source" for="routing-pattern" wide>
+    <SelectMenu id="routing-pattern" label="Routing source" items={patternItems} value={selectedPattern()} onChange={selectPattern} />
+  </Field>
   {#if !cadGeometryActive}
-    <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
-      <label for="num-layers">Copper layers
+    <Field label="Copper layers" for="num-layers">
+      {#snippet labelExtra()}
         {#if Object.values(config.patternLayerRange).some(value => value !== null)}
-          <span class="ml-1 text-[11px] text-slate-400" role="note">{formatLayerRange(config.patternLayerRange)}</span>
+          <span class="text-[11px] text-slate-400" role="note">{formatLayerRange(config.patternLayerRange)}</span>
         {/if}
-      </label>
-      <RoutingSelect id="num-layers" label="Copper layer count" items={layerItems} value={String(config.num_layers)}
+      {/snippet}
+      <SelectMenu id="num-layers" label="Copper layer count" items={layerItems} value={String(config.num_layers)}
         disabled={layerItems.length <= 1} onChange={value => {
           if (config.layerOptions.includes(Number(value))) config.num_layers = Number(value);
         }} />
-    </div>
+    </Field>
     <RoutingParamsPanel {config} />
   {/if}
 </div>

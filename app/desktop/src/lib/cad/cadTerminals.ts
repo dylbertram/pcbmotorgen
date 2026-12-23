@@ -1,16 +1,24 @@
 import type { CadCoilTerminals, CadGeometry, CadTerminal } from "../types";
+import { PointIndex } from "../geometry/pointIndex";
 import { splinePointAt } from "../geometry/curvePaths";
 import { cadCoilNames } from "./cadPreview";
 
+/** Terminals this close are the same trace end. */
+const TERMINAL_REACH_MM = 1e-9;
+
 export function sameTerminal(a: CadTerminal, b: CadTerminal): boolean {
-  return a.layer === b.layer && Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y) <= 1e-9;
+  return a.layer === b.layer && Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y) <= TERMINAL_REACH_MM;
 }
 
 /** Original trace endpoints only. No snapping, via centres or spline controls. */
 export function cadTerminalCandidates(geometry: CadGeometry, coil: string): CadTerminal[] {
   const points: CadTerminal[] = [];
+  const seen = new PointIndex<CadTerminal>(TERMINAL_REACH_MM);
   const add = (point: CadTerminal) => {
-    if (!points.some((p) => sameTerminal(p, point))) points.push(point);
+    const { x, y } = point.position;
+    if (seen.near(point.layer, x, y).some((p) => sameTerminal(p, point))) return;
+    seen.add(point.layer, x, y, point);
+    points.push(point);
   };
   for (const trace of [...geometry.routing.segments, ...geometry.routing.curves]) {
     if (trace.net !== coil) continue;

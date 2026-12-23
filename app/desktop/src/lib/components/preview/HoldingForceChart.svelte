@@ -24,7 +24,8 @@
 
   let { config, motion }: { config: ConfigStore; motion: MotionStore } = $props();
 
-  const W = 560;
+  let chartWidth = $state(0);
+  const W = $derived(Math.max(240, chartWidth));
   const H = 88;
   const PAD_X = 8;
   const PAD_Y = 12;
@@ -69,7 +70,7 @@
   );
 </script>
 
-<svg
+<svg bind:clientWidth={chartWidth}
   viewBox="0 0 {W} {H}"
   role="img"
   aria-label="Per-phase holding force versus mover position ({phaseCount} waves offset by {Math.round(360 / phaseCount)} degrees)"
@@ -110,7 +111,7 @@
   {/each}
 
   <!-- labels -->
-  <text x={PAD_X + 2} y={sy(1) + 9} class="fill-slate-500 text-[8px]">F (norm.)</text>
-  <text x={PAD_X} y={H - 2} class="fill-slate-500 text-[8px]">{minX.toFixed(0)} mm</text>
-  <text x={W - PAD_X} y={H - 2} text-anchor="end" class="fill-slate-500 text-[8px]">{maxX.toFixed(0)} mm</text>
+  <text x={PAD_X + 2} y={sy(1) + 9} class="fill-slate-400 text-[10px]">F (norm.)</text>
+  <text x={PAD_X} y={H - 3} class="fill-slate-400 text-[10px]">{minX.toFixed(0)} mm</text>
+  <text x={W - PAD_X} y={H - 3} text-anchor="end" class="fill-slate-400 text-[10px]">{maxX.toFixed(0)} mm</text>
 </svg>

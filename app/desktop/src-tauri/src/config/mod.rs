@@ -20,7 +20,7 @@
 //! - [`validation`] — field-invariant checks.
 //! - [`derived`] — application-facing derived geometry methods.
 //! - [`bridges`] — conversions to the leaf crates (`routing_context`,
-//!   `design_rules`, `to_simulation`, `generate_coils_for_board`,
+//!   `design_rules`, `to_simulation`,
 //!   `routing_pattern_id`).
 
 use serde::{Deserialize, Serialize};

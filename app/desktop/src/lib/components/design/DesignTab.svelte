@@ -24,6 +24,7 @@
     onGeometryChange,
     backplaneAnalysis = null,
     driveBackplane = null,
+    onShowBackplaneResults,
     section = "routing",
   }: {
     config: ConfigStore;
@@ -36,6 +37,7 @@
     onGeometryChange?: (geometry: CadGeometry) => void;
     backplaneAnalysis?: BackplaneAnalysis | null;
     driveBackplane?: DriveBackplane | null;
+    onShowBackplaneResults?: () => void;
     section?: DesignPanelId;
   } = $props();
 </script>
@@ -49,7 +51,7 @@
   <div class="design-settings space-y-3">
     {#if section === "stackup"}
 
-      <BackplanePanel {config} {backplaneAnalysis} {driveBackplane} {cadGeometry} />
+      <BackplanePanel {config} {backplaneAnalysis} {driveBackplane} onShowResults={onShowBackplaneResults} />
     {:else if section === "routing"}
 
       <section id="topology-board-heading" class="space-y-3" aria-label="Routing">
@@ -80,7 +82,7 @@
           </div>
         {/if}
         <RoutingOrientationPanel {config} geometry={cadGeometry} {onGeometryChange} />
-        <DesignConstraints {config} {motion} {measuredTrace} {routingDimensions} />
+        <DesignConstraints {config} {motion} {measuredTrace} {routingDimensions} {cadGeometry} />
         <TracesBoardPanel {config} traceWidthMm={cadGeometry?.trace_width_mm}
           onTraceWidthChange={cadGeometry && onGeometryChange ? (width) => {
             if (cadGeometry) onGeometryChange?.({ ...cadGeometry, trace_width_mm: width });

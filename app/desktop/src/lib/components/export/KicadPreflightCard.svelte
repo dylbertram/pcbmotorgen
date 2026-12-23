@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Notice from "../ui/Notice.svelte";
+  import Button from "../ui/Button.svelte";
   import { warningClasses, warningLabel } from "./preflightWarning";
   import type { PreconditionWarning, CoilPreview } from "../../types";
 
@@ -28,7 +30,7 @@
         <div
           class="rounded-md border px-3 py-2 text-xs {warningClasses(w.level)}"
         >
-          <span class="font-mono text-[10px] font-semibold mr-2">
+          <span class="font-mono text-[11px] font-semibold mr-2">
             [{warningLabel(w.level)}{w.field ? ` · ${w.field}` : ""}]
           </span>
           {w.message}
@@ -36,18 +38,14 @@
       {/each}
     </div>
   {:else if validationWarnings && validationWarnings.length === 0}
-    <div
-      class="rounded-md border border-emerald-500/50 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200"
-    >
+    <Notice level="success" live={false}>
       Pre-flight: no issues — config is compatible with the open board.
-    </div>
+    </Notice>
   {/if}
 
   <!-- Coil preview summary (from preview_coils) -->
   {#if previewResult}
-    <div
-      class="rounded-md border border-sky-500/40 bg-sky-500/5 px-3 py-2 text-xs text-sky-200"
-    >
+    <Notice level="info" live={false}>
       <div class="font-semibold mb-1">Coil preview ({previewResult.pattern_id})</div>
       <div class="font-mono text-[11px] leading-snug">
         {previewResult.num_layers} layer(s) ·
@@ -63,27 +61,23 @@
           </li>
         {/each}
       </ul>
-    </div>
+    </Notice>
   {/if}
 
   <!-- Pre-flight action buttons -->
   <div class="flex flex-wrap items-center gap-2">
-    <button
-      type="button"
+    <Button
       onclick={onValidate}
       disabled={validating}
-      class="rounded-md border border-amber-500/50 bg-amber-600/30 px-3 py-1.5 text-xs font-medium text-amber-100 transition hover:bg-amber-500/40 disabled:cursor-not-allowed disabled:opacity-40"
     >
       {validating ? "Validating…" : "Validate"}
-    </button>
+    </Button>
 
-    <button
-      type="button"
+    <Button variant="primary"
       onclick={onPreview}
       disabled={previewing}
-      class="rounded-md border border-sky-500/50 bg-sky-600/30 px-3 py-1.5 text-xs font-medium text-sky-100 transition hover:bg-sky-500/40 disabled:cursor-not-allowed disabled:opacity-40"
     >
       {previewing ? "Previewing…" : "Preview"}
-    </button>
+    </Button>
   </div>
 </div>

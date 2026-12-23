@@ -1,13 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
-import { gotoDesignApp as gotoWorkspace } from "./helpers";
+import { gotoDesignApp as gotoWorkspace, openSimulationView } from "./helpers";
 
 async function gotoDesignApp(page: Page) {
   await gotoWorkspace(page);
   await page.getByRole("button", { name: "Stackup", exact: true }).click();
-  await page.getByRole("button", { name: "Add backplane", exact: true }).click();
+  await page.getByRole("button", { name: "Add layer", exact: true }).click();
   const panel = page.locator('[aria-label="Periodic static reference"]');
   await expect(panel).toBeHidden();
-  await page.locator("summary", { hasText: /^Advanced$/ }).click();
+  await openSimulationView(page, "Advanced");
   await expect(panel).toBeVisible();
 }
 

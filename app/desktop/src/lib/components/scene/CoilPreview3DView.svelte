@@ -1,4 +1,12 @@
 <script lang="ts">
+  import { fieldMaximum } from "../../visualization/simulationFieldGeometry";
+  import { fieldSamplingGrid, type FieldDetail } from "../../visualization/fieldSampling";
+  import Button from "../ui/Button.svelte";
+  import Checkbox from "../ui/Checkbox.svelte";
+  import Disclosure from "../ui/Disclosure.svelte";
+  import NumberSetting from "../ui/NumberSetting.svelte";
+  import SelectSetting from "../ui/SelectSetting.svelte";
+  import { extent } from "../../utils/extent";
   import { Canvas } from "@threlte/core";
   import type { CadGeometry } from "../../types";
   import { buildCoilScene, isViaVisible, viaPads, type NetSize } from "../../visualization/coilScene";
@@ -61,7 +69,7 @@
   let cameraSnapshot = $state<{ position: number[]; target: number[]; up: number[]; zoom: number } | null>(null);
   let glAvailable = $state<boolean | null>(null);
   let mode = $state<VisualizationMode>("fields");
-  let density = $state("sparse");
+  let density = $state<FieldDetail>("standard");
   let opacity = $state(.8);
   let fieldStyle = $state<FieldStyle>("lines-slice");
   let sliceFraction = $state(.5);
@@ -73,9 +81,9 @@
   let coilField = $state<DcWindingFieldResult | null>(null);
   let showMagnets = $state(true);
   let includeMagnets = $state(false);
-  let magnetContribution = $state<VisualizationView>({ phase: "idle", report: null, error: null });
+  let magnetContribution = $state.raw<VisualizationView>({ phase: "idle", report: null, error: null });
   const magnetController = new SimulationVisualizationController(sampleSimulationVisualization, next => { magnetContribution = next; });
-  let visualization = $state<VisualizationView>({ phase: "idle", report: null, error: null });
+  let visualization = $state.raw<VisualizationView>({ phase: "idle", report: null, error: null });
   const controller = new SimulationVisualizationController(sampleSimulationVisualization, next => { visualization = next; });
   const field = $derived.by(() => {
     if (!simulation || view.viewMode === "top") return null;
@@ -99,25 +107,38 @@
     try { return { values: mapCopperLoss(geometry, heat, "linear"), power: mapCopperLoss(geometry, heat), error: null }; }
     catch (error) { return { values: null, power: null, error: String(error) }; }
   });
-  const maximumField = $derived(field ? Math.max(0, ...field.samples.map(p => p.magnitude_t)) : 0);
+  const maximumField = $derived(field ? fieldMaximum(field) : 0);
+  // The magnets' own field moves with them unchanged, so one result slides
+  // along with the mover. Any other source is drawn where it was sampled.
+  const fieldShiftM = $derived(field && simulation && field.method === "analytical-pm-only-xyz" && field.magnets.length
+    ? simulation.moverPositionM - field.magnets[0].center_m[0] : 0);
   const sliceYmm = $derived.by(() => {
     if (!field) return null;
-    const ys = field.samples.map(p => p.position_m[1]), low = Math.min(...ys), high = Math.max(...ys);
+    const [low, high] = extent(field.samples.map(p => p.position_m[1]));
     return (low + sliceFraction * (high - low)) * 1000;
   });
   const fieldDescription = $derived(fieldStyle === "arrows" ? "Native XYZ sample arrows"
     : fieldStyle === "lines-3d" ? "3D trajectories through interpolated XYZ samples"
     : fieldStyle === "slice" ? "XZ slice colored by full |B|"
     : "XZ-projected Bx/Bz lines; color shows full |B|");
-  const maximumHeat = $derived(heatMapping.values ? Math.max(0, ...heatMapping.values.values()) : 0);
+  // Passed on its own so the copper is not rebuilt whenever the mapping object is.
+  const heatValues = $derived(heatMapping.values);
+  const maximumHeat = $derived(heatValues ? Math.max(0, extent(heatValues.values())[1]) : 0);
   const visibleHeat = $derived(heatMapping.power ? [...paths, ...vias].reduce((sum, p) => sum + (heatMapping.power?.get(p.key) ?? 0), 0) : 0);
 
+  // The mover position is left out on purpose: it only matters when moving
+  // magnets are combined with coils that stay put.
+  const designKey = $derived(simulation ? JSON.stringify([simulation.config, simulation.drive]) : null);
+  const importedGeometry = $derived(simulation?.cadGeometry ?? null);
+  const sampledPosition = $derived(fieldSource === "coils" && includeMagnets && mode !== "heat" ? simulation?.moverPositionM ?? null : null);
   $effect.pre(() => {
     // Immutable snapshots bind every physical/current/pose input. Opacity and
     // display controls do not resample physics. Edits clear colors now.
-    const input = simulation ? $state.snapshot(simulation) : null;
+    void designKey; void sampledPosition;
+    const cad = $state.snapshot(importedGeometry) as VisualizationInput["cadGeometry"];
+    const input = untrack(() => simulation ? { ...($state.snapshot({ ...simulation, cadGeometry: null }) as VisualizationInput), cadGeometry: cad } : null);
     const physical = geometry ? $state.snapshot(geometry) : null;
-    const selected = mode, resolution = density, source = fieldSource, pmEnabled = includeMagnets, angle = phaseAngle;
+    const selected = mode, detail = density, source = fieldSource, pmEnabled = includeMagnets, angle = phaseAngle;
     void sampleRevision;
     untrack(() => controller.invalidate());
     if (!input || !physical || selected === "off") return;
@@ -129,18 +150,13 @@
     if (source === "pm" && !pmEnabled && selected === "fields") return;
     const positions = [...physical.routing.segments.flatMap(s => [s.start, s.end]), ...physical.routing.curves.flatMap(c => [c.start, c.mid, c.end])];
     if (!positions.length) return;
-    const xs = positions.map(p => p.x * .001), ys = positions.map(p => p.y * .001);
-    // Include the actual mover and return-flux space, not just the copper
-    // bounding box. These are new native observations, never extrapolation.
-    const pitch = input.config.magnet_pitch_m;
-    const magnetHalfWidth = input.config.magnet_width_m / 2;
-    const magnetStart = input.moverPositionM - magnetHalfWidth;
-    const magnetEnd = input.moverPositionM + (input.config.magnet_count - 1) * pitch + magnetHalfWidth;
+    const millimetres = (range: [number, number]) => range.map(v => v * .001) as [number, number];
+    const field_source = source === "coils" ? pmEnabled ? "coils-and-pm" : "coils" : "pm";
     const request: VisualizationRequest = { request_id: crypto.randomUUID(), mover_position_m: input.moverPositionM,
-      bounds_m: [[Math.min(...xs, magnetStart) - pitch * .6, Math.max(...xs, magnetEnd) + pitch * .6], [Math.min(...ys) - .001, Math.max(...ys) + .001],
-        [Math.min(...physical.layer_z_mm) * .001 - pitch * .6, input.config.air_gap_m + input.config.magnet_height_m + pitch * .6]],
-      counts: resolution === "fine" ? [28, 4, 18] : resolution === "dense" ? [20, 5, 7] : [12, 4, 5], phase_peak_a: input.config.max_current_a,
-      field_source: source === "coils" ? pmEnabled ? "coils-and-pm" : "coils" : "pm", phase_angle_deg: source === "coils" && selected !== "heat" ? angle : 0,
+      ...fieldSamplingGrid({ source: field_source, moverPositionM: input.moverPositionM, pitchM: input.config.magnet_pitch_m,
+        magnetCount: input.config.magnet_count, magnetWidthM: input.config.magnet_width_m, magnetTopM: input.config.air_gap_m + input.config.magnet_height_m,
+        copper: { x: millimetres(extent(positions.map(p => p.x))), y: millimetres(extent(positions.map(p => p.y))), zMin: Math.min(...physical.layer_z_mm) * .001 }, detail }),
+      phase_peak_a: input.config.max_current_a, field_source, phase_angle_deg: source === "coils" && selected !== "heat" ? angle : 0,
       fields: (source === "coils" || (source === "pm" && pmEnabled)) && (selected === "fields" || selected === "both"), heat: selected === "heat" || selected === "both" };
     const timer = setTimeout(() => { void controller.sample(input, request); }, 150);
     return () => { clearTimeout(timer); controller.invalidate(); };
@@ -168,27 +184,28 @@
 {#snippet fieldSettingsContent()}
   {#if simulation}
     <div class="overlay-control-fields text-xs text-slate-300" role="group" aria-label="3D simulation overlays">
-      <label class="control-row"><span>Overlay</span>
-        <select aria-label="3D simulation overlay" bind:value={mode} class="rounded border border-slate-600 bg-slate-800 px-1 py-1 text-slate-100">
-          <option value="off">Off</option><option value="fields">Magnetic fields</option><option value="heat">Copper heat / loss</option><option value="both">Fields and heat</option>
-        </select>
-      </label>
-      <label class="check-row"><input type="checkbox" aria-label="Show magnets in 3D" bind:checked={showMagnets} /> <span>Show magnets in 3D</span></label>
+      <SelectSetting label="Overlay" ariaLabel="3D simulation overlay" stacked value={mode} onChange={(value) => (mode = value)}
+        options={[{ value: "off", label: "Off" }, { value: "fields", label: "Magnetic fields" }, { value: "heat", label: "Copper heat / loss" }, { value: "both", label: "Fields and heat" }] as const} />
+      <Checkbox label="Show magnets in 3D" bind:checked={showMagnets} />
       {#if mode === "fields" || mode === "both"}
         <fieldset class="control-section"><legend>Source</legend>
-          <label class="control-row"><span>Calculate B</span><select aria-label="Magnetic field source" bind:value={fieldSource} onchange={event => { if (event.currentTarget.value === "pm") includeMagnets = true; }} class="rounded border border-slate-600 bg-slate-800 p-1"><option value="coils">Coil currents, routed estimate</option><option value="qualified">Coil currents, audited finite copper</option><option value="pm">Permanent magnets only</option></select></label>
-          <label class="check-row"><input type="checkbox" aria-label="Include magnets in B-field" bind:checked={includeMagnets} /> <span>Include magnets in B-field</span></label>
+          <SelectSetting label="Calculate B" ariaLabel="Magnetic field source" stacked value={fieldSource} onChange={(value) => { fieldSource = value; if (value === "pm") includeMagnets = true; }}
+        options={[{ value: "coils", label: "Coil currents, routed estimate" }, { value: "qualified", label: "Coil currents, audited copper" }, { value: "pm", label: "Permanent magnets only" }] as const} />
+          <Checkbox label="Include magnets in B-field" bind:checked={includeMagnets} />
           {#if fieldSource !== "qualified"}
-            <label class="control-row"><span>Native samples</span><select aria-label="Field sample density" bind:value={density} class="rounded border border-slate-600 bg-slate-800 p-1"><option value="sparse">240</option><option value="dense">700</option><option value="fine">2016</option></select></label>
+            <SelectSetting label="Detail" ariaLabel="Field sample density" stacked value={density} onChange={(value) => (density = value)}
+        options={[{ value: "standard", label: "Standard" }, { value: "fine", label: "Fine, slower" }] as const} />
             {#if fieldSource === "coils"}
-              <label class="control-row"><span>Electrical angle (°)</span><input aria-label="Coil field electrical angle" type="number" min="-360" max="360" step="15" bind:value={phaseAngle} class="min-w-0 rounded border border-slate-600 bg-slate-800 p-1" /></label>
+              <NumberSetting label="Electrical angle" unit="°" ariaLabel="Coil field electrical angle" min={-360} max={360} step={15}
+                value={phaseAngle} onCommit={(value) => (phaseAngle = value)} onInvalid={() => (phaseAngle = NaN)} />
               <p class="control-hint">Active copper at {simulation.config.max_current_a} A phase peak. Sorted phase nets use cos(θ − 360° k/N), input to output. External leads and return wiring omitted. Estimate, not audited FEM.</p>
             {/if}
-            <button type="button" disabled={visualization.phase === "loading"} onclick={() => sampleRevision++} class="section-button rounded border border-emerald-600 text-emerald-200 disabled:opacity-40">Sample active geometry</button>
+            <Button variant="primary" disabled={visualization.phase === "loading"} onclick={() => sampleRevision++}>Sample active geometry</Button>
           {/if}
         </fieldset>
         <fieldset class="control-section"><legend>Display</legend>
-          <label class="control-row"><span>Rendering</span><select aria-label="Field rendering style" bind:value={fieldStyle} class="rounded border border-slate-600 bg-slate-800 p-1"><option value="lines-slice">Projected lines + slice</option><option value="lines">Projected lines</option><option value="slice">Magnitude slice</option><option value="lines-3d">3D field lines</option><option value="arrows">3D sample arrows</option></select></label>
+          <SelectSetting label="Rendering" ariaLabel="Field rendering style" stacked value={fieldStyle} onChange={(value) => (fieldStyle = value)}
+        options={[{ value: "lines-slice", label: "Projected lines + slice" }, { value: "lines", label: "Projected lines" }, { value: "slice", label: "Magnitude slice" }, { value: "lines-3d", label: "3D field lines" }, { value: "arrows", label: "3D sample arrows" }] as const} />
           <p class="control-hint">{fieldDescription}. Display interpolation only.</p>
           {#if fieldStyle !== "arrows"}
             <label class="range-control"><span>{fieldStyle === "lines-3d" ? "Seed plane Y" : "Slice Y"}</span><output aria-label="Field slice readout">{sliceYmm === null ? `${Math.round(sliceFraction * 100)}%` : `${sliceYmm.toFixed(2)} mm`}</output>
@@ -196,12 +213,12 @@
             </label>
           {/if}
           <label class="range-control"><span>Opacity</span><output>{Math.round(opacity * 100)}%</output><input aria-label="Field overlay opacity" type="range" min="0.15" max="1" step="0.05" bind:value={opacity} class="accent-emerald-400" /></label>
-          <button class="section-button rounded border border-slate-600 text-slate-300 hover:bg-slate-800 hover:text-emerald-300" type="button" aria-pressed={sectionView} onclick={() => sectionView = !sectionView}>XZ field section</button>
+          <Button aria-pressed={sectionView} onclick={() => sectionView = !sectionView}>XZ field section</Button>
         </fieldset>
         {#if fieldSource === "qualified" && geometry}
-          <details open={!coilField}><summary class="cursor-pointer">Qualified coil source and DC drive</summary>
+          <Disclosure title="Qualified coil source and DC drive" open={!coilField}>
             <QualifiedCoilFieldControls input={simulation} {geometry} active={view.viewMode !== "top"} onResult={value => { coilField = value; }} />
-          </details>
+          </Disclosure>
         {/if}
       {/if}
     </div>
@@ -213,12 +230,12 @@
   data-layer-z-mm={JSON.stringify(geometry?.layer_z_mm ?? [])} data-pcb-thickness-mm={pcbThicknessMm}
   data-trace-width-mm={scene ? scene.width / scene.scale : 0} data-trace-width-px={view.traceMode === "centerlines" ? 1 : (scene?.width ?? 0) * (cameraSnapshot?.zoom ?? 0)} data-via-diameter-mm={viaSizeMm.diameter} data-via-drill-mm={viaSizeMm.drill}
   data-segments={paths.length} data-vias={vias.length} data-via-pads={vias.length ? pads.length : 0} data-terminals={terminals.length} data-trace-mode={view.traceMode} data-pcb-visible={view.showPcb} data-copper-section="rectangular" data-measure-points={measure?.p2 ? 2 : measure?.p1 ? 1 : 0} data-measure-mm={measure?.distanceMm ?? ""} data-camera={cameraSnapshot ? JSON.stringify(cameraSnapshot) : ""}
-  data-field-samples={field?.samples.length ?? 0} data-visible-magnets={visibleMagnets.length} data-include-magnets={includeMagnets} data-field-source={fieldSource} data-field-style={fieldStyle} data-field-slice={sliceFraction} data-heat-unit="W/m" data-legends-open={legendsOpen} data-heat-paths={heatMapping.values?.size ?? 0} data-visualization-state={visualization.phase}>
+  data-field-samples={field?.samples.length ?? 0} data-field-shift-mm={(fieldShiftM * 1000).toFixed(3)} data-visible-magnets={visibleMagnets.length} data-include-magnets={includeMagnets} data-field-source={fieldSource} data-field-style={fieldStyle} data-field-slice={sliceFraction} data-heat-unit="W/m" data-legends-open={legendsOpen} data-heat-paths={heatMapping.values?.size ?? 0} data-visualization-state={visualization.phase}>
   {#if scene}
     <svelte:boundary onerror={() => { glAvailable=false; onRenderStatus?.(false); }}>
       <Canvas renderMode="on-demand">
          <CoilPreviewScene {scene} {paths} {vias} {pads} viaSize={{diameter:viaSizeMm.diameter*scene.scale,drill:viaSizeMm.drill*scene.scale,plating:(viaSizeMm.plating ?? .025)*scene.scale}} {terminals} reset={view.cameraReset} fit={view.cameraFit} command={view.cameraCommand} {windowCommand} {board} {measure} {topCamera} viewMode={view.viewMode} onCamera={snapshot => {cameraSnapshot = snapshot; if(view.viewMode !== "top") view.spatialZoom=snapshot.zoom/snapshot.fitZoom; glAvailable=true; onRenderStatus?.(true);}} showPcb={view.showPcb} traceMode={view.traceMode}
-           {field} heat={heatMapping.values} {opacity} {fieldStyle} {sliceFraction} {sectionView} magnets={visibleMagnets} />
+           {field} {fieldShiftM} heat={heatValues} {opacity} {fieldStyle} {sliceFraction} {sectionView} magnets={visibleMagnets} />
       </Canvas>
       {#snippet failed()}
         <div class="pointer-events-none absolute bottom-2 left-2 right-2 text-xs text-slate-400" role="status">
@@ -235,7 +252,7 @@
     {#if view.viewMode !== "top"}
     {#if simulation}
       {#if mode !== "off"}
-        <div class="overlay-legends pointer-events-none absolute bottom-8 left-2 right-3 flex flex-wrap gap-2 overflow-y-auto text-[10px]" aria-label="Simulation overlay legend">
+        <div class="overlay-legends pointer-events-none absolute bottom-8 left-2 right-3 flex flex-wrap gap-2 overflow-y-auto text-[11px]" aria-label="Simulation overlay legend">
           {#if visualization.phase === "loading"}<p role="status" class="rounded bg-slate-900/95 p-2 text-slate-300">Sampling the active design. Previous visualization cleared.</p>{/if}
           {#if visualization.error}<p role="status" class="rounded bg-slate-900/95 p-2 text-amber-200">{visualization.error}</p>{/if}
           {#if magnetContribution.phase === "loading"}<p role="status" class="rounded bg-slate-900/95 p-2 text-slate-300">Sampling magnet contribution on the coil observation grid. Combined field cleared.</p>{/if}
@@ -280,7 +297,7 @@
         </div>
       {/if}
     {/if}
-    <div class="layer-depths pointer-events-none absolute right-12 top-2 text-right font-mono text-[10px] text-slate-400" class:simulation-depths={simulation !== null}>
+    <div class="layer-depths pointer-events-none absolute right-12 top-2 text-right font-mono text-[11px] text-slate-400" class:simulation-depths={simulation !== null}>
       {#each geometry?.layer_z_mm ?? [] as z, idx (idx)}
         {#if view.isLayerVisible(idx)}<div>L{idx + 1} · {z.toFixed(2)} mm</div>{/if}
       {/each}
@@ -296,19 +313,13 @@
   .axis-indicator { top: var(--coil-axis-top, .5rem); }
   .overlay-legends { bottom: calc(2rem + var(--coil-overlay-inset, 0px)); max-height: 40cqh; right: auto; max-width: min(26rem, calc(100% - 1rem)); }
   .layer-depths { right: 6.25rem; }
-  .overlay-control-fields { display: grid; gap: 0.625rem; padding: 0.625rem; }
-  .control-row { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr); align-items: center; gap: 0.5rem; }
-  .control-row select { width: 100%; min-width: 0; min-height: 2rem; }
-  .check-row { display: flex; align-items: start; gap: 0.5rem; line-height: 1.4; }
-  .check-row input { margin-top: 0.125rem; accent-color: #10b981; }
+  .overlay-control-fields { display: grid; gap: 0.625rem; padding: 0.75rem; }
   .control-section { display: grid; min-width: 0; gap: 0.5rem; border-top: 1px solid rgb(var(--slate-700)); }
   .control-section legend { padding-right: 0.5rem; margin-bottom: 0.5rem; font-weight: 600; color: rgb(var(--slate-200)); }
   .control-hint { color: rgb(var(--slate-400)); font-size: 0.6875rem; line-height: 1.5; }
   .range-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.25rem 0.5rem; }
   .range-control input { grid-column: 1 / -1; width: 100%; min-width: 0; height: 1.25rem; }
   .range-control output { font-variant-numeric: tabular-nums; color: rgb(var(--slate-200)); }
-  .section-button { min-height: 2rem; }
-  .section-button[aria-pressed="true"] { border-color: #10b981; color: #10b981; }
   .simulation-depths { display: none; }
   .compact-overlay-toggle { display: none; line-height: 1.4; }
   .compact-overlay-toggle button { padding: .25rem; font-size: inherit; line-height: 1.2; }

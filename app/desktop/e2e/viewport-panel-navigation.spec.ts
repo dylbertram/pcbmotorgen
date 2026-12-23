@@ -15,14 +15,14 @@ for (const mobile of [false, true]) {
     await expect(panel).toBeVisible();
     await expect(page.getByTestId("coil-iso").getByRole("group", { name: "3D simulation overlays", exact: true })).toHaveCount(0);
     await panel.getByRole("combobox", { name: "Magnetic field source", exact: true }).selectOption("pm");
-    await panel.getByRole("combobox", { name: "Field sample density", exact: true }).selectOption("dense");
+    await panel.getByRole("combobox", { name: "Field sample density", exact: true }).selectOption("fine");
     await panel.getByRole("slider", { name: "Field overlay opacity", exact: true }).fill("0.3");
     await panel.getByRole("button", { name: "Close field and loss settings panel", exact: true }).click();
     await expect(fields).toBeFocused();
     await expect(panel).toBeHidden();
     await fields.click();
     await expect(panel.getByRole("combobox", { name: "Magnetic field source", exact: true })).toHaveValue("pm");
-    await expect(panel.getByRole("combobox", { name: "Field sample density", exact: true })).toHaveValue("dense");
+    await expect(panel.getByRole("combobox", { name: "Field sample density", exact: true })).toHaveValue("fine");
     await expect(panel.getByRole("slider", { name: "Field overlay opacity", exact: true })).toHaveValue("0.3");
     await page.screenshot({ path: info.outputPath("right-rail-field-settings.png") });
     await panel.getByRole("button", { name: "Close field and loss settings panel", exact: true }).click();

@@ -30,8 +30,14 @@
   import {
     PreviewGestures,
   } from "../../preview/previewGestures.svelte";
-  import HelpTag from "../ui/HelpTag.svelte";
   import ViaSizingGuide from "../pcb/ViaSizingGuide.svelte";
+  import Button from "../ui/Button.svelte";
+  import Checkbox from "../ui/Checkbox.svelte";
+  import Disclosure from "../ui/Disclosure.svelte";
+  import Field from "../ui/Field.svelte";
+  import Notice from "../ui/Notice.svelte";
+  import Select from "../ui/Select.svelte";
+  import TextField from "../ui/TextField.svelte";
   import { CadSelectionTool } from "../../cad/cadSelectionTool.svelte";
 
   let {
@@ -52,6 +58,9 @@
 
   const coilType = untrack(() => initialCoilType);
   let existingGeometry = $derived(coilType === "sensor" ? sensor.cadGeometry : projects.cadGeometry);
+  const DXF_UNITS = [
+    { value: "auto", label: "Auto (detect)" }, { value: "1", label: "Millimetres" }, { value: "25.4", label: "Inches" },
+  ];
   let unitsToMm = $state("auto");
   // (kata chgg) "auto" reads the DXF $INSUNITS header, falling back to mm; the
   // explicit Millimetres/Inches entries override it.
@@ -403,56 +412,55 @@
     <div class="import-layout min-h-0 flex-1">
       <aside class="import-settings space-y-3 overflow-y-auto overscroll-contain border-r border-slate-700 p-3" aria-label="Import settings">
       <section aria-label="CAD import options">
-        <div class="grid grid-cols-2 gap-3">
-          <label class="text-xs font-medium text-slate-300" for="cad-coil-type">
-            Coil type
-            <select id="cad-coil-type" value={coilType} disabled title="Create another file to import a different coil type." class="mt-1.5 w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 disabled:opacity-50">
-              <option value="motor">Motor coil</option>
-              <option value="sensor">Sensor coil</option>
-            </select>
-          </label>
-          <label class="text-xs font-medium text-slate-300" for="cad-z-tolerance">
-            <span class="inline-flex items-center">Z tolerance (mm)<HelpTag label="About Z tolerance" tip="Groups nearby Z heights into copper layers and matches via endpoints. Lower it if separate layers merge." /></span>
-            <input id="cad-z-tolerance" aria-label="Z tolerance (mm)" type="text" inputmode="decimal" value={zToleranceDraft} oninput={updateZTolerance} disabled={busy} class="mt-1.5 w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 disabled:opacity-50" />
-          </label>
-          <label class="text-xs font-medium text-slate-300" for="cad-trace-width">
-            <span class="inline-flex items-center">Trace width (mm)<HelpTag label="About trace width" tip="Leave blank to keep each DXF's own trace width; enter a value to override it for all imported traces." /></span>
-            <input id="cad-trace-width" aria-label="Trace width (mm)" type="text" inputmode="decimal" placeholder="Auto (file)" value={traceWidthText} oninput={updateTraceWidth} disabled={busy} class="mt-1.5 w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 disabled:opacity-50" />
-          </label>
+        <div class="space-y-2">
+          <Field label="Coil type" for="cad-coil-type">
+            <span title="Create another file to import a different coil type.">
+              <Select id="cad-coil-type" value={coilType} disabled onChange={() => {}}
+                options={[{ value: "motor", label: "Motor coil" }, { value: "sensor", label: "Sensor coil" }]} />
+            </span>
+          </Field>
+          <Field label="Z tolerance" for="cad-z-tolerance" helpLabel="About Z tolerance"
+            help="Groups nearby Z heights into copper layers and matches via endpoints. Lower it if separate layers merge.">
+            <TextField id="cad-z-tolerance" aria-label="Z tolerance (mm)" inputmode="decimal" unit="mm" mono
+              value={zToleranceDraft} oninput={updateZTolerance} invalid={!zToleranceValid} disabled={busy} />
+          </Field>
+          <Field label="Trace width" for="cad-trace-width" helpLabel="About trace width"
+            help="Leave blank to keep each DXF's own trace width; enter a value to override it for all imported traces.">
+            <TextField id="cad-trace-width" aria-label="Trace width (mm)" inputmode="decimal" unit="mm" mono placeholder="Auto"
+              value={traceWidthText} oninput={updateTraceWidth} invalid={!traceWidthValid} disabled={busy} />
+          </Field>
+          <Checkbox label="Simplify lines" ariaLabel="Simplify collinear lines on import" checked={simplifyLines} disabled={busy}
+            help="Merge touching straight lines in the same coil and layer. Gaps are kept."
+            onChange={(on) => { simplifyLines = on; schedulePreviewRefresh(); }} />
+          <Disclosure title="Via sizes">
+            <Field label="Via hole size" for="cad-via-drill" helpLabel="About via hole size"
+              help="The diameter of the drilled hole, excluding the surrounding copper ring. This is not the outer via diameter.">
+              <TextField id="cad-via-drill" aria-label="Via hole size (mm)" inputmode="decimal" unit="mm" mono
+                value={viaDrillText} oninput={updateViaDrill} disabled={busy} />
+            </Field>
+            <Field label="Annular ring width" for="cad-via-annular-ring" helpLabel="About annular ring width"
+              help="Copper width on one side of the hole. A 0.075 mm ring adds 0.15 mm to the via diameter, because it surrounds both sides.">
+              <TextField id="cad-via-annular-ring" aria-label="Annular ring width (mm)" inputmode="decimal" unit="mm" mono
+                value={viaAnnularRingText} oninput={updateViaAnnularRing} disabled={busy} />
+            </Field>
+            <ViaSizingGuide holeMm={viaDrill} ringMm={viaAnnularRing} />
+          </Disclosure>
         </div>
-        <details class="mt-3 text-xs text-slate-300">
-        <summary class="cursor-pointer" title="Set the drilled hole and copper ring sizes for imported vias.">Via sizes</summary>
-        <ViaSizingGuide holeMm={viaDrill} ringMm={viaAnnularRing}>
-          <label class="flex items-center justify-between gap-2 text-xs font-medium text-slate-300" for="cad-via-drill">
-            <span>Via hole size (mm)<HelpTag label="About via hole size" tip="The diameter of the drilled hole, excluding the surrounding copper ring. This is not the outer via diameter." /></span>
-            <input id="cad-via-drill" aria-label="Via hole size (mm)" type="text" inputmode="decimal" value={viaDrillText} oninput={updateViaDrill} disabled={busy} class="w-24 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100 disabled:opacity-50" />
-          </label>
-          <label class="flex items-center justify-between gap-2 text-xs font-medium text-slate-300" for="cad-via-annular-ring">
-            <span>Annular ring width (mm)<HelpTag label="About annular ring width" tip="Copper width on one side of the hole. A 0.075 mm ring adds 0.15 mm to the via diameter, because it surrounds both sides." /></span>
-            <input id="cad-via-annular-ring" aria-label="Annular ring width (mm)" type="text" inputmode="decimal" value={viaAnnularRingText} oninput={updateViaAnnularRing} disabled={busy} class="w-24 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100 disabled:opacity-50" />
-          </label>
-        </ViaSizingGuide>
-        </details>
-        <label class="mt-3 flex items-center gap-2 text-xs text-slate-300">
-          <input type="checkbox" aria-label="Simplify collinear lines on import" title="Merge touching straight lines in the same coil and layer. Gaps are kept." checked={simplifyLines} disabled={busy} onchange={(event) => { simplifyLines = event.currentTarget.checked; schedulePreviewRefresh(); }} />
-          Simplify lines
-        </label>
         {#if !importSettingsValid}
           <p role="alert" class="mt-3 text-xs text-rose-200">Enter a positive trace width and a non-negative Z tolerance to import.</p>
         {/if}
       </section>
 
       {#if error}
-        <p role="alert" class="rounded-md border border-rose-500/50 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{error}</p>
+        <Notice level="error">{error}</Notice>
       {/if}
 
       {#if selectedPath && importFailed && error}
-        <label class="block max-w-xs text-xs font-medium text-slate-300" for="cad-retry-layer-count">
-          Copper layers for retry
-          <select id="cad-retry-layer-count" value={String(selectedLayers)} onchange={(event) => { selectedLayersOverride = Number(event.currentTarget.value); schedulePreviewRefresh(); }} disabled={busy} class="mt-1.5 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50">
-            {#each config.layerOptions as layer (layer)}<option value={layer}>{layer} layers</option>{/each}
-          </select>
-        </label>
+        <Field label="Copper layers for retry" for="cad-retry-layer-count">
+          <Select id="cad-retry-layer-count" value={selectedLayers} disabled={busy}
+            options={config.layerOptions.map((layer) => ({ value: layer, label: `${layer} layers` }))}
+            onChange={(layer) => { selectedLayersOverride = layer; schedulePreviewRefresh(); }} />
+        </Field>
       {/if}
 
       {#if imported}
@@ -529,32 +537,32 @@
     </div>
 
     <div class="flex shrink-0 flex-wrap items-center gap-3 border-t border-slate-700 px-4 py-2 text-xs text-slate-400">
-      <label class="flex items-center gap-2">DXF units
-        <select id="cad-units" aria-label="DXF units" bind:value={unitsToMm} onchange={schedulePreviewRefresh} disabled={busy} title="Auto reads the drawing's declared units and falls back to millimetres. Imported geometry is stored in millimetres." class="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200">
-          <option value="auto">Auto (detect)</option><option value="1">Millimetres</option><option value="25.4">Inches</option>
-        </select>
-      </label>
+      <div class="flex items-center gap-2" title="Auto reads the drawing's declared units and falls back to millimetres. Imported geometry is stored in millimetres.">
+        <label for="cad-units">DXF units</label>
+        <Select id="cad-units" ariaLabel="DXF units" class="w-32" value={unitsToMm} disabled={busy} options={DXF_UNITS}
+          onChange={(value) => { unitsToMm = value; schedulePreviewRefresh(); }} />
+      </div>
       {#if imported?.source_units_mm != null}<span data-testid="cad-detected-units" title="Units read from the DXF $INSUNITS header.">detected {imported.source_units_mm} mm/unit</span>{/if}
       {#if imported}<span>{imported.geometry.routing.segments.length} lines, {imported.geometry.routing.curves.length} arcs, {imported.geometry.routing.splines?.length ?? 0} splines, {imported.geometry.routing.vias.length} vias</span><span>{imported.geometry.layer_z_mm.length} copper layers</span>{/if}
     </div>
-    <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-5 py-3 md:px-7">
+    <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-4 py-3">
       <div class="flex flex-wrap gap-2">
-        <button type="button" onclick={onClose} disabled={busy} class="rounded-md px-3 py-2 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-100 disabled:opacity-50">Cancel</button>
+        <Button onclick={onClose} disabled={busy}>Cancel</Button>
         {#if existingGeometry}
-          <button type="button" onclick={useGeneratedGeometry} disabled={busy} class="rounded-md border border-amber-500/40 px-3 py-2 text-xs text-amber-200 hover:bg-amber-500/10 disabled:opacity-50">Use generated geometry</button>
+          <Button onclick={useGeneratedGeometry} disabled={busy}>Use generated geometry</Button>
         {/if}
       </div>
       <div class="flex flex-wrap justify-end gap-2">
         {#if imported && previewIsCurrent && viaSizingValid}
-          <button type="button" onclick={chooseCadFile} disabled={busy} class="rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">Choose another file…</button>
-          <button type="button" onclick={useImportedGeometry} disabled={busy} class="rounded-md border border-emerald-500/50 bg-emerald-600/30 px-4 py-2 text-xs font-medium text-emerald-100 hover:bg-emerald-500/40 disabled:opacity-50">Open with this geometry</button>
+          <Button onclick={chooseCadFile} disabled={busy}>Choose another file…</Button>
+          <Button variant="primary" onclick={useImportedGeometry} disabled={busy}>Open with this geometry</Button>
         {:else if selectedPath && importFailed && error && !refreshScheduled}
-          <button type="button" onclick={refreshPreview} disabled={busy || !importSettingsValid} class="rounded-md border border-sky-500/50 bg-sky-600/30 px-4 py-2 text-xs font-medium text-sky-100 hover:bg-sky-500/40 disabled:opacity-50">{busy ? "Retrying…" : "Retry import"}</button>
-          <button type="button" onclick={chooseCadFile} disabled={busy} class="rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50">Choose another file…</button>
+          <Button variant="primary" onclick={refreshPreview} disabled={busy || !importSettingsValid}>{busy ? "Retrying…" : "Retry import"}</Button>
+          <Button onclick={chooseCadFile} disabled={busy}>Choose another file…</Button>
         {:else if selectedPath}
-          {#if edited}<button type="button" onclick={refreshPreview} disabled={busy || !importSettingsValid} class="rounded-md border border-amber-500/40 px-3 py-2 text-xs text-amber-200">Reimport</button>{:else}<span role="status" class="px-3 py-2 text-xs text-slate-400">Updating preview…</span>{/if}
+          {#if edited}<Button onclick={refreshPreview} disabled={busy || !importSettingsValid}>Reimport</Button>{:else}<span role="status" class="px-3 py-2 text-xs text-slate-400">Updating preview…</span>{/if}
         {:else}
-          <button type="button" onclick={chooseCadFile} disabled={busy || !importSettingsValid} class="rounded-md border border-sky-500/50 bg-sky-600/30 px-4 py-2 text-xs font-medium text-sky-100 hover:bg-sky-500/40 disabled:opacity-50">{busy ? "Preparing preview…" : "Choose DXF…"}</button>
+          <Button variant="primary" onclick={chooseCadFile} disabled={busy || !importSettingsValid}>{busy ? "Preparing preview…" : "Choose DXF…"}</Button>
         {/if}
       </div>
     </footer>

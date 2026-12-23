@@ -8,7 +8,7 @@ const sections = [
   { name: "Magnets", heading: "magnets-heading" },
 ];
 
-test("magnet visualizer uses true scale and PCB layers heading sits below its divider", async ({ page }, testInfo) => {
+test("magnet visualizer uses true scale and the Backplane heading sits below its divider", async ({ page }, testInfo) => {
   await gotoDesignApp(page);
   const tools = page.getByRole("toolbar", { name: "Design side tools", exact: true });
   await tools.getByRole("button", { name: "Magnets", exact: true }).click();
@@ -42,10 +42,10 @@ test("magnet visualizer uses true scale and PCB layers heading sits below its di
   expect(await axisLength("Z")).toBeCloseTo(await axisLength("X"), 5);
   await page.screenshot({ path: testInfo.outputPath("magnet-visualizer.png") });
   await tools.getByRole("button", { name: "Stackup", exact: true }).click();
-  const copper = page.getByRole("region", { name: "PCB layers", exact: true });
-  const heading = copper.getByRole("heading", { name: "PCB layers", exact: true });
+  const backplane = page.getByRole("region", { name: "Backplane", exact: true });
+  const heading = backplane.getByRole("heading", { name: "Backplane", exact: true });
   await heading.scrollIntoViewIfNeeded();
-  expect((await heading.boundingBox())!.y - (await copper.boundingBox())!.y).toBeGreaterThanOrEqual(12);
+  expect((await heading.boundingBox())!.y - (await backplane.boundingBox())!.y).toBeGreaterThanOrEqual(12);
 });
 
 test("each design section has its own left-side button and panel", async ({ page }, testInfo) => {

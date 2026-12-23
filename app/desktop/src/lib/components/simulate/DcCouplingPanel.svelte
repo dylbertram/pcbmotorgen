@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Checkbox from "../ui/Checkbox.svelte";
+  import SelectSetting from "../ui/SelectSetting.svelte";
+  import Button from "../ui/Button.svelte";
   import { onMount, onDestroy, untrack } from "svelte";
   import type { ConfigStore } from "../../stores/config.svelte";
   import type { CadGeometry, LinearMotorConfig, DriveSettings } from "../../types";
@@ -129,43 +132,34 @@
         {#each capability.qualified_cases as entry (entry.case_id)}
           <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-700 px-2 py-1">
             <span class="text-slate-200">{entry.label}</span>
-            <button type="button" onclick={() => useDeclaration(entry)} disabled={busy || inspecting}
-              class="rounded border border-slate-600 px-2 py-0.5 hover:bg-slate-800 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">Use audited placement</button>
+            <Button onclick={() => useDeclaration(entry)} disabled={busy || inspecting}
+             >Use audited placement</Button>
           </li>
         {/each}
       </ul>
     </div>
   {/if}
   <div class="grid gap-3 sm:grid-cols-2">
-    <label class="flex items-center justify-between gap-2">Loop current (A)
-      <select bind:value={current} class="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-slate-100">
-        {#each [-0.5, -0.1, 0, 0.1, 0.5] as value (value)}<option {value}>{value}</option>{/each}
-      </select>
-    </label>
-    <label class="flex items-center justify-between gap-2">PM lateral offset (µm)
-      <select bind:value={offset} class="rounded border border-slate-600 bg-slate-800 px-2 py-1 text-slate-100">
-        {#each [-0.0001, 0, 0.0001] as value (value)}<option {value}>{value * 1e6}</option>{/each}
-      </select>
-    </label>
+    <SelectSetting label="Loop current (A)" options={[-0.5, -0.1, 0, 0.1, 0.5].map((value) => ({ value, label: String(value) }))}
+      value={current} onChange={(value) => (current = value)} />
+    <SelectSetting label="PM lateral offset (µm)" options={[-0.0001, 0, 0.0001].map((value) => ({ value, label: String(value * 1e6) }))}
+      value={offset} onChange={(value) => (offset = value)} />
   </div>
   <label class="block space-y-1">
     <span>Explicit material placement and finite return (JSON, SI units)</span>
     <textarea bind:value={declaration} rows="5" spellcheck="false" placeholder={'{"material_model": {...}, "return_geometry": {...}}'}
       class="w-full rounded border border-slate-600 bg-slate-950 p-2 font-mono text-xs text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"></textarea>
   </label>
-   <p class="text-slate-400">Provide the full explicit physical model and finite return. Copper is rebuilt from the active design, not this JSON. No automatic clearance correction or invented return. Source preparation alone does not qualify a force; unlisted designs still need complete refinement and magnetic qualification.</p>
-  <label class="flex items-start gap-2">
-    <input type="checkbox" bind:checked={acknowledged} class="mt-0.5" />
-    <span>I acknowledge this explicit physical material placement and finite return. This does not modify the saved design or approve corrections for other designs.</span>
-  </label>
+  <p class="text-slate-400">Provide the full explicit physical model and finite return. Copper is rebuilt from the active design, not this JSON. No automatic clearance correction or invented return. Source preparation alone does not qualify a force; unlisted designs still need complete refinement and magnetic qualification.</p>
+  <Checkbox bind:checked={acknowledged} label="I acknowledge this explicit physical material placement and finite return. This does not modify the saved design or approve corrections for other designs." />
   <div class="flex flex-wrap items-center gap-3">
-    <button type="button" disabled={(!capability.available && !capability.preparation_available) || !acknowledged || !declaration.trim() || busy || inspecting || !active} onclick={inspectDesign}
-      class="rounded border border-slate-600 px-3 py-1.5 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">Check this design</button>
-    <button type="button" disabled={!capability.available || !acknowledged || !declaration.trim() || busy || inspecting || !active || (applicability !== null && applicability.state !== "qualified")} onclick={() => calculate()}
-      class="rounded border border-emerald-600 px-3 py-1.5 text-emerald-200 hover:bg-emerald-950 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">Calculate static DC force</button>
+    <Button disabled={(!capability.available && !capability.preparation_available) || !acknowledged || !declaration.trim() || busy || inspecting || !active} onclick={inspectDesign}
+     >Check this design</Button>
+    <Button variant="primary" disabled={!capability.available || !acknowledged || !declaration.trim() || busy || inspecting || !active || (applicability !== null && applicability.state !== "qualified")} onclick={() => calculate()}
+     >Calculate static DC force</Button>
     {#if busy}
-      <button type="button" onclick={() => { void controller.cancel(); }} disabled={view.phase === "cancelling"}
-        class="rounded border border-slate-600 px-3 py-1.5 hover:bg-slate-800 disabled:opacity-40">Cancel DC job</button>
+      <Button onclick={() => { void controller.cancel(); }} disabled={view.phase === "cancelling"}
+       >Cancel DC job</Button>
       <p role="status" class="text-slate-400">{view.phase === "cancelling" ? "Waiting for the desktop worker to stop. No force is displayed." : operation === "preparation"
         ? "Preparing actual copper and a fresh current source. This separate job can take hours, stops at 14,400 s and remains unqualified for force."
         : "Calculating fresh fields. Qualified-design solves take about 1–2 minutes; the whole job is capped at 360 s."}</p>
@@ -190,9 +184,9 @@
       <p class="text-slate-400">Generated straight-trace designs only. CAD, fresh 1 V current, all local sections, independent current agreement and exact source export run serially. Estimated preparation: hours, with substantial design-dependent uncertainty. Hard limit: 4 hours and a sampled 13 GiB native-memory guard. Edits, tab departure and cancellation stop the owned job.</p>
       <p class="text-amber-200">This stage does not run the complete source refinements or magnetic qualification. It cannot register a case or return a force.</p>
       {#if capability.preparation_available}
-        <label class="flex items-start gap-2"><input type="checkbox" bind:checked={preparationAcknowledged} disabled={busy} class="mt-0.5" /><span>I confirm the separate 14,400 s preparation budget. Source completion will still require refinement and force qualification.</span></label>
-        <button type="button" disabled={!preparationAcknowledged || busy || inspecting || !active || cadGeometry !== null} onclick={() => calculate("preparation")}
-          class="rounded border border-slate-600 px-3 py-1.5 hover:bg-slate-800 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">Prepare current source</button>
+        <Checkbox bind:checked={preparationAcknowledged} disabled={busy} label="I confirm the separate 14,400 s preparation budget. Source completion will still require refinement and force qualification." />
+        <Button disabled={!preparationAcknowledged || busy || inspecting || !active || cadGeometry !== null} onclick={() => calculate("preparation")}
+         >Prepare current source</Button>
       {:else}<p class="text-slate-400">{capability.preparation_reason ?? "A separately pinned source-preparation worker must be configured on this host."}</p>{/if}
     </div>
   {/if}

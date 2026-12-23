@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Button from "../ui/Button.svelte";
+  import IconButton from "../ui/IconButton.svelte";
   import { GitMerge, Undo2 } from "@lucide/svelte";
   import type { CadGeometry } from "../../types";
   import type { CadSelectionTool } from "../../cad/cadSelectionTool.svelte";
@@ -81,11 +83,11 @@
 <div role="toolbar" aria-label={label} class="relative flex shrink-0 flex-col">
   <!-- The bottom rule stays after the editing boxes were removed; it is the
        line between the toolbar and the viewer. -->
-  <div class="flex flex-wrap items-start gap-2 border-b border-slate-700 {borderless ? 'bg-slate-900 py-1.5 pl-3 pr-1.5' : 'border-t p-2'}">
+  <div class="flex flex-wrap items-center gap-2 border-b border-slate-700 {borderless ? 'bg-slate-900 px-3 py-1.5' : 'border-t p-2'}">
   {#if geometry}
     <CadSelectionToolbar tool={selection} {geometry} disabled={disabled || !!spatialMeasure} onActivate={activateSelection} />
   {:else if onPrepareGeometry}
-    <button type="button" onclick={prepare} disabled={disabled || preparing || !!spatialMeasure} class="inline-flex h-8 shrink-0 items-center justify-center rounded border border-slate-700 bg-slate-800 px-4 text-xs text-slate-300 disabled:opacity-40" title={spatialMeasure ? "Switch to Top-down to edit segments" : "Create editable geometry to select and reassign segments. Edits stop following the routing settings."}>{preparing ? "Preparing segments…" : "Edit segments"}</button>
+    <Button class="h-8" onclick={prepare} disabled={disabled || preparing || !!spatialMeasure} title={spatialMeasure ? "Switch to Top-down to edit segments" : "Create editable geometry to select and reassign segments. Edits stop following the routing settings."}>{preparing ? "Preparing segments…" : "Edit segments"}</Button>
   {/if}
   {#if spatialMeasure}
     <PreviewMeasureToolbar measure={spatialMeasure} {disabled} spatial distanceMm={spatialMeasure.distanceMm} onToggle={() => { if (zoomWindow) onToggleZoomWindow?.(); selection.setMode("pan"); terminalTool?.cancel(); measure.mode = false; spatialMeasure?.toggleMode(); }} />
@@ -93,8 +95,8 @@
     <PreviewMeasureToolbar {measure} {disabled} onToggle={() => { if (zoomWindow) onToggleZoomWindow?.(); selection.setMode("pan"); terminalTool?.cancel(); measure.toggleMode(); }} />
   {/if}
   {#if onSimplify}
-    <button type="button" aria-label="Simplify lines" onclick={() => { selection.clear(); selection.setMode("pan"); onSimplify?.(); }} disabled={disabled || terminalTool?.active || !!spatialMeasure} class="icon-tool" title="Simplify lines: merge collinear lines in saved and exported geometry."><GitMerge size={16} aria-hidden="true" /></button>
-    {#if onUndoSimplify}<button type="button" aria-label="Undo simplify" onclick={() => { selection.clear(); onUndoSimplify?.(); }} disabled={disabled || terminalTool?.active || !!spatialMeasure} class="icon-tool" title="Undo line simplification."><Undo2 size={16} aria-hidden="true" /></button>{/if}
+    <IconButton size="lg" outlined label="Simplify lines" onclick={() => { selection.clear(); selection.setMode("pan"); onSimplify?.(); }} disabled={disabled || terminalTool?.active || !!spatialMeasure} title="Simplify lines: merge collinear lines in saved and exported geometry."><GitMerge size={16} aria-hidden="true" /></IconButton>
+    {#if onUndoSimplify}<IconButton size="lg" outlined label="Undo simplify" onclick={() => { selection.clear(); onUndoSimplify?.(); }} disabled={disabled || terminalTool?.active || !!spatialMeasure} title="Undo line simplification."><Undo2 size={16} aria-hidden="true" /></IconButton>{/if}
   {/if}
   {#if borderless}
     <span role="status" class="min-w-0 flex-1 self-center truncate text-xs text-slate-400" title={status}>{status}</span>
@@ -107,10 +109,3 @@
   </div>
   {/if}
 </div>
-
-<style>
-  .icon-tool { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; flex-shrink: 0; border: 1px solid rgb(var(--slate-700)); border-radius: .25rem; background: rgb(var(--slate-800)); color: rgb(var(--slate-300)); }
-  .icon-tool:hover { color: #6ee7b7; }
-  .icon-tool:disabled { opacity: .4; }
-  button:focus-visible { outline: 2px solid #34d399; outline-offset: 2px; }
-</style>

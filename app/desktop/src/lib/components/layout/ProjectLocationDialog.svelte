@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { Dialog } from "bits-ui";
+  import Field from "../ui/Field.svelte";
+  import ModalDialog from "../ui/ModalDialog.svelte";
+  import TextField from "../ui/TextField.svelte";
+  import Button from "../ui/Button.svelte";
   import { untrack } from "svelte";
   import { pickProjectDirectory } from "../../ipc/project";
   import type { ProjectStore } from "../../stores/project.svelte";
@@ -8,6 +11,7 @@
 
   let { projects, onClose }: { projects: ProjectStore; onClose: () => void } = $props();
   let open = $state(true);
+  const formId = $props.id();
   let name = $state(untrack(() => projects.fileName ?? projects.defaultFileName));
   let directory = $state<string | null>(untrack(() => projects.directory));
   let picking = $state(false);
@@ -48,34 +52,23 @@
   }
 </script>
 
-<Dialog.Root bind:open onOpenChange={(value) => { if (!value && !pending) onClose(); }}>
-  <Dialog.Portal>
-    <Dialog.Overlay class="fixed inset-0 z-[140] bg-slate-950/80 backdrop-blur-sm" />
-    <Dialog.Content
-      onOpenAutoFocus={(event) => event.preventDefault()}
-      onEscapeKeydown={(event) => { if (pending) event.preventDefault(); }}
-      onInteractOutside={(event) => { if (pending) event.preventDefault(); }}
-      class="fixed left-1/2 top-1/2 z-[141] w-[380px] max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-slate-600 bg-slate-900 p-5 text-sm text-slate-100 shadow-2xl focus:outline-none"
-    >
-      <Dialog.Title class="text-base font-semibold">Rename file</Dialog.Title>
-      <Dialog.Description class="mt-1 text-xs text-slate-400">Change the file name or move it to another folder.</Dialog.Description>
-      <form onsubmit={apply} class="mt-4 space-y-3" aria-label="File name and location">
-        <div class="grid grid-cols-[48px_minmax(0,1fr)] items-center gap-3">
-          <label for="project-name" class="text-right text-xs text-slate-400">Name:</label>
-          <input id="project-name" bind:value={name} {@attach selectName} disabled={pending} autocomplete="off" spellcheck="false" aria-invalid={error !== null} aria-describedby={error ? "project-location-error" : undefined} class="min-w-0 rounded-md border border-slate-600 bg-slate-950 px-2.5 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 disabled:opacity-50" />
-          <span class="text-right text-xs text-slate-400">Where:</span>
-          <button type="button" onclick={chooseFolder} disabled={pending} title={directory ?? "Choose a folder"} aria-label="Choose project folder" class="flex min-w-0 items-center gap-2 rounded-md border border-slate-600 bg-slate-800 px-2.5 py-2 text-left hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50">
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" class="shrink-0 text-sky-300"><path d="M2 6V4a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6Z" fill="currentColor" /></svg>
-            <span class="truncate">{folderName}</span>
-            <span aria-hidden="true" class="ml-auto text-slate-400">⌄</span>
-          </button>
-        </div>
-        {#if error}<p id="project-location-error" role="alert" class="text-xs text-red-300">{error}</p>{/if}
-        <div class="flex justify-end gap-2">
-          <Dialog.Close type="button" disabled={pending} class="rounded-md px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Cancel</Dialog.Close>
-          <button type="submit" disabled={pending} class="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:opacity-50">{pending ? "Working…" : projects.currentPath ? "Apply" : "Save"}</button>
-        </div>
-      </form>
-    </Dialog.Content>
-  </Dialog.Portal>
-</Dialog.Root>
+<ModalDialog bind:open {onClose} busy={pending} size="sm" title="Rename file" description="Change the file name or move it to another folder."
+  onOpenAutoFocus={(event) => event.preventDefault()}>
+  <form id={formId} onsubmit={apply} class="space-y-2" aria-label="File name and location">
+    <Field label="Name" for="project-name" wide>
+      <TextField id="project-name" bind:value={name} {@attach selectName} disabled={pending} autocomplete="off" spellcheck="false"
+        invalid={error !== null} aria-describedby={error ? "project-location-error" : undefined} />
+    </Field>
+    <Field label="Folder" wide>
+      <Button onclick={chooseFolder} disabled={pending} title={directory ?? "Choose a folder"} aria-label="Choose project folder" class="w-full !justify-start">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" class="shrink-0 text-sky-300"><path d="M2 6V4a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6Z" fill="currentColor" /></svg>
+        <span class="truncate">{folderName}</span>
+      </Button>
+    </Field>
+    {#if error}<p id="project-location-error" role="alert" class="text-xs text-rose-300">{error}</p>{/if}
+  </form>
+  {#snippet footer(close)}
+    <Button disabled={pending} onclick={close}>Cancel</Button>
+    <Button variant="primary" type="submit" form={formId} disabled={pending}>{pending ? "Working…" : projects.currentPath ? "Apply" : "Save"}</Button>
+  {/snippet}
+</ModalDialog>

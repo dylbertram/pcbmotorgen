@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { Dialog } from "bits-ui";
+  import Field from "../ui/Field.svelte";
+  import ModalDialog from "../ui/ModalDialog.svelte";
+  import Notice from "../ui/Notice.svelte";
+  import TextField from "../ui/TextField.svelte";
+  import Button from "../ui/Button.svelte";
   import type { ConfigStore } from "../../stores/config.svelte";
   import {
     openFileDialog,
     registerRoutingPlugin,
   } from "../../ipc";
-  import { lockDialogScroll } from "../../utils/pageScrollLock";
   import { baseName } from "../../utils/paths";
   import { errorMessage } from "../../utils/errorMessage";
   import PluginAuthoringGuideModal from "./PluginAuthoringGuideModal.svelte";
@@ -13,13 +16,13 @@
   let { config, onClose }: { config: ConfigStore; onClose: () => void } = $props();
 
   let open = $state(true);
+  const id = $props.id();
   let path = $state("");
   let name = $state("");
   let status = $state<"idle" | "loading" | "error">("idle");
   let message = $state("");
   // Bits parts bind `ref` with a `null` fallback — the binding variable must
   // not be `undefined` or Svelte rejects it (props_invalid_value).
-  let backdropRef: HTMLDivElement | null = $state(null);
 
   let guideOpen = $state(false);
 
@@ -98,125 +101,34 @@
     }
   }
 
-  $effect(() => {
-    if (backdropRef) return lockDialogScroll(backdropRef);
-  });
 </script>
 
-<Dialog.Root bind:open onOpenChange={(o) => { if (!o) onClose(); }}>
-  <Dialog.Portal>
-    <Dialog.Overlay
-      bind:ref={backdropRef}
-      class="fixed inset-0 z-50 bg-black/60"
-    />
-    <Dialog.Content
-      preventScroll={false}
-      aria-label="Load new generator"
-      class="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-slate-700 bg-slate-800 shadow-xl"
-    >
-      <!-- Header -->
-      <div class="flex items-center justify-between border-b border-slate-700 px-4 py-3">
-        <Dialog.Title class="text-sm font-semibold text-slate-100">Load new generator</Dialog.Title>
-        <Dialog.Close
-          disabled={status === "loading"}
-          aria-label="Close"
-          class="rounded-md px-2 py-1 text-slate-400 hover:text-slate-100 hover:bg-slate-700 text-sm transition-colors disabled:opacity-60"
-        >&times;</Dialog.Close>
+<ModalDialog bind:open {onClose} busy={status === "loading"} title="Load new generator">
+  <div class="space-y-3">
+    <Field label="Generator file" wide note="Python (.py) or a native plugin (.dylib, .so, .dll).">
+      <div class="flex items-center gap-2">
+        <span class="min-w-0 flex-1 truncate font-mono text-xs text-slate-300" title={path || ""}>{pathBasename || "No file selected"}</span>
+        <Button onclick={browse} disabled={status === "loading"}>Browse…</Button>
       </div>
-
-      <!-- Body -->
-      <div class="space-y-3 px-4 py-4">
-        <!-- File browser -->
-        <div>
-          <span class="block text-xs text-slate-400 mb-1">
-            Generator file
-            <span class="text-slate-600"> — .py or native plugin (.dylib / .so / .dll)</span>
-          </span>
-          <div class="flex items-center gap-2">
-            <span
-              class="flex-1 truncate rounded-md bg-slate-900 border border-slate-700 px-3 py-2 text-sm font-mono text-slate-400"
-              title={path || ""}
-            >
-              {pathBasename || "No file selected"}
-            </span>
-            <button
-              type="button"
-              onclick={browse}
-              disabled={status === "loading"}
-              class="shrink-0 rounded-md bg-slate-700 hover:bg-slate-600 disabled:opacity-60 px-3 py-2 text-sm font-semibold text-white transition-colors"
-            >
-              Browse…
-            </button>
-          </div>
-        </div>
-
-        {#if inferredKind}
-          <div class="flex items-center gap-2 text-[11px]">
-            <span
-              class="rounded px-1.5 py-0.5 font-semibold uppercase tracking-wider {inferredKind ===
-              'native'
-                ? 'bg-sky-500/20 text-sky-300'
-                : 'bg-amber-500/20 text-amber-300'}"
-            >
-              {KIND_LABEL[inferredKind]}
-            </span>
-            <span class="text-slate-500">inferred from file type</span>
-          </div>
-        {/if}
-
-        <!-- Pattern name -->
-        <label class="block">
-          <span class="block text-xs text-slate-400 mb-1">
-            Pattern name <span class="text-slate-600">(optional — defaults to plugin's own id)</span>
-          </span>
-          <input
-            type="text"
-            bind:value={name}
-            placeholder="e.g. my-braid"
-            spellcheck="false"
-            disabled={status === "loading"}
-            class="w-full rounded-md bg-slate-900 border border-slate-700 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:border-emerald-500 disabled:opacity-60"
-          />
-        </label>
-
-        {#if status === "error"}
-          <div class="rounded-md border border-rose-500/60 bg-rose-500/10 px-3 py-2 text-sm text-rose-200 whitespace-pre-wrap break-words">
-            {message}
-          </div>
-        {:else if status === "loading"}
-          <p class="text-xs text-slate-400 animate-pulse">Probing generator against the current layout…</p>
-        {/if}
-
-        <!-- Actions -->
-        <div class="flex items-center justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onclick={() => (guideOpen = true)}
-            aria-haspopup="dialog"
-            title="Open the plugin authoring guide bundled from the routing crate docs"
-            class="mr-auto rounded-md px-2 py-2 text-xs font-medium text-emerald-400 hover:text-emerald-300 hover:bg-slate-700 transition-colors"
-          >
-            How to write a plugin?
-          </button>
-          <Dialog.Close
-            disabled={status === "loading"}
-            class="rounded-md px-3 py-2 text-sm font-semibold text-slate-300 hover:text-slate-100 hover:bg-slate-700 transition-colors disabled:opacity-60"
-          >
-            Cancel
-          </Dialog.Close>
-          <button
-            type="button"
-            onclick={handleLoad}
-            disabled={status === "loading" || !path}
-            class="rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:cursor-not-allowed px-3 py-2 text-sm font-semibold text-white transition-colors"
-          >
-            {status === "loading" ? "Loading…" : "Load generator"}
-          </button>
-        </div>
-      </div>
-    </Dialog.Content>
-  </Dialog.Portal>
-</Dialog.Root>
+    </Field>
+    {#if inferredKind}
+      <p class="text-[11px] text-slate-400"><span class="font-medium text-slate-200">{KIND_LABEL[inferredKind]}</span>, inferred from the file type</p>
+    {/if}
+    <Field label="Pattern name" for="{id}-name" wide note="Optional. Defaults to the plugin's own id.">
+      <TextField id="{id}-name" type="text" mono bind:value={name} placeholder="e.g. my-braid" spellcheck="false" disabled={status === "loading"} />
+    </Field>
+    {#if status === "error"}
+      <Notice level="error" class="whitespace-pre-wrap break-words">{message}</Notice>
+    {:else if status === "loading"}
+      <p class="animate-pulse text-xs text-slate-400">Probing generator against the current layout…</p>
+    {/if}
+  </div>
+  {#snippet footer(close)}
+    <Button variant="link" onclick={() => (guideOpen = true)} aria-haspopup="dialog" title="Open the plugin authoring guide bundled from the routing crate docs" class="mr-auto">How to write a plugin?</Button>
+    <Button disabled={status === "loading"} onclick={close}>Cancel</Button>
+    <Button variant="primary" onclick={handleLoad} disabled={status === "loading" || !path}>{status === "loading" ? "Loading…" : "Load generator"}</Button>
+  {/snippet}
+</ModalDialog>
 
 <!-- A sibling dialog lets the guide handle Escape before the upload dialog. -->
 {#if guideOpen}

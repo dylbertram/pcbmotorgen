@@ -1,7 +1,11 @@
 import type { CadGeometry, LinearMotorConfig } from "../types";
 import { coilNamesWithPaths, phaseOf, PHASE_LABELS } from "./cadPhases";
+import { PointIndex } from "../geometry/pointIndex";
 import { splinePointAt } from "../geometry/curvePaths";
 import { coilsMissingEnds } from "./cadTerminals";
+
+/** How far a trace end may sit from a via centre and still connect. */
+const VIA_REACH_MM = 1e-6;
 
 /** Early UI checks. The backend repeats these before every motor workflow. */
 export function cadMappingProblems(g: CadGeometry, phases: number, minimumWidth: number): string[] {
@@ -29,6 +33,10 @@ export function cadMappingProblems(g: CadGeometry, phases: number, minimumWidth:
     if (!Number.isInteger(s.layer) || s.layer < 0 || s.layer >= g.layer_z_mm.length)
       problems.push(`Coil '${s.net}' refers to missing layer ${s.layer}.`);
   }
+  const traceEnds = new PointIndex<{ x: number; y: number; layer: number }>(VIA_REACH_MM);
+  for (const { net, layer, points } of endpoints) {
+    for (const { x, y } of points) traceEnds.add(net, x, y, { x, y, layer });
+  }
   g.routing.vias.forEach((v, i) => {
     if (v.from_layer === v.to_layer) problems.push(`Via ${i + 1} must connect distinct copper layers.`);
     for (const layer of [v.from_layer, v.to_layer]) {
@@ -38,8 +46,8 @@ export function cadMappingProblems(g: CadGeometry, phases: number, minimumWidth:
     // A through-hole barrel may join inner layers with unused outer stubs.
     const lo = Math.min(v.from_layer, v.to_layer);
     const hi = Math.max(v.from_layer, v.to_layer);
-    const landed = new Set(endpoints.filter((s) => s.net === v.net && s.layer >= lo && s.layer <= hi
-      && s.points.some((p) => Math.hypot(p.x - v.position.x, p.y - v.position.y) <= 1e-6)).map((s) => s.layer));
+    const landed = new Set(traceEnds.near(v.net, v.position.x, v.position.y).filter((end) => end.layer >= lo && end.layer <= hi
+      && Math.hypot(end.x - v.position.x, end.y - v.position.y) <= VIA_REACH_MM).map((end) => end.layer));
     if (landed.size < 2)
       problems.push(`Via ${i + 1} on coil '${v.net}' must connect trace endpoints on at least two distinct copper layers within its span.`);
   });

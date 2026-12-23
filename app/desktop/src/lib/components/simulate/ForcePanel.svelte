@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "../ui/Button.svelte";
   import type { ConfigStore } from "../../stores/config.svelte";
   import type { ForceSweepResult } from "../../types";
   import ForceSweepPlot from "./ForceSweepPlot.svelte";
@@ -23,7 +24,7 @@
   </div>
   <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-400">
     <span>At {config.max_current_a.toFixed(2)} A phase amplitude, {config.commutation === "max_thrust" ? "max-thrust commutation" : "phase A only"}.</span>
-    <button type="button" onclick={onOpenDriverCheck} disabled={!onOpenDriverCheck}
-      class="text-sky-300 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 disabled:opacity-40">Open driver calculator</button>
+    <Button variant="link" onclick={onOpenDriverCheck} disabled={!onOpenDriverCheck}
+     >Open driver calculator</Button>
   </div>
 </section>

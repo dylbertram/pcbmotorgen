@@ -25,14 +25,14 @@ function activeFileTab(page: Page) {
 async function openRenameModal(page: Page) {
   await activeFileTab(page).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
-  return page.getByRole("form", { name: "File name and location" });
+  return page.getByRole("dialog", { name: "Rename file", exact: true });
 }
 
 test("tab context menu Rename modal saves, renames and moves while keeping the unsaved draft", async ({ page }) => {
   await gotoDesignApp(page);
   const tab = activeFileTab(page);
   const form = await openRenameModal(page);
-  const name = form.getByLabel("Name:");
+  const name = form.getByLabel("Name", { exact: true });
   await expect(name).toBeFocused();
   await expect(name).toHaveValue("untitled.pmmotor");
   expect(await name.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([0, 8]);
@@ -76,8 +76,8 @@ test("cancel, Escape and clicking outside discard name and folder edits", async 
   const tab = activeFileTab(page);
   for (const action of ["cancel", "escape", "outside"]) {
     const form = await openRenameModal(page);
-    await expect(form.getByLabel("Name:")).toHaveValue("untitled.pmmotor");
-    await form.getByLabel("Name:").fill("Discard this");
+    await expect(form.getByLabel("Name", { exact: true })).toHaveValue("untitled.pmmotor");
+    await form.getByLabel("Name", { exact: true }).fill("Discard this");
     if (action === "cancel") await form.getByRole("button", { name: "Cancel", exact: true }).click();
     else if (action === "escape") await page.keyboard.press("Escape");
     else await page.mouse.click(5, 5);
@@ -91,10 +91,10 @@ test("invalid names, folder cancellation and file failures leave the modal open"
   await gotoDesignApp(page);
   const tab = activeFileTab(page);
   const form = await openRenameModal(page);
-  await form.getByLabel("Name:").fill("../Invalid");
+  await form.getByLabel("Name", { exact: true }).fill("../Invalid");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form.getByRole("alert")).toContainText("Enter a file name");
-  await form.getByLabel("Name:").fill("Valid");
+  await form.getByLabel("Name", { exact: true }).fill("Valid");
   await page.evaluate(() => (window as any).__cancelFolder = true);
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form).toBeVisible();
@@ -103,5 +103,5 @@ test("invalid names, folder cancellation and file failures leave the modal open"
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form.getByRole("alert")).toContainText("already exists");
   await expect(tab).toContainText("Untitled motor");
-  await expect(form.getByLabel("Name:")).toHaveValue("Valid");
+  await expect(form.getByLabel("Name", { exact: true })).toHaveValue("Valid");
 });

@@ -29,10 +29,10 @@ test("the phase waveform menu toggles the plotted curves without moving the move
   await expect(waveform).toBeVisible();
   await page.getByRole("tab", { name: "Force", exact: true }).click();
   await expect(waveform).toBeVisible();
-  await positionBar.getByRole("button", { name: "layers", exact: true }).click();
+  await positionBar.getByRole("button", { name: "Layers slider", exact: true }).click();
   await expect(waveform).toHaveCount(0);
   await expect.poll(menuItem).toEqual({ id: "view:waveform", checked: false, enabled: false });
-  await positionBar.getByRole("button", { name: "position", exact: true }).click();
+  await positionBar.getByRole("button", { name: "Position slider", exact: true }).click();
   await expect(waveform).toBeVisible();
   await workspace.getByRole("button", { name: "Close phase waveform" }).click();
   await expect.poll(async () => (await menuItem())?.checked).toBe(false);

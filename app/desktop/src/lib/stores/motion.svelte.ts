@@ -12,9 +12,8 @@
  *
  * Travel envelope (kata ab30): the RANGE endpoints and the rest phase come
  * EXCLUSIVELY from the backend — the `travel_envelope` Tauri command backed
- * by `pcbmotorgen_simulation::equilibrium::charge::travel_envelope_charge_based`
- * (charge-based endpoints clamped into the span-aware flush limits, kata
- * k5r5 + 5c7r). This store does NOT re-derive that
+ * by `pcbmotorgen_simulation::equilibrium::travel_envelope` (the physical
+ * magnet array flush with each end of the copper). This store does NOT re-derive that
  * math. Until a plausible envelope is installed — and whenever the
  * browser-dev placeholder mock is active — the bounds come from the shared
  * fixed PLACEHOLDER_TRAVEL_ENVELOPE (lib/simulation/travelEnvelopePlaceholder.ts) and the
@@ -38,7 +37,7 @@ const ENVELOPE_PLACEHOLDER_WARNING: Finding = {
   level: "warning",
   message:
     "Travel envelope unavailable — backend required. Showing the fixed " +
-    "placeholder envelope (reference pin 36–111 mm), which is not " +
+    "placeholder envelope (default design, 35.25–110.25 mm), which is not " +
     "derived from this configuration.",
 };
 

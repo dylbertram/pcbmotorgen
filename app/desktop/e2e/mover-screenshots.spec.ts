@@ -39,7 +39,7 @@ test("capture the mover at the min and max travel endpoints", async ({
   ).toBeVisible({ timeout: 10_000 });
 
   // Wait for the debounced preview/envelope stream to settle. The
-  // placeholder envelope (36 → 111 mm at defaults) gives the 75 mm sweep
+  // placeholder envelope (35.25 → 110.25 mm at defaults) gives the 75 mm sweep
   // the readout prints — the readout pins below carry the assertion.
   const readout = page.locator(READOUT).first();
   await expect.poll(async () => Number(await slider.getAttribute("aria-valuemax")) - Number(await slider.getAttribute("aria-valuemin"))).toBe(75);
@@ -76,9 +76,9 @@ test("capture the mover at the min and max travel endpoints", async ({
     });
   };
 
-  // Frontend defaults with the placeholder envelope (36 → 111 mm), span
-  // 70.5 mm (physical outer-edge span) → strip 0.8 → 71.3 mm at min,
-  // 75.8 → 146.3 mm at max — readout = array centre ± span / 2.
-  await shoot("min", "0.8 – 71.3 mm");
-  await shoot("max", "75.8 – 146.3 mm");
+  // Frontend defaults with the placeholder envelope (35.25 → 110.25 mm), span
+  // 70.5 mm (physical outer-edge span) → strip 0 → 70.5 mm at min,
+  // 75 → 145.5 mm at max — readout = array centre ± span / 2.
+  await shoot("min", "0.0 – 70.5 mm");
+  await shoot("max", "75.0 – 145.5 mm");
 });

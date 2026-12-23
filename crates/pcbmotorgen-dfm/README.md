@@ -24,7 +24,10 @@ The crate owns:
   the same-layer clearance checks (against segments and each other, and as
   via-pad clearance targets), and `io_pads[]` are checked against
   different-net copper / other pads on the layers they declare
-  (`io_pad_clearance`). Violations are **diagnostics only** — reported, never
+  (`io_pad_clearance`). Arcs and splines are checked as fitted chords. Every
+  pair is covered, and copper that cannot be checked is reported as
+  `not_checked`, so an empty result means the layout is clear. The declared
+  star junction may join its phases. Violations are **diagnostics only** — reported, never
   used to silently alter geometry.
 
 The strict-shape validator (bounds / finite / degenerate / continuity) is wire

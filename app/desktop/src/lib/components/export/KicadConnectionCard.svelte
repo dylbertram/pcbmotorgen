@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "../ui/Button.svelte";
   import type { KicadConnection, BoardDiagnostics } from "../../types";
 
   let {
@@ -36,7 +37,7 @@
       {/if}
     </div>
   {:else if connection && !connection.connected}
-    <div class="text-xs text-slate-500">
+    <div class="text-xs text-slate-400">
       No KiCad board open. Connect to a running KiCad 10 instance to write coils.
     </div>
   {/if}
@@ -56,7 +57,7 @@
             × {diagnostics.board_y_min_mm.toFixed(1)}…{diagnostics.board_y_max_mm.toFixed(1)} mm
           </span><br />
         {:else}
-          edge cuts: <span class="text-slate-500">(not yet queryable in KiCad 10 IPC)</span><br />
+          edge cuts: <span class="text-slate-400">(not yet queryable in KiCad 10 IPC)</span><br />
         {/if}
         net_classes: <span class="text-slate-200">{diagnostics.available_net_classes.length}</span>
       </div>
@@ -65,22 +66,18 @@
 
   <!-- Connection action buttons -->
   <div class="flex flex-wrap items-center gap-2">
-    <button
-      type="button"
+    <Button
       onclick={onConnect}
       disabled={connecting}
-      class="rounded-md border border-slate-600 bg-slate-700/60 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-slate-600/60 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {connecting ? "Connecting…" : connected ? "Reconnect" : "Connect to KiCad"}
-    </button>
+    </Button>
 
-    <button
-      type="button"
+    <Button
       onclick={onRefresh}
       disabled={refreshingDiag}
-      class="rounded-md border border-slate-600 bg-slate-700/60 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-slate-600/60 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {refreshingDiag ? "Refreshing…" : "Refresh Diagnostics"}
-    </button>
+    </Button>
   </div>
 </div>

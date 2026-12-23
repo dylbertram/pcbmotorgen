@@ -42,3 +42,8 @@ rayon = "1.10"
 # Serialization (shared across crates)
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["float_roundtrip"] }
+
+# Field previews evaluate over 100 million source/point pairs. Without this,
+# debug builds take about 10 s for what a release build does in 0.1 s.
+[profile.dev.package.pcbmotorgen-simulation]
+opt-level = 3

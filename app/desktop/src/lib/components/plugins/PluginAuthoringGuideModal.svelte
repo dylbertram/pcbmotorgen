@@ -1,8 +1,6 @@
 <script lang="ts">
-  import { Dialog } from "bits-ui";
+  import ModalDialog from "../ui/ModalDialog.svelte";
   import { GUIDE_TABS } from "../../guide/docs";
-  import { lockDialogScroll } from "../../utils/pageScrollLock";
-  import Separator from "../ui/Separator.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -10,8 +8,6 @@
   let activeTabId = $state(GUIDE_TABS[0]?.id ?? "authoring");
   // Bits parts bind `ref` with a `null` fallback — the binding variables
   // must not be `undefined` or Svelte rejects it (props_invalid_value).
-  let backdropRef: HTMLDivElement | null = $state(null);
-  let panelRef: HTMLDivElement | null = $state(null);
 
   const activeTab = $derived(
     GUIDE_TABS.find((tab) => tab.id === activeTabId) ?? GUIDE_TABS[0],
@@ -22,83 +18,50 @@
   }
 
   // The guide panel can scroll while both dialogs keep the page locked.
-  $effect(() => {
-    if (backdropRef) return lockDialogScroll(backdropRef, panelRef);
-  });
 </script>
 
-<!-- Guide dialog — stacked above the upload panel (z-[60] > z-50).
-     Escape closes only this topmost dialog: Bits UI tracks dialog layers
-     globally, so the upload panel underneath stays open. -->
-<Dialog.Root bind:open onOpenChange={(o) => { if (!o) onClose(); }}>
-  <Dialog.Portal>
-    <Dialog.Overlay bind:ref={backdropRef} class="fixed inset-0 z-[60] bg-black/70" />
-    <Dialog.Content
-      bind:ref={panelRef}
-      preventScroll={false}
-      aria-label="How to write a routing plugin"
-      class="fixed left-1/2 top-1/2 z-[60] flex max-h-[85vh] w-full max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-800 shadow-xl"
-    >
-      <!-- Header -->
-      <div class="flex items-center justify-between border-b border-slate-700 px-4 py-3">
-        <Dialog.Title class="text-sm font-semibold text-slate-100">
-          How to write a routing plugin
-        </Dialog.Title>
-        <Dialog.Close
-          aria-label="Close"
-          class="rounded-md px-2 py-1 text-sm text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-100"
-        >
-          &times;
-        </Dialog.Close>
-      </div>
-
-      <!-- Tabs -->
-      <div
-        role="tablist"
-        aria-label="Guide sections"
-        class="flex gap-1 overflow-x-auto border-b border-slate-700 px-3 pt-2"
+<!-- Escape closes only this topmost dialog: Bits UI tracks dialog layers
+     globally, so the upload dialog underneath stays open. -->
+<ModalDialog bind:open {onClose} closable size="lg" flush zIndex={160} title="How to write a routing plugin">
+  <!-- Tabs -->
+  <div
+    role="tablist"
+    aria-label="Guide sections"
+    class="flex gap-1 overflow-x-auto border-b border-slate-700 px-3 pt-2"
+  >
+    {#each GUIDE_TABS as tab (tab.id)}
+      <button
+        type="button"
+        role="tab"
+        id="guide-tab-{tab.id}"
+        aria-selected={tab.id === activeTabId}
+        aria-controls="guide-panel"
+        onclick={() => selectTab(tab.id)}
+        class="whitespace-nowrap rounded-t-md border-b-2 px-3 py-2 text-xs font-semibold transition-colors
+          {tab.id === activeTabId
+          ? 'border-emerald-500 text-emerald-300'
+          : 'border-transparent text-slate-400 hover:text-slate-100'}"
       >
-        {#each GUIDE_TABS as tab (tab.id)}
-          <button
-            type="button"
-            role="tab"
-            id="guide-tab-{tab.id}"
-            aria-selected={tab.id === activeTabId}
-            aria-controls="guide-panel"
-            onclick={() => selectTab(tab.id)}
-            class="whitespace-nowrap rounded-t-md border-b-2 px-3 py-2 text-xs font-semibold transition-colors
-              {tab.id === activeTabId
-              ? 'border-emerald-500 text-emerald-300'
-              : 'border-transparent text-slate-400 hover:text-slate-100'}"
-          >
-            {tab.label}
-          </button>
-        {/each}
-      </div>
+        {tab.label}
+      </button>
+    {/each}
+  </div>
 
-      <!-- Scrollable guide body -->
-      <div
-        id="guide-panel"
-        role="tabpanel"
-        aria-labelledby="guide-tab-{activeTab?.id ?? 'authoring'}"
-        class="guide-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"
-      >
-        {@html activeTab?.html ?? ""}
-      </div>
-
-      <!-- Footer note -->
-      <Separator />
-      <div
-        class="px-4 py-2 text-[10px] text-slate-500"
-        role="note"
-      >
-        Bundled at build time from
-        <code class="text-slate-400">crates/pcbmotorgen-routing/docs</code>
-        — the same documents that define the plugin contract.
-      </div>
-    </Dialog.Content>
-  </Dialog.Portal>
-</Dialog.Root>
+  <!-- Scrollable guide body -->
+  <div
+    id="guide-panel"
+    role="tabpanel"
+    aria-labelledby="guide-tab-{activeTab?.id ?? 'authoring'}"
+    class="guide-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"
+  >
+    {@html activeTab?.html ?? ""}
+  </div>
+  {#snippet footer()}
+    <p class="mr-auto text-[11px] text-slate-400" role="note">
+      Bundled at build time from <code>crates/pcbmotorgen-routing/docs</code>, the same documents that define the plugin contract.
+    </p>
+  {/snippet}
+</ModalDialog>
 
 <style>
   /*

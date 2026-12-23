@@ -1,7 +1,5 @@
 //! Optional `--metadata` fetch for Python runners.
 
-use std::process::{Command, Stdio};
-
 use crate::pattern::PatternParameter;
 
 /// Fetch a Python runner's metadata by invoking it with `--metadata`.
@@ -12,14 +10,7 @@ use crate::pattern::PatternParameter;
 /// returned so the caller can fall back to defaults — a missing optional
 /// metadata block is never fatal.
 pub fn python_metadata(script: &std::path::Path) -> Result<Option<RunnerMeta>, String> {
-    let output = Command::new("python3")
-        .arg(script)
-        .arg("--metadata")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| format!("failed to run {}: {e}", script.display()))?;
+    let output = super::runner::run_script(script, &["--metadata"], b"", std::time::Duration::from_secs(10))?;
 
     if !output.status.success() {
         return Ok(None);

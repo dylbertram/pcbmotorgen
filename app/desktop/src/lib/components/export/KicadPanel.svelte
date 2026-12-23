@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Notice from "../ui/Notice.svelte";
   import {
     connectKicad,
     writeCoilsToBoard,
@@ -82,13 +83,12 @@
   // so it cannot silently carry across a different design.
   let overrideDrc = $derived(acknowledgedDrcLayoutKey === drcLayoutKey);
 
-  function handleDrcOverrideChange(event: Event): void {
-    const checked = (event.currentTarget as HTMLInputElement).checked;
+  function handleDrcOverrideChange(checked: boolean): void {
     acknowledgedDrcLayoutKey = checked ? drcLayoutKey : null;
   }
 
-  function handleToggleDryRun(event: Event): void {
-    dryRun = (event.currentTarget as HTMLInputElement).checked;
+  function handleToggleDryRun(checked: boolean): void {
+    dryRun = checked;
   }
 
   /**
@@ -247,13 +247,13 @@
 
 <div class="rounded-lg bg-slate-800/40 border border-slate-700 p-4 space-y-3">
   <div class="flex items-center justify-between">
-    <h3 class="text-sm font-semibold text-slate-200 border-b border-slate-700 pb-1 flex-1">
+    <h3 class="text-sm font-semibold text-slate-200">
       KiCad Board Writer
     </h3>
     <!-- Connection status dot -->
     <div class="flex items-center gap-2 text-xs ml-3">
       <span
-        class="inline-block h-3 w-3 rounded-full {connected
+        class="inline-block size-2 rounded-full {connected
           ? 'bg-emerald-400'
           : 'bg-rose-500'}"
       ></span>
@@ -305,12 +305,8 @@
 
   <!-- Error banner -->
   {#if error}
-    <div
-      class="rounded-md border border-rose-500/60 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
-      role="alert"
-      aria-live="assertive"
-    >
+    <Notice level="error">
       <span class="font-semibold">Error:</span> {error}
-    </div>
+    </Notice>
   {/if}
 </div>

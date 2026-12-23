@@ -5,6 +5,7 @@
 //! single point that resolves a pattern `id` → concrete [`RoutingPattern`].
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use crate::pattern::RoutingPattern;
 
@@ -14,7 +15,7 @@ pub use crate::error::RoutingErrorKind;
 /// A registry of loadable routing patterns keyed by pattern id.
 #[derive(Default)]
 pub struct RoutingRegistry {
-    patterns: BTreeMap<String, Box<dyn RoutingPattern>>,
+    patterns: BTreeMap<String, Arc<dyn RoutingPattern>>,
 }
 
 impl RoutingRegistry {
@@ -25,13 +26,13 @@ impl RoutingRegistry {
     /// Register a pattern; replaces any existing pattern with the same id.
     pub fn register(&mut self, pattern: impl RoutingPattern + 'static) {
         let id = pattern.id().to_string();
-        self.patterns.insert(id, Box::new(pattern));
+        self.patterns.insert(id, Arc::new(pattern));
     }
 
     /// Register a boxed pattern.
     pub fn register_boxed(&mut self, pattern: Box<dyn RoutingPattern>) {
         let id = pattern.id().to_string();
-        self.patterns.insert(id, pattern);
+        self.patterns.insert(id, pattern.into());
     }
 
     /// Remove a pattern by id. Returns true if a pattern was removed.
@@ -42,6 +43,11 @@ impl RoutingRegistry {
     /// Look up a pattern by id.
     pub fn get(&self, id: &str) -> Option<&dyn RoutingPattern> {
         self.patterns.get(id).map(|p| p.as_ref())
+    }
+
+    /// Look up a pattern that stays usable after the registry is released.
+    pub fn get_shared(&self, id: &str) -> Option<Arc<dyn RoutingPattern>> {
+        self.patterns.get(id).cloned()
     }
 
     /// Is a pattern with this id registered?

@@ -606,8 +606,9 @@ It reports design-rule violations against the configured widths:
 
 Violations are surfaced as `InterferenceViolation { layer, net_a, net_b, kind,
 gap_mm, message }` and are **diagnostics only** — they are reported, never used
-to silently alter geometry. The check is bounded (200k pair comparisons) to
-avoid runaway behavior on pathological inputs. Callers run it downstream of
+to silently alter geometry. Every pair of copper
+items is covered. Arcs and splines are checked as fitted chords; copper that
+cannot be checked is reported with kind `not_checked`. Callers run it downstream of
 generation (the app's `check_coil_interference` command), never inside the
 generator — any routing is allowed; DFM is reported later.
 

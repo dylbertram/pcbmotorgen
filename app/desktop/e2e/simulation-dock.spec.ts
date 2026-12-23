@@ -204,7 +204,7 @@ test("copper weights belong to Stackup and via plating stays with Routing via si
   await selectPanel(page, "Routing");
   const routing = page.getByRole("dialog", { name: "Routing", exact: true });
   await expect(routing.getByRole("combobox", { name: /layer copper weight/ })).toHaveCount(0);
-  const vias = routing.getByRole("figure", { name: "Via sizing guide", exact: true });
+  const vias = routing.getByRole("region", { name: "Vias", exact: true });
   await expect(vias.getByRole("spinbutton", { name: "Via hole size (mm)", exact: true })).toBeVisible();
   await expect(vias.getByRole("spinbutton", { name: "Annular ring width (mm)", exact: true })).toBeVisible();
   const plating = vias.getByRole("spinbutton", { name: "Via plating thickness (µm)", exact: true });

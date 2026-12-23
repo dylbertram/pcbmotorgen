@@ -2,15 +2,16 @@ import type { TravelEnvelopeDto } from "../types";
 
 /**
  * Fixed UI placeholder, not a configuration-derived travel envelope. These
- * reference values (12 magnets, 12 mm electrical period, 0–147 mm copper)
+ * values match the default design (12 magnets of 4.5 mm, 12 mm electrical
+ * period, 145.5 mm of copper) and
  * keep the preview usable until the native backend responds. They are not
- * valid for other configurations or a physical flush envelope. MotionStore
+ * valid for other configurations. MotionStore
  * must surface its unavailable warning whenever this is active. Actual
  * envelope calculation belongs to the native travel_envelope command.
  */
 export const PLACEHOLDER_TRAVEL_ENVELOPE: TravelEnvelopeDto = {
-  min_position_m: 0.036,
-  max_position_m: 0.111,
+  min_position_m: 0.035_25,
+  max_position_m: 0.110_25,
   rest_phase_m: 0.01,
   electrical_period_m: 0.012,
 };

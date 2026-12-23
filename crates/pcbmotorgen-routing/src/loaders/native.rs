@@ -37,8 +37,10 @@ pub const PLUGIN_API_VERSION: u32 = 3;
 /// A loaded native plugin, keeping its backing library alive for the lifetime
 /// of the pattern.
 pub struct NativePlugin {
-    _lib: Arc<Library>,
+    // Fields drop in order: the pattern's code lives in the library, so the
+    // pattern must go first.
     pattern: Box<dyn RoutingPattern>,
+    _lib: Arc<Library>,
 }
 
 impl NativePlugin {

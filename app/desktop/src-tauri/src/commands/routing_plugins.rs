@@ -104,29 +104,38 @@ pub async fn register_routing_plugin(
 /// without crashing the app.
 #[tauri::command]
 pub async fn load_installed_plugins(app: tauri::AppHandle) -> Result<Vec<String>, String> {
-    let installed = crate::plugins::list_plugins(&app);
-    let mut errors = Vec::new();
-    for p in installed {
-        let stored = p.stored_path(&app)?;
-        let probe = get_probe_config();
-        let res = match p.kind.as_str() {
-            "native" => pcbmotorgen_routing::register_native_plugin(&stored, &probe.routing_context()),
-            "python" => {
-                pcbmotorgen_routing::register_python_runner(&stored, &probe.routing_context(), Some(&p.id))
+    // Each Python plugin starts a process, so keep this off the async workers.
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut errors = Vec::new();
+        let installed = crate::plugins::list_plugins(&app).unwrap_or_else(|e| {
+            errors.push(e);
+            Vec::new()
+        });
+        for p in installed {
+            let stored = p.stored_path(&app)?;
+            let probe = get_probe_config();
+            let res = match p.kind.as_str() {
+                "native" => pcbmotorgen_routing::register_native_plugin(&stored, &probe.routing_context()),
+                "python" => {
+                    pcbmotorgen_routing::register_python_runner(&stored, &probe.routing_context(), Some(&p.id))
+                }
+                _ => Err(format!("unknown stored plugin kind {}", p.kind)),
+            };
+            if let Err(e) = res {
+                errors.push(format!("{}: {e}", p.id));
             }
-            _ => Err(format!("unknown stored plugin kind {}", p.kind)),
-        };
-        if let Err(e) = res {
-            errors.push(format!("{}: {e}", p.id));
         }
-    }
-    Ok(errors)
+        Ok(errors)
+    })
+    .await
+    .map_err(|e| format!("load_installed_plugins worker failed: {e}"))?
 }
 
 /// List installed plugins (persistent store) with their metadata.
 #[tauri::command]
 pub async fn list_installed_plugins(app: tauri::AppHandle) -> Vec<InstalledPluginIpc> {
     crate::plugins::list_plugins(&app)
+        .unwrap_or_default()
         .into_iter()
         .map(|p| InstalledPluginIpc {
             id: p.id,

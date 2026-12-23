@@ -9,6 +9,8 @@
   preventScroll stays disabled. Escape first cancels an active edit command.
 -->
 <script lang="ts">
+  import IconButton from "../ui/IconButton.svelte";
+  import Segmented from "../ui/Segmented.svelte";
   import { X } from "@lucide/svelte";
   import type { ConfigStore } from "../../stores/config.svelte";
   import type { MotionStore } from "../../stores/motion.svelte";
@@ -354,23 +356,18 @@
         <!-- Position controls share the MotionStore with the inline preview.
              The phase-waveform popover is anchored above this box. -->
         <div bind:clientHeight={view.positionBarHeight}
-          class={["position-bar absolute bottom-16 z-20 w-[min(420px,calc(100%-4rem))] flex-col gap-2", (!sensor || drawingWidth >= 650) && "lg:bottom-3", (sensor ? drawingWidth >= 255 : positionBarVisible) ? "flex" : "hidden", { "terminal-position-bar": terminalPanelOpen }]}
+          class={["position-bar absolute bottom-16 z-20 w-[min(420px,calc(100%-4rem))] flex-col gap-2", drawingWidth >= 650 && "lg:bottom-3", (sensor ? drawingWidth >= 255 : positionBarVisible) ? "flex" : "hidden", { "terminal-position-bar": terminalPanelOpen }]}
           style:left={`${leftDockWidth + 8}px`} style:max-width={`calc(100% - ${leftDockWidth + dockWidth + 60}px)`}>
           {#if canShowWaveform && view.showWaveform}
             <div role="dialog" aria-label="Phase waveform" class="relative bg-slate-900/95">
-              <button type="button" aria-label="Close phase waveform"
-                class="absolute right-1 top-1 z-10 rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                onclick={() => { view.showWaveform = false; }}><X size={16} aria-hidden="true" /></button>
+              <IconButton label="Close phase waveform" class="absolute right-1 top-1 z-10" onclick={() => { view.showWaveform = false; }}><X size={16} aria-hidden="true" /></IconButton>
               <HoldingForceChart {config} {motion} />
             </div>
           {/if}
           <div class="rounded-md border border-slate-700 bg-slate-900/95 p-3">
             {#if !sensor}
-            <div role="group" aria-label="Position bar mode" class="mb-2 flex items-center gap-2 text-xs text-slate-500">
-              <button type="button" aria-pressed={view.positionBarMode === "position"} onclick={() => { view.positionBarMode = "position"; }} class="rounded text-slate-400 hover:text-slate-100 aria-pressed:font-semibold aria-pressed:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">position</button>
-              <span aria-hidden="true">|</span>
-              <button type="button" aria-pressed={view.positionBarMode === "layers"} onclick={() => { view.positionBarMode = "layers"; }} class="rounded text-slate-400 hover:text-slate-100 aria-pressed:font-semibold aria-pressed:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">layers</button>
-            </div>
+            <Segmented label="Position bar mode" class="mb-2" value={view.positionBarMode} onChange={(mode) => (view.positionBarMode = mode)}
+              options={[{ value: "position", label: "Position", ariaLabel: "Position slider" }, { value: "layers", label: "Layers", ariaLabel: "Layers slider" }]} />
             {/if}
           {#if sensor || view.positionBarMode === "layers"}
               <PreviewLayerSlider {view} layers={importedGeometry ? importedGeometry.layer_z_mm.map((_, idx) => ({ idx })) : uniqueLayers} onSelect={(layer) => { if (layer !== null && terminalTool?.active) terminalTool.chooseLayer(layer); view.phaseVisibility = []; }} />

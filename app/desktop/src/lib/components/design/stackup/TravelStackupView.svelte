@@ -151,7 +151,7 @@
 </script>
 
 <div class="min-w-0">
-  <div class="text-[10px] uppercase tracking-wider text-slate-500 mb-1">
+  <div class="mb-1 text-[11px] text-slate-400">
     Front view (Y–Z)
   </div>
   <svg viewBox="0 0 {ORTHO_W} {ORTHO_H}" class="w-full h-auto"

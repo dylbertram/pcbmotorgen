@@ -1,3 +1,4 @@
+import { extent } from "../utils/extent";
 import type { CadGeometry, CoilPathDto, CoilSegmentDto, CoilArcDto } from "../types";
 
 /** Filter scene keys, never rebuild/reindex geometry used by native heat maps. */
@@ -18,12 +19,12 @@ export function previewCopperKeys(
     const curves = arcs.get(phaseLayer) ?? phase.corner_arcs ?? [];
     // Preview coordinates are in metres; CAD geometry is in millimetres.
     const previewPointKey = (p: readonly number[]) => pointKey(p[0] * 1000, p[1] * 1000);
-    const xs = visible.flatMap(s => [s.start[0] * 1000, s.end[0] * 1000]);
+    const [minX, maxX] = extent(visible.flatMap(s => [s.start[0] * 1000, s.end[0] * 1000]));
     allowed.set(`${phase.phase_name}:${phase.layer_idx}`, {
       lines: new Set(visible.map(s => lineKey(previewPointKey(s.start), previewPointKey(s.end)))),
       arcs: new Set(curves.map(s => `${lineKey(previewPointKey(s.start), previewPointKey(s.end))}:${previewPointKey(s.mid)}`)),
-      minX: Math.min(...xs),
-      maxX: Math.max(...xs),
+      minX,
+      maxX,
     });
   }
   geometry.routing.segments.forEach((segment, i) => {

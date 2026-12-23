@@ -1,9 +1,15 @@
 <script lang="ts">
+  import Checkbox from "../ui/Checkbox.svelte";
+  import Field from "../ui/Field.svelte";
+  import Notice from "../ui/Notice.svelte";
+  import TextField from "../ui/TextField.svelte";
+  import Button from "../ui/Button.svelte";
   import type { DriverSpec } from "../../types";
   import { DRIVER_PRESETS } from "../../types";
   import { driverValidationError } from "../../driver/driverLibrary";
   import { driverLibrary } from "../../driver/driverLibraryStore.svelte";
   import AddDriverModal from "./AddDriverModal.svelte";
+  const id = $props.id();
 
   let { disabled = false }: { disabled?: boolean } = $props();
 
@@ -27,7 +33,6 @@
   let error = $state<string | null>(null);
   let adding = $state(false);
 
-  const field = "w-24 shrink-0 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-right text-xs tabular-nums focus:border-emerald-500 focus:outline-none";
 
   function toDraft(driver: DriverSpec): DriverDraft {
     return {
@@ -97,13 +102,11 @@
     <p class="text-xs leading-relaxed text-slate-400">
       Saved drivers are shared with Driver settings and the driver calculator.
     </p>
-    <button
-      type="button"
+    <Button
       onclick={() => (adding = true)}
-      class="shrink-0 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-50"
     >
       Add driver…
-    </button>
+    </Button>
   </div>
   <p class="mb-3 mt-1 text-xs leading-relaxed text-slate-400">
     Bundled drivers can be edited or removed. Choose a driver in Driver settings or the calculator.
@@ -117,54 +120,38 @@
     {#each driverLibrary.drivers as driver, index (index)}
       <li class="rounded-md border border-slate-700 bg-slate-800/40 p-3">
         {#if editingIndex === index && draft}
-          <div class="grid grid-cols-2 gap-x-3 gap-y-2">
-            <label class="col-span-2 text-xs text-slate-300">Name
-              <input bind:value={draft.name} maxlength={100} aria-label="Driver name" class="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none" />
-            </label>
-            <label class="text-xs text-slate-300">Min supply (V)
-              <input type="number" min="0" step="any" bind:value={draft.min_supply_v} aria-label="Driver minimum supply (V)" class={field} />
-            </label>
-            <label class="text-xs text-slate-300">Max supply (V)
-              <input type="number" min="0.001" step="any" bind:value={draft.max_supply_v} aria-label="Driver maximum supply (V)" class={field} />
-            </label>
-            <label class="text-xs text-slate-300">Peak / OCP (A)
-              <input type="number" min="0.001" step="any" bind:value={draft.peak_current_a} aria-label="Driver peak current (A)" class={field} />
-            </label>
-            <label class="text-xs text-slate-300">Continuous (A RMS)
-              <input type="number" min="0.001" step="any" bind:value={draft.continuous_rms_a} aria-label="Driver continuous current (A RMS)" class={field} />
-            </label>
-            <label class="text-xs text-slate-300">R_DS(on) HS+LS (mΩ)
-              <input type="number" min="0" step="any" bind:value={draft.rds_on_mohm} aria-label="Driver on-resistance (mΩ)" class={field} />
-            </label>
-            <label class="text-xs text-slate-300">Max PWM (kHz)
-              <input type="number" min="0.001" step="any" bind:value={draft.max_pwm_khz} aria-label="Driver maximum PWM frequency (kHz)" class={field} />
-            </label>
-            <label class="col-span-2 flex items-start gap-2 text-xs text-slate-300">
-              <input type="checkbox" bind:checked={draft.supports_delta} class="mt-0.5 accent-emerald-500" />
-              <span>Built-in delta handling
-                <span class="mt-1 block text-[11px] text-slate-400">Enable only when the driver/controller documentation confirms support. Delta electrical analysis is not yet available in this app.</span>
-              </span>
-            </label>
+          <div class="space-y-2">
+            <Field label="Name" for="{id}-name" wide><TextField id="{id}-name" bind:value={draft.name} maxlength={100} aria-label="Driver name" /></Field>
+            <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+              <Field label="Min supply" for="{id}-min_supply_v"><TextField id="{id}-min_supply_v" type="number" mono unit="V" min="0" step="any" bind:value={draft.min_supply_v} aria-label="Driver minimum supply (V)" /></Field>
+              <Field label="Max supply" for="{id}-max_supply_v"><TextField id="{id}-max_supply_v" type="number" mono unit="V" min="0.001" step="any" bind:value={draft.max_supply_v} aria-label="Driver maximum supply (V)" /></Field>
+              <Field label="Peak / OCP" for="{id}-peak_current_a"><TextField id="{id}-peak_current_a" type="number" mono unit="A" min="0.001" step="any" bind:value={draft.peak_current_a} aria-label="Driver peak current (A)" /></Field>
+              <Field label="Continuous RMS" for="{id}-continuous_rms_a"><TextField id="{id}-continuous_rms_a" type="number" mono unit="A" min="0.001" step="any" bind:value={draft.continuous_rms_a} aria-label="Driver continuous current (A RMS)" /></Field>
+              <Field label="R_DS(on) HS+LS" for="{id}-rds_on_mohm"><TextField id="{id}-rds_on_mohm" type="number" mono unit="mΩ" min="0" step="any" bind:value={draft.rds_on_mohm} aria-label="Driver on-resistance (mΩ)" /></Field>
+              <Field label="Max PWM" for="{id}-max_pwm_khz"><TextField id="{id}-max_pwm_khz" type="number" mono unit="kHz" min="0.001" step="any" bind:value={draft.max_pwm_khz} aria-label="Driver maximum PWM frequency (kHz)" /></Field>
+            </div>
+            <Checkbox bind:checked={draft.supports_delta} label="Built-in delta handling"
+              help="Enable only when the driver/controller documentation confirms support. Delta electrical analysis is not yet available in this app." />
           </div>
-          {#if error}<p role="alert" class="mt-2 text-xs text-rose-300">{error}</p>{/if}
+          {#if error}<Notice level="error" class="mt-2">{error}</Notice>{/if}
           <div class="mt-3 flex justify-end gap-2">
-            <button type="button" aria-label="Cancel driver edit" onclick={cancel} class="rounded border border-slate-600 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800">Cancel</button>
-            <button type="button" onclick={save} class="rounded bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">Save driver</button>
+            <Button aria-label="Cancel driver edit" onclick={cancel}>Cancel</Button>
+            <Button variant="primary" onclick={save}>Save driver</Button>
           </div>
         {:else}
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <p class="flex items-center gap-1.5 text-xs font-medium text-slate-100">
                 <span class="truncate" title={driver.name}>{driver.name}</span>
-                {#if bundledNames.has(driver.name)}<span class="shrink-0 rounded-full border border-slate-600 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-slate-400">Bundled</span>{/if}
+                {#if bundledNames.has(driver.name)}<span class="shrink-0 rounded-full border border-slate-600 px-1.5 py-0.5 text-[11px] text-slate-400">Bundled</span>{/if}
               </p>
               <p class="mt-0.5 text-[11px] text-slate-400">
                 {driver.min_supply_v}–{driver.max_supply_v} V · {driver.continuous_rms_a} A RMS · {driver.peak_current_a} A peak · {driver.supports_delta ? "delta declared" : "star only"}
               </p>
             </div>
             <div class="flex shrink-0 gap-2">
-              <button type="button" aria-label={`Edit ${driver.name}`} onclick={() => edit(index)} class="rounded border border-slate-600 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800">Edit</button>
-              <button type="button" aria-label={`Remove ${driver.name}`} onclick={() => remove(index)} class="rounded border border-rose-500/50 px-2 py-1 text-xs text-rose-200 hover:bg-rose-500/10">Remove</button>
+              <Button aria-label={`Edit ${driver.name}`} onclick={() => edit(index)}>Edit</Button>
+              <Button variant="danger" aria-label={`Remove ${driver.name}`} onclick={() => remove(index)}>Remove</Button>
             </div>
           </div>
         {/if}

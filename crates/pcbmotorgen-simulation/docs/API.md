@@ -332,12 +332,18 @@ impl ForceEvaluator {
 
 ### 6.3 Self-calibration guard (FOC spec §4.3)
 
-On first `evaluate` / `evaluate_at`, the evaluator runs a **3-point polarity +
-alignment check** at `{0.1, 0.6, 1.1} × τ_p`. It accepts the polarity state
-(`phase_shift = 0`, falling back to `phase_shift = π`) that yields
-`F_mover.x ≥ 0` at all three test points; if neither does, it returns
-`Err(SimulationError)` (FOC formula misconfiguration: sin vs cos, wrong
-per-coil offset).
+On first `evaluate` / `evaluate_at`, the evaluator aligns the common electrical
+reference (`phase_shift`) to the winding: it maximizes thrust summed over seven
+positions, evenly spaced along the sweep and in electrical phase.
+Moving the copper and magnets together therefore changes nothing. It returns
+`Err(SimulationError)` when the winding produces no thrust or its response
+cancels along the sweep, which means a wrong phase order or per-coil offset.
+Thrust may still dip below zero at a single position; the sweep reports it.
+`with_declared_reference(phase_shift_rad)` skips the alignment and uses the
+given controller angle.
+
+A three-phase star has no neutral return, so set `balanced_three_phase_drive`
+for it. Its currents are then 120° apart and sum to zero.
 
 ### 6.4 Commutation (FOC, `id = 0`)
 
@@ -374,7 +380,7 @@ q-axis current only.
    layout).
 
 ```text
-θ_e        = 2π·x / (2τ_p) + phase_shift      (phase_shift ∈ {0, π}: polarity)
+θ_e        = 2π·x / (2τ_p) + phase_shift      (phase_shift: winding alignment)
 I_p(x)     = I_pk · cos(θ_e − p · phase_offset)
 phase_off  = π · τ_band / τ_p                 (τ_band = phase-band pitch)
 ```
@@ -739,7 +745,14 @@ pub fn travel_envelope_from_phase_bands(electrical_period_m, magnet_count,
     -> Option<TravelEnvelope>;
 ```
 
-The envelope endpoints are the glossary-normative SPAN-AWARE FLUSH LIMITS
+`travel_envelope(config)` gives the limits the desktop slider uses: the
+physical array, `(N − 1)·τ_p + magnet width` long, is flush with each end of
+the active copper. The range equals `SimulationInput::travel_m()` and matches
+the force sweep. For the defaults below with 4.5 mm magnets and 145.5 mm of
+copper it is **35.25 → 110.25 mm**. The functions above use the pitch-cell
+span `N · τ_p` instead, which is one inter-magnet gap longer.
+
+Their endpoints are the glossary-normative SPAN-AWARE FLUSH LIMITS
 of the copper active area (kata 5c7r, 2026-09-02; supersedes the xb16
 rest-snapped revisions after field verification):
 
@@ -867,7 +880,9 @@ land inside the limits and the refinement pulls the endpoints inward — on
 the desktop's default infinity-braid build the last active leg belongs to
 phase C (A ends ≈ 136.6 mm, B ≈ 138.6 mm, C ≈ 140.6 mm), so the max state
 re-anchors onto C (charges (−0.5, 0.5, 1) — the min state mirrored) and the
-measured refined envelope is **[36, 107.97] mm**. The pinned invariants:
+measured refined envelope is **[36, 107.97] mm**. That value treats drawing
+order as current direction, which branching copper does not follow, so the
+desktop app no longer uses this refinement. The pinned invariants:
 interior zero recurrence at exactly P_e, reversed-charge half-period (P_e/2)
 symmetry, and the interior rigid pitch τ_p. Residual end-offset asymmetry
 (first vs last magnet rest relative to the copper ends) on non-mirror-closed
@@ -917,7 +932,7 @@ The suite covers unit conversion, grade lookup, the validation cascade, serde
 defaults, derived geometry, the plain alternating array (counts and polarity),
 1D/2D B-field sampling, conductor meshing, Lorentz integration, commutation
 (1:1 and 4:5 Vernier offsets, the balanced-120° special case, and the
-thrust-vs-tilt 90°-rule optimality sweep), the 3-point FOC guard, ripple
+thrust-vs-tilt 90°-rule optimality sweep), the FOC alignment guard, ripple
 statistics, all stackup
 estimators, and Python-oracle cross-validation. `test_vectors.rs` requires
 `scripts/fixtures/test_vectors.json` (bundle is present; regenerate with

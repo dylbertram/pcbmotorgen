@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "../ui/Button.svelte";
   import type { ConfigStore } from "../../stores/config.svelte";
   import type { InstalledPlugin } from "../../types";
   import { listInstalledPlugins, removeRoutingPlugin } from "../../ipc";
@@ -57,41 +58,39 @@
   </p>
 
   {#if loading}
-    <p role="status" class="text-xs text-slate-500">Reading the pattern library…</p>
+    <p role="status" class="text-xs text-slate-400">Reading the pattern library…</p>
   {:else}
-    <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Bundled</p>
+    <p class="mb-1.5 text-[11px] font-semibold text-slate-400">Bundled</p>
     <ul class="mb-4 space-y-1">
       {#each builtIn as pattern (pattern.id)}
         <li class="flex items-center justify-between gap-3 rounded-md border border-slate-700 bg-slate-800/40 px-3 py-2">
           <span class="min-w-0 truncate text-xs text-slate-200" title={pattern.id}>{pattern.display_name}</span>
-          <span class="shrink-0 text-[10px] uppercase tracking-wide text-slate-500">Built-in</span>
+          <span class="shrink-0 text-[11px] text-slate-400">Built-in</span>
         </li>
       {/each}
-      {#if builtIn.length === 0}<li class="text-xs text-slate-500">No bundled patterns available.</li>{/if}
+      {#if builtIn.length === 0}<li class="text-xs text-slate-400">No bundled patterns available.</li>{/if}
     </ul>
 
-    <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Installed</p>
+    <p class="mb-1.5 text-[11px] font-semibold text-slate-400">Installed</p>
     <ul class="space-y-1">
       {#each installed as plugin (plugin.id)}
         <li class="flex items-start justify-between gap-3 rounded-md border border-slate-700 bg-slate-800/40 px-3 py-2">
           <div class="min-w-0">
             <p class="truncate text-xs text-slate-200" title={plugin.id}>{plugin.display_name || plugin.id}</p>
-            <p class="mt-0.5 text-[11px] text-slate-500">
+            <p class="mt-0.5 text-[11px] text-slate-400">
               {plugin.kind}{plugin.author ? ` · ${plugin.author}` : ""}{plugin.version ? ` · v${plugin.version}` : ""}
             </p>
           </div>
-          <button
-            type="button"
+          <Button variant="danger"
             aria-label={`Remove ${plugin.display_name || plugin.id}`}
             disabled={busyId !== null}
             onclick={() => remove(plugin)}
-            class="shrink-0 rounded border border-rose-500/50 px-2 py-1 text-xs text-rose-200 hover:bg-rose-500/10 disabled:opacity-50"
           >
             {busyId === plugin.id ? "Removing…" : "Remove"}
-          </button>
+          </Button>
         </li>
       {/each}
-      {#if installed.length === 0}<li class="text-xs text-slate-500">No user-installed generators.</li>{/if}
+      {#if installed.length === 0}<li class="text-xs text-slate-400">No user-installed generators.</li>{/if}
     </ul>
   {/if}
 

@@ -232,8 +232,37 @@ fn saved_housing_cannot_silently_lose_its_dynamic_drag_and_eddy_losses() {
     assert_eq!(serde_json::to_value(sim.backplane.unwrap()).unwrap(), stack);
 }
 
+/// Only one move may run in the process, so tests that acquire one take turns.
+static OWNERSHIP: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn default_design_runs_in_move_and_power() {
+    let state = crate::ipc::ProjectConfigStateIpc::default();
+    let (start, end) = (state.magnet_width_mm * 0.5e-3, (state.magnet_width_mm * 0.5 + 74.0) * 1e-3);
+    let inputs = serde_json::json!({
+        "topology": "linear", "config": state.to_linear_motor_ipc(), "drive": state.drive, "cad_geometry": null,
+        "move_request": {
+            "profile": {
+                "start_m": start, "end_m": end, "initial_velocity_m_s": 0.0, "final_velocity_m_s": 0.0,
+                "duration_s": 0.5, "travel_min_m": start, "travel_max_m": end, "max_speed_m_s": 0.0,
+                "max_acceleration_m_s2": 0.0, "max_deceleration_m_s2": 0.0, "moving_mass_kg": 0.0121,
+                "mass_includes": "magnets", "coulomb_friction_n": 0.05, "damping_n_s_per_m": 0.0,
+                "external_load_n": 0.0, "time_step_s": 0.001
+            },
+            "control": "balanced_star_sinusoidal",
+            "electrical_angle_at_zero_rad": std::f64::consts::FRAC_PI_2,
+            "source": { "boundary": "stiff_dc_link", "accepts_regeneration": true },
+            "additional_driver_loss_w": null, "force_positions": 33
+        }
+    });
+    let _one_move = OWNERSHIP.lock().unwrap();
+    let result = tauri::async_runtime::block_on(evaluate_move_power("default-design".into(), inputs)).unwrap();
+    assert!(result.result.demand.copper_energy_j > 0.0);
+}
+
 #[test]
 fn ownership_cancellation_is_identity_bound_and_released_on_drop() {
+    let _one_move = OWNERSHIP.lock().unwrap();
     let permit = MovePermit::acquire("move-ownership-regression".into()).unwrap();
     assert!(MovePermit::acquire("other".into()).is_err());
     assert!(!cancel_move_power("other".into()).unwrap());

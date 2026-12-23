@@ -1,5 +1,7 @@
 <!-- Composes the coil workspace and expanded viewer from shared preview tools. -->
 <script lang="ts">
+  import { bottomInsetFor } from "../../geometry/viewportInset";
+  import IconButton from "../ui/IconButton.svelte";
   import { confirm } from "@tauri-apps/plugin-dialog";
   import { untrack } from "svelte";
   import type { Snippet } from "svelte";
@@ -197,7 +199,11 @@
     }
     const fit = (bounds: typeof overlayFitBounds) => {
       // The layer/position controls must never sit on a pickable endpoint.
-      const bottomInset = terminalTool.active ? (view.positionBarHeight + 24 + (viewportWidth < 1024 ? 52 : 0)) * W / Math.max(viewportWidth, 1) : 0;
+      // Otherwise the drawing moves up only when the card would cover it.
+      const raised = viewportWidth < 1024 || (!terminalTool.active && viewportWidth - inset < 650);
+      const card = (view.positionBarHeight + 24 + (raised ? 52 : 0)) * W / Math.max(viewportWidth, 1);
+      const bottomInset = terminalTool.active ? card
+        : interactive && viewportWidth >= 1024 && view.positionBarHeight > 0 ? bottomInsetFor(bounds, fitWidth, H, PAD, card) : 0;
       const fitHeight = Math.max(PAD * 2 + 1, H - bottomInset);
       const transform = fitWorldToView(bounds, fitWidth, fitHeight, PAD, zoom);
       return { ...transform, tx: transform.tx + W * leftInset / Math.max(viewportWidth, 1) };
@@ -527,13 +533,7 @@
       <span class="text-xs text-slate-400">
         {stats}
       </span>
-      <button
-        type="button"
-        class="px-2 py-0.5 text-xs rounded bg-slate-800 border border-slate-700 text-slate-300 hover:text-emerald-300 hover:border-emerald-600 transition-colors"
-        aria-label="Expand coil preview"
-        aria-expanded={expanded}
-        onclick={() => (expanded = true)}>⤢</button
-      >
+      <IconButton label="Expand coil preview" aria-expanded={expanded} onclick={() => (expanded = true)}><Maximize size={16} aria-hidden="true" /></IconButton>
     </div>
   </div>
 
@@ -561,8 +561,7 @@
     <span class="hidden text-xs text-slate-400 sm:inline">{sensor.cadGeometry ? "Imported CAD · " : ""}{stats}</span>
   {/if}
   {#if !expanded}
-    <button type="button" aria-label="Expand sensor preview" title="Expand sensor preview"
-      class="rounded p-2 text-slate-300 hover:bg-slate-800" onclick={() => expanded = true}><Maximize size={16} /></button>
+    <IconButton label="Expand sensor preview" onclick={() => (expanded = true)}><Maximize size={16} aria-hidden="true" /></IconButton>
   {/if}
 {/snippet}
 

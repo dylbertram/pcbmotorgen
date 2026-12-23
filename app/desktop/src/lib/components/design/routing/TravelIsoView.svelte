@@ -39,7 +39,7 @@
   const ISO_W = 360;
   const ISO_H = 152;
   const AXIS_GUTTER = 40;
-  const SCENE_TOP = 16;
+  const SCENE_TOP = 18; // room for the "Magnets" label
   const SCENE_W = ISO_W - AXIS_GUTTER - 12;
   const SCENE_H = ISO_H - SCENE_TOP - 34;
 
@@ -146,7 +146,7 @@
       </g>
       <text x={(isoMagnetBox.corners[4][0] + isoMagnetBox.corners[5][0]) / 2}
             y={isoMagnetBox.corners[4][1] - 6} text-anchor="middle"
-            class="fill-slate-300" style="font-size:10px">Magnets</text>
+            class="fill-slate-300" style="font-size:11px">Magnets</text>
     </g>
 
     <!-- Dimension line: routed-trace span (measured from the payload) -->
@@ -155,12 +155,12 @@
       <line x1={isoDim.x2} y1={isoDim.sourceY + 2} x2={isoDim.x2} y2={isoDim.y + 3} />
       <line x1={isoDim.x1} y1={isoDim.y} x2={isoDim.x2} y2={isoDim.y} />
       <text x={(isoDim.x1 + isoDim.x2) / 2} y={isoDim.y + 13} text-anchor="middle"
-            class="fill-slate-300" stroke="none" style="font-size:10px"
+            class="fill-slate-300" stroke="none" style="font-size:11px"
             >Routed traces {boardLengthMm.toFixed(1)} mm</text>
     </g>
 
     <!-- Axis legend (bottom-left corner) -->
-    <g style="font-size:8px" stroke-linecap="round">
+    <g style="font-size:11px" stroke-linecap="round">
       <!-- X axis: right (red) -->
       <line x1="20" y1={ISO_H - 22} x2="38" y2={ISO_H - 22} stroke="#ef4444" stroke-width="1.4" />
       <text x="40" y={ISO_H - 19} class="fill-red-300">X</text>

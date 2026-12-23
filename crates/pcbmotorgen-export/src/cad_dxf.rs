@@ -607,6 +607,9 @@ pub fn import_3d_dxf_with_coils(
     while let Some(entity) = entities.next() {
         let name = field(&entity, 8).unwrap_or("0");
         let (default_net, layer_hint) = decode_trace_layer(name);
+        if layer_hint.is_some_and(|layer| layer >= MAX_COPPER_LAYERS) {
+            return Err(format!("DXF layer '{name}' names copper layer {}; boards have at most {MAX_COPPER_LAYERS}", layer_hint.unwrap_or(0)));
+        }
         let net = source_layer_coils.get(name).cloned().unwrap_or(default_net);
         match entity.kind.as_str() {
             "POLYLINE" => {
@@ -1322,6 +1325,9 @@ fn optional_number(entity: &Entity, code: i32) -> Option<f64> {
         .filter(|v| v.is_finite())
 }
 
+/// Most copper layers a KiCad board can have.
+const MAX_COPPER_LAYERS: u32 = 32;
+
 fn decode_trace_layer(layer: &str) -> (String, Option<u32>) {
     if let Some(rest) = layer.strip_prefix('L') {
         if let Some((idx, net)) = rest.split_once('_') {
@@ -1892,6 +1898,16 @@ mod tests {
         .unwrap();
         assert_eq!(imported.geometry.layer_z_mm.len(), 1);
         assert!(imported.warnings.iter().any(|w| w.contains("2D circle")));
+    }
+
+    #[test]
+    fn rejects_layer_numbers_no_board_can_have() {
+        let dxf = "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nL5000_A\n10\n0\n20\n0\n11\n1\n21\n0\n0\nENDSEC\n0\nEOF\n";
+        let error = import_3d_dxf(dxf, CadImportOptions {
+            units_to_mm: 1.0, z_tolerance_mm: 0.01, default_trace_width_mm: 0.15,
+            legacy_layer_count: 4, legacy_pcb_thickness_mm: 1.6, prefer_detected_units: false,
+        }).unwrap_err();
+        assert!(error.to_string().contains("L5000"), "{error}");
     }
 
     #[test]

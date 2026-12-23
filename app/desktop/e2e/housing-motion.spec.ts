@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { gotoDesignApp, selectDesignPanel, selectRoutingConnection } from "./helpers";
+import { gotoDesignApp, openSimulationView, selectDesignPanel, selectRoutingConnection } from "./helpers";
 
 // UI transport fixtures only. Numerical verification uses the Rust model and
 // independent diffusion FEM, not these deliberately distinct display values.
@@ -44,8 +44,9 @@ async function openHousing(page: Page, connection?: "star" | "delta") {
   await gotoDesignApp(page);
   if (connection) await selectRoutingConnection(page, connection);
   await selectDesignPanel(page, "Stackup");
-  await page.getByRole("button", { name: "Add backplane", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Housing below the backplane", exact: true }).check();
+  await page.getByRole("button", { name: "Add layer", exact: true }).click();
+  await page.getByRole("combobox", { name: "Housing material", exact: true }).selectOption("aluminum6061");
+  await openSimulationView(page, "Advanced");
 }
 
 test("housing motion is opt-in and separates housing heat from stack heat", async ({ page }) => {
@@ -101,7 +102,7 @@ test("late housing responses cannot replace a newer failed request", async ({ pa
 test("agreed housing and backplane bounds are exposed without magnetic housing choices", async ({ page }) => {
   await openHousing(page);
   const materials = page.getByRole("combobox", { name: "Housing material", exact: true });
-  await expect(materials.locator("option")).toHaveText(["Aluminum 6061-T6", "Aluminum 5052-H32", "Stainless 304", "Stainless 316"]);
+  await expect(materials.locator("option")).toHaveText(["Off", "Aluminum 6061-T6", "Aluminum 5052-H32", "Stainless 304", "Stainless 316"]);
   await expect(page.getByRole("spinbutton", { name: "Housing wall thickness (mm)", exact: true })).toHaveAttribute("max", "5");
   await expect(page.getByRole("spinbutton", { name: "Housing gap to backplane (mm)", exact: true })).toHaveAttribute("max", "10");
   const add = page.getByRole("button", { name: "Add layer", exact: true });
@@ -112,8 +113,9 @@ test("agreed housing and backplane bounds are exposed without magnetic housing c
 test("a coreless housing can be analyzed without adding a magnetic shielding layer", async ({ page }) => {
   await motionBridge(page); await gotoDesignApp(page);
   await page.getByRole("button", { name: "Stackup", exact: true }).click();
-  await page.getByRole("button", { name: "Add housing only", exact: true }).click();
-  await expect(page.getByText("No shielding layer. Housing gap is measured below the PCB.")).toBeVisible();
+  await page.getByRole("combobox", { name: "Housing material", exact: true }).selectOption("aluminum6061");
+  await expect(page.getByRole("spinbutton", { name: "Housing gap to PCB (mm)", exact: true })).toBeVisible();
+  await openSimulationView(page, "Advanced");
   await expect(page.getByRole("spinbutton", { name: "Layer 1 thickness (mm)", exact: true })).toHaveCount(0);
   const panel = page.getByRole("region", { name: "Experimental housing motion", exact: true });
   await panel.getByRole("checkbox").check(); await expect(panel.locator("dl")).toHaveCount(1);

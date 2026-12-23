@@ -11,7 +11,7 @@
     ></span>
   {:else}
     <span
-      class="inline-block h-3 w-3 rounded-full bg-emerald-400"
+      class="inline-block size-2 rounded-full bg-emerald-400"
       aria-hidden="true"
     ></span>
   {/if}

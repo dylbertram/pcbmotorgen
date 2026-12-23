@@ -39,7 +39,8 @@
 
   import DrcStatus from "./lib/components/drc/DrcStatus.svelte";
   import StatusIndicator from "./lib/components/layout/StatusIndicator.svelte";
-  import StatusBanner from "./lib/components/ui/StatusBanner.svelte";
+  import Button from "./lib/components/ui/Button.svelte";
+  import Notice from "./lib/components/ui/Notice.svelte";
   import ProjectNotification from "./lib/components/ui/ProjectNotification.svelte";
   import ScrollArea from "./lib/components/ui/ScrollArea.svelte";
   import CoilPreview from "./lib/components/preview/CoilPreview.svelte";
@@ -483,7 +484,8 @@
   <DesignTab {section} {config} {motion} {measuredTrace} routingDimensions={activeCoils?.routing_dimensions ?? null}
     cadGeometry={projects.cadGeometry} onGeometryChange={(geometry) => (projects.cadGeometry = geometry)}
     onImportCad={() => (cadImportDialogOpen = true)} onUseGenerated={() => (projects.cadGeometry = null)}
-    backplaneAnalysis={height?.backplane_analysis ?? null} driveBackplane={drive?.backplane ?? null} />
+    backplaneAnalysis={height?.backplane_analysis ?? null} driveBackplane={drive?.backplane ?? null}
+    onShowBackplaneResults={() => void simulationDock?.showBackplane()} />
 {/snippet}
 
 {#snippet sensorSettings()}
@@ -505,16 +507,12 @@
   <BitsConfig defaultPortalTo="body" defaultLocale="en-US">
       {#if projects.error}
         <div class="px-4 pt-3">
-          <StatusBanner level="error">
+          <Notice level="error">
             <div class="flex items-start justify-between gap-3">
               <p>{projects.error}</p>
-              <button
-                type="button"
-                class="shrink-0 underline underline-offset-2 hover:brightness-125"
-                onclick={() => projects.clearMessages()}>Dismiss</button
-              >
+              <Button variant="link" onclick={() => projects.clearMessages()}>Dismiss</Button>
             </div>
-          </StatusBanner>
+          </Notice>
         </div>
       {/if}
 
@@ -526,7 +524,7 @@
 
       {#if projects.loadIssues}
         <div class="px-4 pt-3">
-          <StatusBanner
+          <Notice
             level={projects.loadIssues.errors.length > 0 ? "error" : "warning"}
           >
             <div>
@@ -544,7 +542,7 @@
                 {/each}
               </ul>
             </div>
-          </StatusBanner>
+          </Notice>
         </div>
       {/if}
 
@@ -583,6 +581,8 @@
                  {sweep}
                 {error}
                 cadGeometry={projects.cadGeometry}
+                backplaneAnalysis={height?.backplane_analysis ?? null}
+                driveBackplane={drive?.backplane ?? null}
                 onSelectEnds={selectCoilEnds}
                 onUseInferredEnds={useInferredEnds}
                 onOpenFieldSettings={() => coilPreview?.showFieldSettings()}

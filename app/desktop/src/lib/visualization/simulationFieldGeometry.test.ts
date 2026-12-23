@@ -90,7 +90,12 @@ describe("native sampled-field interpolation and bounded rendering", () => {
     const grid = sampledFieldGrid(f), lines = fieldLineGeometry(f, scene, .5), slice = fieldSliceGeometry(f, scene, .5);
     for (const g of [lines, slice]) {
       const p = g.getAttribute("position");
-      for (let i = 0; i < p.count; i++) expect(grid.insideMagnet([p.getX(i), -p.getZ(i), p.getY(i)])).toBe(false);
+      // Slice cells end exactly on a face, so check each primitive's middle.
+      const corners = g === slice ? 3 : 1;
+      for (let i = 0; i < p.count; i += corners) {
+        const middle = [0, 1, 2].map(axis => Array.from({ length: corners }, (_, k) => [p.getX(i + k), -p.getZ(i + k), p.getY(i + k)][axis]).reduce((a, b) => a + b) / corners);
+        expect(grid.insideMagnet(middle as [number, number, number])).toBe(false);
+      }
       g.dispose();
     }
   });

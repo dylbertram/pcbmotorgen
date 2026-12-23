@@ -131,8 +131,8 @@ oracle output) and asserts the Rust core matches within tolerance:
   absolute;
 - Ripple percentage: ±0.5 percentage points.
 
-The FOC was corrected (phase-band-pitch offset + cos-FOC + 3-point polarity
-guard), so some force aliases in the fixture are regenerated from the Rust
+The FOC was corrected (phase-band-pitch offset + cos-FOC + winding
+alignment), so some force aliases in the fixture are regenerated from the Rust
 code path; the tests document this explicitly.
 
 ## Tests and guarantees
@@ -147,7 +147,7 @@ code path; the tests document this explicitly.
 - B-field 1D and 2D grid sampling (row-major `BFieldSample2D`);
 - conductor meshing, Lorentz force integration, commutation phase laws
   (1:1 and 4:5 Vernier offsets, the balanced-120° special case, and the
-  thrust-vs-tilt 90°-rule optimality sweep), the 3-point FOC polarity +
+  thrust-vs-tilt 90°-rule optimality sweep), the FOC polarity +
   alignment self-calibration guard, ripple statistics;
 - stackup, power, friction, and height estimators;
 - Python-oracle cross-validation vectors.

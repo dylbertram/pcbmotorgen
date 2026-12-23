@@ -27,9 +27,9 @@ import { gotoDesignApp, selectDesignPanel } from "./helpers";
 const PATTERN_TRIGGER = "#routing-pattern";
 const MOCK_PATTERN_LABEL = "Infinity Braid - Star (Wye)";
 const SENTINEL_LABEL = "+ Load new generator…";
-const UPLOAD_DIALOG = "[role='dialog'][aria-label='Load new generator']";
+const UPLOAD_DIALOG = 'role=dialog[name="Load new generator"]';
 const HELP_BUTTON = "button[aria-haspopup='dialog']:has-text('How to write a plugin?')";
-const GUIDE_DIALOG = "[role='dialog'][aria-label='How to write a routing plugin']";
+const GUIDE_DIALOG = 'role=dialog[name="How to write a routing plugin"]';
 
 test.describe("routing pattern select (Bits UI) @interaction @desktop", () => {
   test("lists the catalog above a separator, and the sentinel opens the upload dialog without changing the selection", async ({
@@ -52,7 +52,7 @@ test.describe("routing pattern select (Bits UI) @interaction @desktop", () => {
     // role="separator" — purely visual, neither focusable nor selectable.
     await expect(
       listbox.locator("[role='none'][data-orientation='horizontal']"),
-    ).toHaveCount(2);
+    ).toHaveCount(1);
     await expect(
       listbox.getByRole("option", { name: SENTINEL_LABEL }),
     ).toBeVisible();

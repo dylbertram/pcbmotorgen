@@ -109,12 +109,12 @@ fn generated_editable_and_dxf_use_the_same_custom_centers() {
 }
 
 #[test]
-fn custom_stackup_assembly_height_includes_copper_once_and_planar_screen_refuses_flattening() {
+fn custom_stackup_assembly_height_includes_copper_once_and_keeps_travel_limits() {
     let input = config();
     let sim = input.to_core().to_simulation();
     let height = pcbmotorgen_simulation::stackup::HeightStackCalculator::default().calculate(&sim);
     assert_eq!(height.cu_protrusion_m,0.);
     assert!((height.pcb_thickness_m-stack().thickness_m()).abs()<1e-15);
-    let error = tauri::async_runtime::block_on(super::physics::travel_envelope(input)).unwrap_err();
-    assert!(error.contains("does not support custom PCB stackups"));
+    let travel = tauri::async_runtime::block_on(super::physics::travel_envelope(input)).unwrap();
+    assert!((travel.max_position_m - travel.min_position_m - sim.travel_m()).abs() < 1e-12);
 }

@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { Dialog } from "bits-ui";
+  import ModalDialog from "../ui/ModalDialog.svelte";
+  import Checkbox from "../ui/Checkbox.svelte";
+  import Field from "../ui/Field.svelte";
+  import Notice from "../ui/Notice.svelte";
+  import TextField from "../ui/TextField.svelte";
+  import Button from "../ui/Button.svelte";
   import type { DriverSpec } from "../../types";
   import { driverValidationError } from "../../driver/driverLibrary";
 
@@ -13,7 +18,7 @@
 
   let open = $state(true);
   let error = $state<string | null>(null);
-  const inputClass = "mt-1 w-full rounded border border-slate-600 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400";
+  const id = $props.id();
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
@@ -37,36 +42,23 @@
   }
 </script>
 
-<Dialog.Root bind:open onOpenChange={(value) => { if (!value) onClose(); }}>
-  <Dialog.Portal>
-    <Dialog.Overlay class="fixed inset-0 z-50 bg-black/70" style={`z-index: ${zIndex}`} />
-    <Dialog.Content class="fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-[calc(100%_-_2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-slate-700 bg-slate-800 p-5 shadow-xl" style={`z-index: ${zIndex}`}>
-      <Dialog.Title class="text-sm font-semibold text-slate-100">Add driver</Dialog.Title>
-      <Dialog.Description class="mt-1 text-xs text-slate-400">Enter the datasheet limits. The new driver will be selected for evaluation.</Dialog.Description>
-      <form onsubmit={submit} class="mt-4 space-y-4">
-        <label class="block text-xs text-slate-300">Driver name
-          <input name="name" required maxlength={100} class={inputClass} />
-        </label>
-        <div class="grid grid-cols-2 gap-3">
-          <label class="text-xs text-slate-300">Min supply (V)<input name="min_supply_v" type="number" required min="0" step="any" class={inputClass} /></label>
-          <label class="text-xs text-slate-300">Max supply (V)<input name="max_supply_v" type="number" required min="0.001" step="any" class={inputClass} /></label>
-          <label class="text-xs text-slate-300">Peak / OCP (A)<input name="peak_current_a" type="number" required min="0.001" step="any" class={inputClass} /></label>
-          <label class="text-xs text-slate-300">Continuous (A RMS)<input name="continuous_rms_a" type="number" required min="0.001" step="any" class={inputClass} /></label>
-          <label class="text-xs text-slate-300">R_DS(on) HS+LS (mΩ)<input name="rds_on_mohm" type="number" required min="0" step="any" class={inputClass} /></label>
-          <label class="text-xs text-slate-300">Max PWM (kHz)<input name="max_pwm_khz" type="number" required min="0.001" step="any" class={inputClass} /></label>
-        </div>
-        <label class="flex items-start gap-2 text-xs text-slate-300">
-          <input name="supports_delta" type="checkbox" class="mt-0.5 accent-emerald-500" />
-          <span>Built-in delta handling
-            <span class="mt-1 block text-[11px] text-slate-400">Enable only when the driver/controller documentation confirms support. Delta electrical analysis is not yet available in this app.</span>
-          </span>
-        </label>
-        {#if error}<p role="alert" class="text-xs text-rose-300">{error}</p>{/if}
-        <div class="flex justify-end gap-2">
-          <Dialog.Close class="rounded border border-slate-600 px-3 py-2 text-xs text-slate-200">Cancel</Dialog.Close>
-          <button type="submit" class="rounded bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500">Add driver</button>
-        </div>
-      </form>
-    </Dialog.Content>
-  </Dialog.Portal>
-</Dialog.Root>
+<ModalDialog bind:open {onClose} {zIndex} title="Add driver" description="Enter the datasheet limits. The new driver will be selected for evaluation.">
+  <form id="{id}-form" onsubmit={submit} class="space-y-3">
+    <Field label="Driver name" for="{id}-name" wide><TextField id="{id}-name" name="name" required maxlength={100} /></Field>
+    <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      <Field label="Min supply" for="{id}-min_supply_v"><TextField id="{id}-min_supply_v" name="min_supply_v" aria-label="Min supply (V)" type="number" mono unit="V" required min="0" step="any" /></Field>
+      <Field label="Max supply" for="{id}-max_supply_v"><TextField id="{id}-max_supply_v" name="max_supply_v" aria-label="Max supply (V)" type="number" mono unit="V" required min="0.001" step="any" /></Field>
+      <Field label="Peak / OCP" for="{id}-peak_current_a"><TextField id="{id}-peak_current_a" name="peak_current_a" aria-label="Peak / OCP (A)" type="number" mono unit="A" required min="0.001" step="any" /></Field>
+      <Field label="Continuous RMS" for="{id}-continuous_rms_a"><TextField id="{id}-continuous_rms_a" name="continuous_rms_a" aria-label="Continuous (A RMS)" type="number" mono unit="A" required min="0.001" step="any" /></Field>
+      <Field label="R_DS(on) HS+LS" for="{id}-rds_on_mohm"><TextField id="{id}-rds_on_mohm" name="rds_on_mohm" aria-label="R_DS(on) HS+LS (mΩ)" type="number" mono unit="mΩ" required min="0" step="any" /></Field>
+      <Field label="Max PWM" for="{id}-max_pwm_khz"><TextField id="{id}-max_pwm_khz" name="max_pwm_khz" aria-label="Max PWM (kHz)" type="number" mono unit="kHz" required min="0.001" step="any" /></Field>
+    </div>
+    <Checkbox name="supports_delta" label="Built-in delta handling"
+          help="Enable only when the driver/controller documentation confirms support. Delta electrical analysis is not yet available in this app." />
+    {#if error}<Notice level="error">{error}</Notice>{/if}
+  </form>
+  {#snippet footer(close)}
+    <Button onclick={close}>Cancel</Button>
+    <Button variant="primary" type="submit" form="{id}-form">Add driver</Button>
+  {/snippet}
+</ModalDialog>

@@ -35,7 +35,7 @@
 //! flush clamp kept as the documented mechanical limit and fallback, and the
 //! [`travel_envelope_over_slots`] output below is unchanged by it.
 
-use crate::params::PhaseBandPosition;
+use crate::params::{PhaseBandPosition, SimulationInput};
 
 pub mod charge;
 
@@ -157,6 +157,26 @@ pub fn travel_envelope_over_slots(
         min_position_m: min,
         max_position_m: max,
         rest_phase_m: phase_track,
+        electrical_period_m: period,
+    }
+}
+
+/// Travel limits of the mover array centre: the physical outer edges of the
+/// magnet array meet the ends of the active copper, the same limits as
+/// [`SimulationInput::sweep_center_limits_m`]. The range equals
+/// [`SimulationInput::travel_m`] and never inverts.
+///
+/// These are mechanical limits. A closed-loop drive can hold the mover there,
+/// so a limit does not need to be a stable rest of any fixed excitation.
+#[must_use]
+pub fn travel_envelope(config: &SimulationInput) -> TravelEnvelope {
+    let period = 2.0 * config.pole_pitch_m();
+    let (first_min, first_max) = config.sweep_center_limits_m();
+    let to_centre = f64::from(config.magnet_count.saturating_sub(1)) / 2.0 * config.pole_pitch_m();
+    TravelEnvelope {
+        min_position_m: first_min + to_centre,
+        max_position_m: first_max.max(first_min) + to_centre,
+        rest_phase_m: rest_phase_m(period, config.magnet_count),
         electrical_period_m: period,
     }
 }

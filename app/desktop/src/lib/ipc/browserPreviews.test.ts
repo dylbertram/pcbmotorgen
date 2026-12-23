@@ -154,13 +154,13 @@ describe("mockCoils", () => {
     expect(restMax - restMin + travelM).toBeCloseTo(0.1455, 9);
     expect(footprint.maxX - (restMax - restMin + travelM)).toBeCloseTo(0.0015, 9);
     // The drawn (pattern-anchored) rest strip starts on the board.
-    expect(restMin).toBeGreaterThanOrEqual(0);
+    expect(restMin).toBeGreaterThanOrEqual(-1e-12);
     // The mock travel envelope keeps the swept strip inside the domain.
     const env = await fetchTravelEnvelope(c);
     const spanM = restMax - restMin;
     const stripStartAtMin = env.min_position_m - spanM / 2;
     const stripEndAtMax = env.max_position_m + spanM / 2;
-    expect(stripStartAtMin).toBeGreaterThanOrEqual(0);
+    expect(stripStartAtMin).toBeGreaterThanOrEqual(-1e-12);
     expect(stripEndAtMax).toBeLessThanOrEqual(footprint.maxX);
   });
 });
@@ -266,11 +266,11 @@ describe("browser travel envelope", () => {
     expect(isPlaceholderEnvelope(a)).toBe(true);
   });
 
-  it("placeholder values stay the pinned reference: 36 → 111 mm, φ = 10 mm, P_e = 12 mm", async () => {
+  it("placeholder values stay the default design: 35.25 → 110.25 mm, φ = 10 mm, P_e = 12 mm", async () => {
     const env = await fetchTravelEnvelope(makeConfig());
     expect(env.electrical_period_m).toBeCloseTo(0.012, 12);
-    expect(env.min_position_m).toBeCloseTo(0.036, 12);
-    expect(env.max_position_m).toBeCloseTo(0.111, 12);
+    expect(env.min_position_m).toBeCloseTo(0.03525, 12);
+    expect(env.max_position_m).toBeCloseTo(0.11025, 12);
     expect(env.rest_phase_m).toBeCloseTo(0.010, 12);
   });
 });

@@ -32,7 +32,7 @@
   .layer-slider::-moz-range-thumb { width: 10px; height: 10px; border: 0; border-radius: 50%; background: #34d399; }
   .layer-slider:focus-visible { outline: 2px solid #34d399; outline-offset: 3px; }
   .layer-step-labels { position: relative; height: 1rem; margin: 0 5px; }
-  .layer-step-labels button { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: 10px; line-height: 1rem; color: rgb(var(--slate-400)); }
+  .layer-step-labels button { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: 11px; line-height: 1rem; color: rgb(var(--slate-400)); }
   .layer-step-labels button.active, .layer-step-labels button:hover { color: #34d399; }
   .layer-step-labels button:focus-visible { outline: 2px solid #34d399; outline-offset: 2px; }
 </style>

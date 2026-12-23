@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { Plus } from "@lucide/svelte";
+  import Button from "./lib/components/ui/Button.svelte";
+  import IconButton from "./lib/components/ui/IconButton.svelte";
+  import ModalDialog from "./lib/components/ui/ModalDialog.svelte";
   import { onMount, tick, untrack } from "svelte";
-  import { Dialog } from "bits-ui";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
@@ -38,7 +41,6 @@
   let openingCalculator = false;
   const blocked = $derived(!!(newFileOpen || unsaved || renameTarget || preferencesConfig || workspace.busy));
   const openPaths = $derived(workspace.documents.map(d => d.projects.currentPath).filter((p): p is string => p !== null));
-  const button = "rounded px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 disabled:opacity-50";
 
   $effect(() => {
     const documents = workspace.documents, id = workspace.activeId;
@@ -180,21 +182,21 @@
 {/snippet}
 
 <main class="flex h-dvh min-h-0 flex-col overflow-hidden bg-slate-900 text-slate-100">
-  {#if workspace.error}<div role="alert" class="flex shrink-0 items-start justify-between gap-3 border-b border-rose-500/40 bg-rose-500/10 px-5 py-3 text-sm text-rose-200"><p>{workspace.error}</p><button type="button" class="underline" onclick={() => workspace.error = null}>Dismiss</button></div>{/if}
-  {#if workspace.notice}<div role="status" class="flex shrink-0 justify-between px-5 py-2 text-xs text-emerald-300"><p>{workspace.notice}</p><button type="button" class="underline" onclick={() => workspace.notice = null}>Dismiss</button></div>{/if}
+  {#if workspace.error}<div role="alert" class="flex shrink-0 items-start justify-between gap-3 border-b border-rose-500/40 bg-rose-500/10 px-5 py-3 text-sm text-rose-200"><p>{workspace.error}</p><Button variant="link" onclick={() => workspace.error = null}>Dismiss</Button></div>{/if}
+  {#if workspace.notice}<div role="status" class="flex shrink-0 justify-between px-5 py-2 text-xs text-emerald-300"><p>{workspace.notice}</p><Button variant="link" onclick={() => workspace.notice = null}>Dismiss</Button></div>{/if}
   {#if workspace.documents.length}
     <EditorSplit state={groups}>
       {#snippet left()}{@render group("left")}{/snippet}
       {#snippet right()}{@render group("right")}{/snippet}
     </EditorSplit>
   {:else}
-    <header class="flex min-h-10 shrink-0 border-b border-slate-700 pl-[95px]" data-tauri-drag-region><button type="button" class={button} aria-label="New coil file" onclick={() => newFileOpen = true}>+</button></header>
+    <header class="flex min-h-10 shrink-0 border-b border-slate-700 pl-[95px]" data-tauri-drag-region><IconButton label="New coil file" onclick={() => newFileOpen = true} class="mx-1.5 self-center"><Plus size={16} aria-hidden="true" /></IconButton></header>
     <section class="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-6 py-16" aria-label="Project workspace">
       <h1 class="text-2xl font-semibold">{workspace.label}</h1>
       <p class="mt-3 max-w-lg text-sm leading-relaxed text-slate-400">Keep motor and sensor coil files together in a project. Each file has its own saved versions.</p>
       <div class="mt-6 flex gap-3">
-        <button type="button" disabled={workspace.pending} onclick={() => newFileOpen = true} class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium hover:bg-emerald-500 focus-visible:outline focus-visible:outline-emerald-300">New coil file</button>
-        <button type="button" disabled={workspace.pending} onclick={() => void workspace.open()} class="rounded-md border border-slate-600 px-4 py-2 text-sm hover:bg-slate-800 focus-visible:outline focus-visible:outline-emerald-300">Open file or project…</button>
+        <Button variant="primary" disabled={workspace.pending} onclick={() => newFileOpen = true}>New coil file</Button>
+        <Button disabled={workspace.pending} onclick={() => void workspace.open()}>Open file or project…</Button>
       </div>
       <h2 class="mt-12 text-sm font-medium text-slate-300">Recent files and projects</h2>
       {#if recentLoading}<p class="mt-3 text-xs text-slate-500">Loading…</p>
@@ -205,14 +207,11 @@
   {#if newFileOpen}<NewFileDialog busy={workspace.pending} directories={workspace.directories} {openPaths} onCreate={(kind, source) => void create(kind, source)} onOpenFile={path => void openFromDialog(path)} onClose={() => newFileOpen = false} />{/if}
   {#if renameTarget}<ProjectLocationDialog projects={renameTarget} onClose={() => renameTarget = null} />{/if}
   {#if preferencesConfig}<PreferencesDialog config={preferencesConfig} disabled={workspace.pending} onClose={() => preferencesConfig = null} />{/if}
-  <Dialog.Root open={unsaved !== null} onOpenChange={open => { if (!open) decide("cancel"); }}>
-    <Dialog.Portal>
-      <Dialog.Overlay class="fixed inset-0 z-[150] bg-slate-950/80" />
-      <Dialog.Content class="fixed left-1/2 top-1/2 z-[151] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-slate-600 bg-slate-900 p-6 text-slate-100 shadow-xl focus:outline-none">
-        <Dialog.Title class="text-lg font-semibold">Save changes?</Dialog.Title>
-        <Dialog.Description class="mt-2 break-words text-sm text-slate-400">Save changes to {unsaved?.label} before continuing?</Dialog.Description>
-        <div class="mt-6 flex flex-wrap justify-end gap-2"><button type="button" class={button} onclick={() => decide("cancel")}>Cancel</button><button type="button" class={button} onclick={() => decide("discard")}>Discard</button><button type="button" class="rounded bg-emerald-600 px-4 py-2 text-sm hover:bg-emerald-500 focus-visible:outline focus-visible:outline-emerald-300" onclick={() => decide("save")}>Save</button></div>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>
+  <ModalDialog open={unsaved !== null} onClose={() => decide("cancel")} size="sm" zIndex={150} title="Save changes?" description={`Save changes to ${unsaved?.label} before continuing?`}>
+    {#snippet footer()}
+      <Button onclick={() => decide("cancel")}>Cancel</Button>
+      <Button onclick={() => decide("discard")}>Discard</Button>
+      <Button variant="primary" onclick={() => decide("save")}>Save</Button>
+    {/snippet}
+  </ModalDialog>
 </main>

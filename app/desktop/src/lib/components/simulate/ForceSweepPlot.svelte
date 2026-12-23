@@ -60,11 +60,11 @@
       <!-- grid -->
       {#each plot.yTicks as t (t.v)}
         <line x1={PAD_L} y1={t.y} x2={W - PAD_R} y2={t.y} stroke="#334155" stroke-width="0.5" />
-        <text x={PAD_L - 6} y={t.y + 3} text-anchor="end" class="fill-slate-500" style="font-size:9px">{t.v.toFixed(3)}</text>
+        <text x={PAD_L - 6} y={t.y + 3} text-anchor="end" class="fill-slate-400" style="font-size:11px">{t.v.toFixed(3)}</text>
       {/each}
       {#each plot.xTicks as t (t.v)}
         <line x1={t.x} y1={PAD_T} x2={t.x} y2={H - PAD_B} stroke="#1e293b" stroke-width="0.5" />
-        <text x={t.x} y={H - PAD_B + 14} text-anchor="middle" class="fill-slate-500" style="font-size:9px">{t.v.toFixed(1)}</text>
+        <text x={t.x} y={H - PAD_B + 14} text-anchor="middle" class="fill-slate-400" style="font-size:11px">{t.v.toFixed(1)}</text>
       {/each}
 
       <!-- axes -->

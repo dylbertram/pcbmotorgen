@@ -20,7 +20,8 @@ test("via guide distinguishes hole diameter from ring width and updates live", a
   await expect(guide.getByRole("img")).toBeVisible();
   const graphicBox = (await guide.getByRole("img").boundingBox())!;
   const inputBox = (await ring.boundingBox())!;
-  expect(inputBox.x + inputBox.width).toBeLessThan(graphicBox.x);
+  // The drawing sits under the fields instead of squeezing them.
+  expect(graphicBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
   await expect(guide.getByText("Ring width, each side", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("spinbutton", { name: "Strands per phase", exact: true })).toHaveCount(0);
   await expect(page.getByText("Outer copper diameter.", { exact: false })).toHaveCount(0);
@@ -52,7 +53,8 @@ test("CAD import shares the same via sizing guide and help", async ({ page }) =>
   await expect(guide.locator("dl > div").filter({ hasText: "Via diameter" }).locator("dd")).toHaveText("0.350 mm");
   const graphicBox = (await guide.getByRole("img").boundingBox())!;
   const inputBox = (await dialog.getByRole("textbox", { name: "Annular ring width (mm)", exact: true }).boundingBox())!;
-  expect(inputBox.x + inputBox.width).toBeLessThan(graphicBox.x);
+  // The drawing sits under the fields instead of squeezing them.
+  expect(graphicBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
   await dialog.getByRole("button", { name: "About via hole size", exact: true }).focus();
   await expect(page.getByText("The diameter of the drilled hole, excluding", { exact: false })).toBeVisible();
 });

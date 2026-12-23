@@ -45,6 +45,12 @@ pub struct RoutedMoveResult {
     pub meshing: usize,
 }
 
+/// Work limits: field integration grows with the filaments, and mutual
+/// inductance with their square. Eight layers of five strands fit.
+const MAX_DRAWN_ITEMS: usize = 20_000;
+const MAX_PHASE_NODES: usize = 4_000;
+const MAX_FILAMENTS: usize = 10_000;
+
 /// Bounded per-design calculation. A conductive/magnetic stack needs a
 /// different dynamic loss/inductance model; it is rejected, not omitted.
 pub fn evaluate_routed_move(
@@ -108,17 +114,20 @@ pub fn evaluate_routed_move(
             "Supply voltage or PWM frequency exceeds the declared driver operating range".into(),
         );
     }
+    if !routing.splines.is_empty() {
+        return Err("Move calculation does not support spline copper; no substitute geometry was calculated".into());
+    }
     // Bound field and Neumann integration before constructing an expensive model.
-    if routing.segments.len() + routing.curves.len() + routing.vias.len() > 10_000
-        || !routing.splines.is_empty()
-    {
-        return Err("Move calculation exceeds the 2000-filament budget or uses unsupported spline copper; no substitute geometry was calculated".into());
+    let drawn = routing.segments.len() + routing.curves.len() + routing.vias.len();
+    if drawn > MAX_DRAWN_ITEMS {
+        return Err(format!("This design has {drawn} traces and vias; move calculations support up to {MAX_DRAWN_ITEMS}. No substitute geometry was calculated."));
     }
     let networks = crate::drive::extract_phase_networks_with_terminals(routing, &hints.terminals);
-    if networks.len() != 3 || networks.iter().any(|n| n.node_count > 1500) {
-        return Err(
-            "Move calculation requires three phase networks of at most 1500 nodes each".into(),
-        );
+    if networks.len() != 3 {
+        return Err("Move calculation requires exactly three phase networks".into());
+    }
+    if let Some(n) = networks.iter().find(|n| n.node_count > MAX_PHASE_NODES) {
+        return Err(format!("Phase {} has {} connection points; move calculations support up to {MAX_PHASE_NODES}. No substitute geometry was calculated.", n.net, n.node_count));
     }
     let filaments: usize = networks
         .iter()
@@ -128,8 +137,8 @@ pub fn evaluate_routed_move(
             _ => 0,
         })
         .sum();
-    if filaments > 2000 {
-        return Err("Move calculation exceeds the 2000-filament budget; no substitute geometry was calculated".into());
+    if filaments > MAX_FILAMENTS {
+        return Err(format!("This design has {filaments} trace pieces; move calculations support up to {MAX_FILAMENTS}. No substitute geometry was calculated."));
     }
     let (evaluator, coils) = ForceEvaluator::new(2, meshing, CommutationMode::MaxThrust, 0.0)
         .with_routed_currents(routing, sim, settings, hints)

@@ -356,49 +356,18 @@ pub async fn analyze_drive(
 // travel_envelope
 // ===========================================================================
 
-/// Stable-equilibrium travel envelope of the mover array centre, as computed
-/// by the simulation crate's equilibrium module (glossary "Travel Envelope",
-/// kata 5c7r + k5r5): the charge-based electromagnetic endpoints (stable rest
-/// of the first/last magnet under the first/last phase-band charge states —
-/// the Clarke-transform equilibrium of the band currents) clamped into the
-/// span-aware flush limits
-/// `centre ∈ [copper_start + span/2, copper_end − span/2]` over the whole
-/// active area. When the charge solve is unavailable (no coils, non-3-phase
-/// geometry, no stable rest in the scan window) the flush-clamp envelope is
-/// returned unchanged. `rest_phase_m` still reports the stable-rest lattice
-/// for the holding-force chart zeros. The UI clamps its position slider to
-/// [min_position_m, max_position_m].
+/// Travel limits of the mover array centre, where the physical magnet array is
+/// flush with either end of the active copper. `rest_phase_m` reports the
+/// stable-rest lattice for the holding-force chart zeros. The UI clamps its
+/// position slider to [min_position_m, max_position_m].
 #[tauri::command]
 pub async fn travel_envelope(config: LinearMotorConfigIpc) -> Result<TravelEnvelopeIpc, String> {
     let core = config.to_core();
     core.validate_for_simulation().map_err(|e| e.to_string())?;
-    if core.pcb_stackup.is_some() {
-        return Err("The planar equilibrium screen does not support custom PCB stackups. Layer heights were not flattened; routed force and move calculations use the configured stack.".into());
-    }
-    tauri::async_runtime::spawn_blocking(move || {
-        let sim = core.to_simulation();
-        // The copper active area is the whole track: [0, active_area_length].
-        // There is no padding offset (kata hrd8 removed the padding feature).
-        let copper_region_start_m = 0.0;
-        let copper_region_end_m = sim.active_area_length_m;
-        // Coils for the charge-state solve (same generation as generate_coils).
-        let coils = core.generate_coils_for_board();
-        Ok(TravelEnvelopeIpc::from(
-            pcbmotorgen_simulation::equilibrium::charge::travel_envelope_charge_based(
-                &sim,
-                &coils,
-                copper_region_start_m,
-                copper_region_end_m,
-            ),
-        ))
-    })
-    .await
-    .map_err(|e| format!("travel_envelope worker failed: {e}"))?
+    Ok(TravelEnvelopeIpc::from(
+        pcbmotorgen_simulation::equilibrium::travel_envelope(&core.to_simulation()),
+    ))
 }
-
-// ===========================================================================
-// Tests — travel_envelope reflects the charge-based refinement (kata k5r5)
-// ===========================================================================
 
 #[cfg(test)]
 mod coreless_envelope_tests {
@@ -490,109 +459,6 @@ mod coreless_envelope_tests {
         assert!(error.contains("Star") || error.contains("delta"));
         let value = tauri::async_runtime::block_on(analyze_housing_motion(config, HousingMotionProfile { duration_s: 0.1 }, 3., None)).unwrap();
         assert!(matches!(value, HousingMotionAnalysis::Experimental { estimate } if estimate.housing_joule_power_w > 0.));
-    }
-}
-
-#[cfg(test)]
-mod travel_envelope_tests {
-    use super::*;
-
-    /// Verify the command returns EXACTLY the crate's charge-based envelope
-    /// for the given design inputs — not the geometric flush clamp alone.
-    /// Swept over several geometries; prints base vs refined so a drift is
-    /// visible in the test log.
-    #[test]
-    fn command_matches_the_charge_based_envelope() {
-        for (n, p_e_mm, travel_mm) in [
-            (12_u32, 12.0, 75.0), // app defaults = the reference fixture
-            (10, 24.0, 123.0),
-            (6, 12.0, 111.0),
-            (12, 18.0, 75.0),
-        ] {
-            let mut state = crate::ipc::ProjectConfigStateIpc::default();
-            state.magnet_count = n;
-            state.electrical_pitch_mm = p_e_mm;
-            state.desired_travel_mm = travel_mm;
-            let ipc = state.to_linear_motor_ipc();
-
-            let env = tauri::async_runtime::block_on(travel_envelope(ipc.clone()))
-                .expect("command should succeed");
-
-            let core = ipc.to_core();
-            let sim = core.to_simulation();
-            let coils = core.generate_coils_for_board();
-            let len_m = sim.active_area_length_m;
-            let refined = pcbmotorgen_simulation::equilibrium::charge::travel_envelope_charge_based(
-                &sim, &coils, 0.0, len_m,
-            );
-            let base = pcbmotorgen_simulation::equilibrium::travel_envelope_over_slots(
-                2.0 * sim.magnet_pitch_m,
-                sim.magnet_count,
-                0.0,
-                len_m,
-            );
-            eprintln!(
-                "N={n} P_e={p_e_mm} L={:.1}mm coils={} | base [{:.3}, {:.3}] mm | refined [{:.3}, {:.3}] mm | command [{:.3}, {:.3}] mm",
-                len_m * 1e3,
-                coils.len(),
-                base.min_position_m * 1e3,
-                base.max_position_m * 1e3,
-                refined.min_position_m * 1e3,
-                refined.max_position_m * 1e3,
-                env.min_position_m * 1e3,
-                env.max_position_m * 1e3,
-            );
-            assert!(
-                env.min_position_m == refined.min_position_m
-                    && env.max_position_m == refined.max_position_m
-                    && env.rest_phase_m == refined.rest_phase_m
-                    && env.electrical_period_m == refined.electrical_period_m,
-                "N={n} P_e={p_e_mm}: command != refined"
-            );
-        }
-    }
-
-    /// App-default design (N=12, P_e=12 mm, travel 75 mm ⇒ copper [0, 147] mm)
-    /// with the app's REAL routing pattern (infinity-braid, not the crate's
-    /// serpentine fixture): the charge refinement ENGAGES — the min endpoint
-    /// stays flush-clamped at 36 mm (the raw first-magnet rest overhangs the
-    /// copper start) while the max endpoint is pulled INWARD off the 111 mm
-    /// flush limit (measured ≈ 107.97 mm) by the last magnet's
-    /// electromagnetic rest under the edge-anchored charge state — the max
-    /// charges are the min charges mirrored (A↔C, B unchanged), anchored on
-    /// the phase that owns the braid's last active leg (C). This is the
-    /// live number the position slider and previews must show (the 111 mm
-    /// placeholder pin is the flagged mock, never the live physics).
-    #[test]
-    fn command_refines_the_max_endpoint_on_app_defaults() {
-        let ipc = crate::ipc::ProjectConfigStateIpc::default().to_linear_motor_ipc();
-        let env = tauri::async_runtime::block_on(travel_envelope(ipc)).expect("command");
-        eprintln!(
-            "app defaults: command [{:.3}, {:.3}] mm, rest {:.3} mm, P_e {:.3} mm",
-            env.min_position_m * 1e3,
-            env.max_position_m * 1e3,
-            env.rest_phase_m * 1e3,
-            env.electrical_period_m * 1e3,
-        );
-        // Min: flush clamp binds (raw rest overhangs the copper start).
-        assert!(
-            (env.min_position_m - 0.036).abs() < 1e-9,
-            "min {}",
-            env.min_position_m
-        );
-        // Max: refined strictly inside the flush limit [36, 111] mm.
-        assert!(
-            env.max_position_m > env.min_position_m && env.max_position_m < 0.111,
-            "max {} not refined inward of the flush limit",
-            env.max_position_m
-        );
-        // Lattice unchanged by the refinement (holding-force chart zeros).
-        assert!((env.rest_phase_m - 0.010).abs() < 1e-12, "rest {}", env.rest_phase_m);
-        assert!(
-            (env.electrical_period_m - 0.012).abs() < 1e-12,
-            "period {}",
-            env.electrical_period_m
-        );
     }
 }
 
@@ -856,7 +722,8 @@ mod analyze_drive_tests {
         for width_mm in [0.5] {
             let mut ipc = crate::ipc::ProjectConfigStateIpc::default().to_linear_motor_ipc();
             ipc.routing_params.insert("connection".into(), 2.0);
-            ipc.routing_params.insert("pole_matched".into(), 0.0); // Historical geometry/excitation reference.
+            ipc.routing_params.insert("pole_matched".into(), 0.0); // Historical geometry reference.
+            ipc.routing_params.insert("num_strands".into(), 5.0);
             ipc.min_trace_m = width_mm * 1e-3;
             ipc.trace_width_m = width_mm * 1e-3;
             ipc.n_positions = 25;
@@ -864,15 +731,36 @@ mod analyze_drive_tests {
             let mut force_settings = pcbmotorgen_simulation::drive::DriveSettings::default();
             force_settings.outer_copper_oz = 3.0;
             force_settings.inner_copper_oz = 3.0;
-            let sweep = tauri::async_runtime::block_on(evaluate_force_sweep(ipc.clone(), None, Some(force_settings))).unwrap();
-            let kf = sweep.mean_thrust_n.abs() / sweep.current_a;
-            eprintln!("width={width_mm} computed Kf={kf} N/A");
             // Four-layer compact braid with staggered openings, physical spans
             // and signed via force. Moving an opening changes mesh currents.
-            // This legacy excitation reference does not qualify a star controller.
-            // Magpylib + independent R/current/dL reconstruction verifies this
-            // fixture with its exported excitation; controller PWM is unqualified.
-            assert!((kf - 0.2621774340).abs() < 1e-8, "DRV8311 Kf changed: {kf}");
+            // Magpylib + independent R/current/dL reconstruction verified this
+            // copper under a 60-degree phase law. A star cannot carry those
+            // currents, but the value still pins the geometry and field.
+            let (sim, core) = (ipc.to_core().to_simulation(), ipc.to_core());
+            let routing = pcbmotorgen_routing::generate_routing_result(&core.routing_context(), &core.routing_pattern_id()).unwrap();
+            let (evaluator, _) = pcbmotorgen_simulation::magnetic::ForceEvaluator::new(
+                2, 20, pcbmotorgen_simulation::magnetic::CommutationMode::MaxThrust, 0.0)
+                .with_routed_currents(&routing, &sim, &force_settings, &Default::default()).unwrap();
+            let (start, end) = evaluator.sweep_center_limits_m(&sim).unwrap();
+            let mut sixty_degree_kf = 0.0;
+            let mut phasor = [0.0; 2];
+            for i in 0..25 {
+                let x = start + (end - start) * i as f64 / 24.0;
+                let theta = std::f64::consts::PI * x / sim.magnet_pitch_m;
+                for (k, unit) in evaluator.unit_phase_force_constants_at(&sim, x).unwrap().into_iter().enumerate() {
+                    sixty_degree_kf += unit * (theta - k as f64 * std::f64::consts::FRAC_PI_3).cos() / 25.0;
+                    let balanced = theta - k as f64 * std::f64::consts::TAU / 3.0;
+                    phasor[0] += unit * balanced.cos() / 25.0;
+                    phasor[1] += unit * balanced.sin() / 25.0;
+                }
+            }
+            assert!((sixty_degree_kf.abs() - 0.2621774340).abs() < 1e-8, "copper or field changed: {sixty_degree_kf}");
+            let sweep = tauri::async_runtime::block_on(evaluate_force_sweep(ipc.clone(), None, Some(force_settings))).unwrap();
+            let kf = sweep.mean_thrust_n / sweep.current_a;
+            eprintln!("width={width_mm} computed Kf={kf} N/A");
+            // The most a star with this copper can average over the sweep.
+            let best = f64::hypot(phasor[0], phasor[1]);
+            assert!(kf <= best * (1.0 + 1e-12) && kf > 0.995 * best, "Kf {kf} of {best}");
             for copper in [3.0] {
                 for voltage in [5.0] {
                     for current in [1.1] {
@@ -885,8 +773,8 @@ mod analyze_drive_tests {
                         settings.ripple_limit_fraction = 0.35;
                         settings.voltage_headroom = 0.95;
                         let a = tauri::async_runtime::block_on(analyze_drive(ipc.clone(), settings.clone(), Some(kf), None)).unwrap();
-                        assert!((a.thrust_n.unwrap() - 0.2883951774).abs() < 1e-8);
-                        assert!((a.speed_voltage_v.unwrap() - 7.4230824523).abs() < 1e-8);
+                        assert!((a.thrust_n.unwrap() - kf * current).abs() < 1e-12);
+                        assert!((a.back_emf_constant_v_s_per_m.unwrap() - kf * 2.0 / 3.0).abs() < 1e-12);
                         let mut goals = ipc.clone();
                         goals.target_force_n = 100.0;
                         goals.peak_force_n = 0.001;

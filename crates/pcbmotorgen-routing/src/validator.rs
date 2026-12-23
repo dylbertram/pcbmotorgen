@@ -156,6 +156,10 @@ fn validate_curves(
                 "degenerate arc — start, mid, and end must not collapse to a point",
             ));
         }
+        // An arc can bulge past the board between its three points.
+        for chord in c.tessellate(0.01) {
+            check_point(&chord.end, bounds, &format!("curves[{i}]"), idx)?;
+        }
         check_layer(c.layer, ctx.num_layers, &format!("curves[{i}].layer"), idx)?;
         check_net(&c.net, &format!("curves[{i}].net"), idx)?;
     }
@@ -627,6 +631,20 @@ mod tests {
     fn accepts_valid_single_segment() {
         let r = result_with(vec![seg(0.0, 0.0, 0.0, 20.0, 0, "A")]);
         assert!(Validator::validate(&r, &ctx(), false).is_ok());
+    }
+
+    #[test]
+    fn rejects_an_arc_that_bulges_past_the_board() {
+        let arc = |mid_x: f64| RoutingResult {
+            curves: vec![crate::model::RouteCurve {
+                start: Point::new(98.0, 5.0), mid: Point::new(mid_x, 5.5), end: Point::new(98.0, 15.0),
+                layer: 0, net: "A".into(), is_active: false }],
+            ..Default::default()
+        };
+        assert!(Validator::validate(&arc(98.2), &ctx(), false).is_ok());
+        // All three declared points are on the board, but the arc is not.
+        let error = Validator::validate(&arc(99.9), &ctx(), false).unwrap_err();
+        assert_eq!(error.field, "curves[0]");
     }
 
     #[test]

@@ -4,6 +4,8 @@ import type { FieldPreview } from "../types/simulationVisualization";
 import { FIELD_PALETTE, physicalToScene } from "./visualizationGeometry";
 
 export type FieldStyle = "lines-slice" | "lines" | "lines-3d" | "slice" | "arrows";
+/** Matches SAMPLE_CAP in the native sampler. */
+export const FIELD_SAMPLE_CAP = 32768;
 type Point = [number, number, number];
 type SceneTransform = Pick<CoilScene, "centerMm" | "scale">;
 
@@ -12,7 +14,7 @@ type SceneTransform = Pick<CoilScene, "centerMm" | "scale">;
 export function sampledFieldGrid(field: FieldPreview) {
   const axes = [0, 1, 2].map(axis => [...new Set(field.samples.map(s => s.position_m[axis]))].sort((a, b) => a - b));
   const counts = axes.map(a => a.length);
-  if (counts.some(n => n < 2) || counts.reduce((a, b) => a * b, 1) !== field.samples.length || field.samples.length > 2048) {
+  if (counts.some(n => n < 2) || counts.reduce((a, b) => a * b, 1) !== field.samples.length || field.samples.length > FIELD_SAMPLE_CAP) {
     throw new Error("Field lines require a complete bounded native XYZ grid");
   }
   const spacing = axes.map(a => (a.at(-1)! - a[0]) / (a.length - 1));
@@ -36,19 +38,40 @@ export function sampledFieldGrid(field: FieldPreview) {
     }
     return true;
   });
+  const inside = field.samples.map(s => insideMagnet(s.position_m));
+  // Samples inside a magnet belong to another medium. They carry no weight, so
+  // they cannot leak through a face into the air beside it.
   const sample = (p: Point): Point | null => {
     if (p.some((v, axis) => !Number.isFinite(v) || v < bounds[axis][0] || v > bounds[axis][1])) return null;
     const indices = p.map((v, axis) => Math.min(counts[axis] - 2, Math.floor((v - bounds[axis][0]) / spacing[axis])));
     const weights = p.map((v, axis) => (v - axes[axis][indices[axis]]) / spacing[axis]);
     const value: Point = [0, 0, 0];
+    let total = 0;
     for (let z = 0; z < 2; z++) for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
       const w = (x ? weights[0] : 1 - weights[0]) * (y ? weights[1] : 1 - weights[1]) * (z ? weights[2] : 1 - weights[2]);
-      const b = field.samples[((indices[2] + z) * counts[1] + indices[1] + y) * counts[0] + indices[0] + x].b_t;
-      for (let axis = 0; axis < 3; axis++) value[axis] += w * b[axis];
+      const index = ((indices[2] + z) * counts[1] + indices[1] + y) * counts[0] + indices[0] + x;
+      if (inside[index]) continue;
+      total += w;
+      for (let axis = 0; axis < 3; axis++) value[axis] += w * field.samples[index].b_t[axis];
     }
-    return value;
+    return total > 1e-9 ? value.map(v => v / total) as Point : null;
   };
-  return { bounds, spacing, sample, insideMagnet, crossesMagnet };
+  return { bounds, counts, spacing, sample, insideMagnet, crossesMagnet };
+}
+
+/** Largest |B| in the drawn space. Magnet interiors are not drawn. */
+export function fieldMaximum(field: FieldPreview): number {
+  let maximum = 0;
+  for (const { position_m: p, magnitude_t } of field.samples) {
+    if (magnitude_t > maximum && !field.magnets.some(m => p.every((v, axis) => Math.abs(v - m.center_m[axis]) <= m.size_m[axis] / 2))) maximum = magnitude_t;
+  }
+  return maximum;
+}
+
+/** Even mesh lines from `low` to `high`, plus one on every face between them. */
+function meshLines([low, high]: [number, number], cells: number, faces: number[]): number[] {
+  const even = Array.from({ length: cells + 1 }, (_, i) => i === cells ? high : low + i / cells * (high - low));
+  return [...even, ...faces.filter(v => v > low && v < high)].sort((a, b) => a - b).filter((v, i, all) => i === 0 || v - all[i - 1] > 1e-9);
 }
 
 function fieldColor(magnitude: number, maximum: number): Color {
@@ -64,24 +87,26 @@ function geometry(positions: number[], colors: number[]): BufferGeometry {
  * interpolated vector, not an invented scalar texture or a thermal map. */
 export function fieldSliceGeometry(field: FieldPreview, scene: SceneTransform, sliceFraction: number): BufferGeometry {
   const grid = sampledFieldGrid(field), positions: number[] = [], colors: number[] = [];
-  const maximum = Math.max(0, ...field.samples.map(s => s.magnitude_t));
+  const maximum = fieldMaximum(field);
   const y = grid.bounds[1][0] + Math.max(0, Math.min(1, sliceFraction)) * (grid.bounds[1][1] - grid.bounds[1][0]);
-  const nx = 96, nz = 48;
-  const point = (x: number, z: number): Point => [grid.bounds[0][0] + x / nx * (grid.bounds[0][1] - grid.bounds[0][0]), y,
-    grid.bounds[2][0] + z / nz * (grid.bounds[2][1] - grid.bounds[2][0])];
-  for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
-    const corners = [point(x, z), point(x + 1, z), point(x + 1, z + 1), point(x, z + 1)];
+  const cut = field.magnets.filter(m => Math.abs(y - m.center_m[1]) <= m.size_m[1] / 2);
+  const faces = (axis: number) => cut.flatMap(m => [m.center_m[axis] - m.size_m[axis] / 2, m.center_m[axis] + m.size_m[axis] / 2]);
+  const xs = meshLines(grid.bounds[0], Math.max(96, grid.counts[0] - 1), faces(0)), zs = meshLines(grid.bounds[2], Math.max(48, grid.counts[2] - 1), faces(2));
+  const vertices = zs.map(z => xs.map(x => {
+    const value = grid.sample([x, y, z]);
+    return value && { at: physicalToScene([x, y, z], scene).toArray(), color: fieldColor(Math.hypot(...value), maximum).toArray() };
+  }));
+  for (let z = 0; z < zs.length - 1; z++) for (let x = 0; x < xs.length - 1; x++) {
     // Leave the magnet interiors unpainted. The mesh is an observation slice,
-    // not a material field solution. No triangle spans a magnet boundary.
-    const overlapsMagnet = field.magnets.some(m => Math.abs(y - m.center_m[1]) <= m.size_m[1] / 2
-      && corners[0][0] <= m.center_m[0] + m.size_m[0] / 2 && corners[1][0] >= m.center_m[0] - m.size_m[0] / 2
-      && corners[0][2] <= m.center_m[2] + m.size_m[2] / 2 && corners[2][2] >= m.center_m[2] - m.size_m[2] / 2);
-    if (overlapsMagnet) continue;
-    const values = corners.map(p => grid.sample(p));
-    if (values.some(v => !v)) continue;
+    // not a material field solution. Mesh lines follow the magnet faces, so a
+    // cell is either wholly inside a magnet or wholly outside.
+    const cx = (xs[x] + xs[x + 1]) / 2, cz = (zs[z] + zs[z + 1]) / 2;
+    if (cut.some(m => Math.abs(cx - m.center_m[0]) < m.size_m[0] / 2 && Math.abs(cz - m.center_m[2]) < m.size_m[2] / 2)) continue;
+    const corners = [vertices[z][x], vertices[z][x + 1], vertices[z + 1][x + 1], vertices[z + 1][x]];
+    if (corners.some(v => !v)) continue;
     for (const i of [0, 1, 2, 0, 2, 3]) {
-      positions.push(...physicalToScene(corners[i], scene).toArray());
-      colors.push(...fieldColor(Math.hypot(...values[i]!), maximum).toArray());
+      positions.push(...corners[i]!.at);
+      colors.push(...corners[i]!.color);
     }
   }
   return geometry(positions, colors);
@@ -93,8 +118,9 @@ export function fieldSliceGeometry(field: FieldPreview, scene: SceneTransform, s
  * exits, projected nulls, loops or the fixed step/length cap. */
 export function fieldLineGeometry(field: FieldPreview, scene: SceneTransform, sliceFraction: number, space: "slice" | "3d" = "slice"): BufferGeometry {
   const grid = sampledFieldGrid(field), positions: number[] = [], colors: number[] = [];
-  const maximum = Math.max(0, ...field.samples.map(s => s.magnitude_t));
-  const step = Math.min(...grid.spacing) / 6;
+  const maximum = fieldMaximum(field);
+  // At least 1/60 of the drawn height, so the step cap still allows full loops on fine grids.
+  const step = Math.max(Math.min(...grid.spacing) / 6, (grid.bounds[2][1] - grid.bounds[2][0]) / 60);
   const y = grid.bounds[1][0] + Math.max(0, Math.min(1, sliceFraction)) * (grid.bounds[1][1] - grid.bounds[1][0]);
   const segment = (a: Point, b: Point) => {
     for (const p of [a, b]) {

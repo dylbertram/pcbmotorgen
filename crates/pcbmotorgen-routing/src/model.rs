@@ -85,6 +85,47 @@ pub struct RouteCurve {
     pub is_active: bool,
 }
 
+impl RouteCurve {
+    /// Chords that stay within `max_error_mm` of the true arc. Three collinear
+    /// points describe a straight run through `mid`.
+    pub fn tessellate(&self, max_error_mm: f64) -> Vec<RouteSegment> {
+        let (a, b, c) = (self.start, self.mid, self.end);
+        // Offsets from `start` keep precision for boards far from the origin.
+        let (bx, by, cx, cy) = (b.x - a.x, b.y - a.y, c.x - a.x, c.y - a.y);
+        let d = 2.0 * (bx * cy - by * cx);
+        let (b2, c2) = (bx * bx + by * by, cx * cx + cy * cy);
+        let points = if d.abs() <= 1e-12 * b2.max(c2) {
+            vec![a, b, c]
+        } else {
+            let (ux, uy) = ((cy * b2 - by * c2) / d, (bx * c2 - cx * b2) / d);
+            let radius = ux.hypot(uy);
+            let angle = |x: f64, y: f64| (y - uy).atan2(x - ux);
+            let start = angle(0.0, 0.0);
+            let turn = |to: f64| (to - start).rem_euclid(std::f64::consts::TAU);
+            let (to_mid, to_end) = (turn(angle(bx, by)), turn(angle(cx, cy)));
+            let sweep = if to_mid <= to_end { to_end } else { to_end - std::f64::consts::TAU };
+            let error = (max_error_mm / radius).clamp(1e-9, 0.5);
+            let step = 2.0 * (1.0 - error).acos();
+            let count = (sweep.abs() / step).ceil().clamp(2.0, 100_000.0) as usize;
+            (0..=count).map(|i| match i {
+                0 => a,
+                i if i == count => c,
+                i => {
+                    let t = start + sweep * i as f64 / count as f64;
+                    Point::new(a.x + ux + radius * t.cos(), a.y + uy + radius * t.sin())
+                }
+            }).collect()
+        };
+        points.windows(2).map(|p| RouteSegment {
+            start: p[0],
+            end: p[1],
+            layer: self.layer,
+            net: self.net.clone(),
+            is_active: self.is_active,
+        }).collect()
+    }
+}
+
 /// One via / inter-layer connection.
 /// The layer pair defines the physical barrel span. Trace endpoints may
 /// connect on any layers inside that span, with unused barrel stubs outside

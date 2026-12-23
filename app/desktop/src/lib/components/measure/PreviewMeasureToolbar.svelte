@@ -3,6 +3,7 @@
   the click-to-start, click-to-lock, click-to-clear interaction.
 -->
 <script lang="ts">
+  import IconButton from "../ui/IconButton.svelte";
   import { computeMeasureRuler } from "../../measure/measureRuler";
   import { formatMetresMm } from "../../format";
   import type { PreviewMeasure } from "../../measure/previewMeasure.svelte";
@@ -13,26 +14,13 @@
 
 <div class="flex items-center gap-3 flex-wrap">
   <div class="flex items-center gap-2">
-    <button
-      type="button"
-      {disabled}
-      class="px-2 py-0.5 text-xs rounded border transition-colors {measure.mode
-        ? 'bg-pink-500/15 border-pink-500 text-pink-300'
-        : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-pink-300 hover:border-pink-600'}"
-      aria-pressed={measure.mode}
-      aria-label="Toggle measure tool"
+    <IconButton size="lg" outlined label="Toggle measure tool" {disabled} aria-pressed={measure.mode}
+      class="aria-pressed:!border-pink-500 aria-pressed:!bg-pink-500/15 aria-pressed:!text-pink-300"
       title="Measure: click two points to measure their distance. Click again to clear."
-      onclick={() => onToggle ? onToggle() : measure.toggleMode()}
-    ><Ruler size={16} aria-hidden="true" /></button>
+      onclick={() => onToggle ? onToggle() : measure.toggleMode()}><Ruler size={16} aria-hidden="true" /></IconButton>
     {#if measure.mode}
-      <button
-        type="button"
-        {disabled}
-        class="px-2 py-0.5 text-xs rounded bg-slate-800 border border-slate-700 text-slate-300 hover:text-rose-300 hover:border-rose-600 transition-colors"
-        aria-label="Clear measurement"
-        title="Clear the current measurement."
-        onclick={() => measure.clear()}
-      ><RotateCcw size={16} aria-hidden="true" /></button>
+      <IconButton size="lg" outlined label="Clear measurement" {disabled} title="Clear the current measurement."
+        onclick={() => measure.clear()}><RotateCcw size={16} aria-hidden="true" /></IconButton>
     {/if}
   </div>
   {#if measure.mode}
@@ -53,8 +41,3 @@
     </span>
   {/if}
 </div>
-
-<style>
-  button { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; }
-  button:focus-visible { outline: 2px solid #f472b6; outline-offset: 2px; }
-</style>

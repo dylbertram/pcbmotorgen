@@ -431,6 +431,25 @@ fn scoped_via_write_drops_the_commit_if_kicad_changes_a_span() {
 }
 
 #[test]
+fn a_failed_write_never_leaves_the_kicad_commit_open() {
+    let mut coils = braid_coils(4);
+    for coil in &mut coils { coil.routed_vias.clear(); }
+    let responses = vec![
+        build_ok_response(pack_any(BEGIN_COMMIT_RESPONSE_URL, &BeginCommitResponse {
+            id: Some(Kiid { value: "failed-commit".into() }),
+        })),
+        b"not a reply".to_vec(),
+        build_ok_response(pack_any(END_COMMIT_RESPONSE_URL, &empty_end_commit_response())),
+    ];
+    let mut transport = SequencedMockTransport::new(responses);
+    transport.expected_end_action = Some(CommitAction::CmaDrop);
+    let mut client = KiCadClient::with_transport(Box::new(transport), Some("test"), 2000);
+    let mut board = pcbmotorgen_export::BoardHandle::new(&mut client, pcb_document("motor.kicad_pcb"));
+    let error = board.write_coils(&coils, 4, &braid_rules(), 0.0).unwrap_err();
+    assert!(error.to_string().contains("rolled back"), "{error}");
+}
+
+#[test]
 fn test_commit_begin_create_end_flow() {
     let begin_resp = BeginCommitResponse {
         id: Some(Kiid {

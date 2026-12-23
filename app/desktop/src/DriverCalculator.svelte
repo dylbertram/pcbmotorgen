@@ -1,4 +1,9 @@
 <script lang="ts">
+  import Field from "./lib/components/ui/Field.svelte";
+  import Notice from "./lib/components/ui/Notice.svelte";
+  import SelectSetting from "./lib/components/ui/SelectSetting.svelte";
+  import TextField from "./lib/components/ui/TextField.svelte";
+  import Button from "./lib/components/ui/Button.svelte";
   import { onMount } from "svelte";
   import { calculateDriver, emptyDriverInput, type DriverCalculatorInput, type DriverCalculatorSnapshot } from "./lib/driver/driverCalculator";
   import { calculatorSeed, listenDriverImport, requestDriverImport } from "./lib/driver/driverCalculatorWindow";
@@ -35,6 +40,13 @@
     { key: "electricalPeriodM", label: "Electrical period, optional", unit: "mm", scale: 1000 },
     { key: "ampacityA", label: "Trace ampacity, optional", unit: "A", scale: 1 },
   ] as const;
+  const CONNECTIONS = [{ value: "star", label: "Star / wye" }, { value: "delta", label: "Delta, unsupported" }] as const;
+  let editing = $state<string | null>(null);
+  /** Imported values are rounded for reading, and shown in full while being edited. */
+  function shown(field: (typeof fields)[number]): number | "" {
+    const value = input[field.key];
+    return value == null ? "" : Number((value * field.scale).toPrecision(editing === field.key ? 12 : 5));
+  }
   const format = (value: number | null | undefined, unit: string) => value == null ? "Not evaluated" : `${Number(value.toPrecision(4))} ${unit}`;
   function apply(snapshot: DriverCalculatorSnapshot): void {
     source = structuredClone(snapshot);
@@ -85,12 +97,12 @@
       <p class="text-xs text-slate-400">{source ? `Snapshot from ${source.source} · ${new Date(source.capturedAt).toLocaleString()}${edited ? ' · edited in calculator' : ''}` : "Enter winding values manually, or import the active motor's current winding analysis."}</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <button type="button" disabled={importing || exporting || !ready} onclick={() => void importMotor()} class="rounded border border-slate-600 px-3 py-2 text-xs text-sky-300 hover:bg-slate-800 disabled:opacity-40">{importing ? "Importing…" : "Import active motor"}</button>
-      <button type="button" disabled={exporting || importing || !ready} onclick={() => void exportResults("html")} class="rounded border border-slate-600 px-3 py-2 text-xs text-sky-300 hover:bg-slate-800 disabled:opacity-40">Save report</button>
-      <button type="button" disabled={exporting || importing || !ready} onclick={() => void exportResults("json")} class="rounded border border-slate-600 px-3 py-2 text-xs text-sky-300 hover:bg-slate-800 disabled:opacity-40">Export JSON</button>
+      <Button disabled={importing || exporting || !ready} onclick={() => void importMotor()}>{importing ? "Importing…" : "Import active motor"}</Button>
+      <Button disabled={exporting || importing || !ready} onclick={() => void exportResults("html")}>Save report</Button>
+      <Button disabled={exporting || importing || !ready} onclick={() => void exportResults("json")}>Export JSON</Button>
     </div>
   </header>
-  {#if error}<p role="alert" class="mb-5 rounded border border-rose-500/40 p-3 text-xs text-rose-300">{error}</p>{/if}
+  {#if error}<Notice level="error" class="mb-5">{error}</Notice>{/if}
   {#if exportStatus}<p role="status" class="mb-3 text-xs text-emerald-300">{exportStatus}</p>{/if}
   {#if source}{#each source.notes as note (note)}<p class="mb-3 text-xs text-amber-300">{note}</p>{/each}{/if}
   <div class="grid min-w-0 gap-8 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
@@ -99,17 +111,16 @@
     <section aria-label="Calculator input pane" tabindex="0" class="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-2">
     <fieldset disabled={!ready} aria-label="Calculator inputs" class="min-w-0 space-y-5">
       <DriverSelector {config} />
-      <label class="flex items-center justify-between gap-4 text-xs text-slate-300">Winding connection
-        <select aria-label="Calculator winding connection" bind:value={input.connection} class="rounded border border-slate-600 bg-slate-800 px-2 py-1.5 text-slate-100"><option value="star">Star / wye</option><option value="delta">Delta, unsupported</option></select>
-      </label>
+      <SelectSetting label="Winding connection" ariaLabel="Calculator winding connection" wide value={input.connection}
+        options={CONNECTIONS} onChange={(value) => (input.connection = value)} />
       {#if input.phaseCount !== 3}<p role="alert" class="text-xs text-amber-300">Imported {input.phaseCount} phases. This three-phase calculator cannot evaluate that source.</p>{/if}
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
+      <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-1">
         {#each fields as field (field.key)}
-          <label class="flex flex-col gap-1.5 text-xs text-slate-400">{field.label} ({field.unit})
-            <input type="number" aria-label={`${field.label} (${field.unit})`} min="0" step="any" value={input[field.key] == null ? "" : input[field.key]! * field.scale}
-              oninput={event => { const v = event.currentTarget.valueAsNumber; input[field.key] = Number.isFinite(v) ? v / field.scale : null; }}
-              class="w-full rounded border border-slate-600 bg-slate-800 px-2.5 py-2 font-mono text-slate-100 focus:border-emerald-500 focus:outline-none" />
-          </label>
+          <Field label={field.label} for={`calculator-${field.key}`}>
+            <TextField id={`calculator-${field.key}`} type="number" mono unit={field.unit} aria-label={`${field.label} (${field.unit})`} min="0" step="any"
+              value={shown(field)} onfocus={() => (editing = field.key)} onblur={() => (editing = null)}
+              oninput={event => { const v = event.currentTarget.valueAsNumber; input[field.key] = Number.isFinite(v) ? v / field.scale : null; }} />
+          </Field>
         {/each}
       </div>
       <p class="text-xs leading-relaxed text-slate-400">Enter a measured phase-to-neutral peak Ke to override the estimate from force constant. For a sinusoidal line-to-line RMS measurement, Ke = √(2/3) × measured volts / speed in m/s. Leave blank to use ⅔ × Kf.</p>
@@ -139,8 +150,8 @@
             <div><dt class="text-slate-400">Phase back-EMF amplitude at target speed</dt><dd class="mt-1 font-mono">{format(result.phaseBackEmfV, "V")}</dd></div>
             <div><dt class="text-slate-400">Line-to-line back-EMF amplitude</dt><dd class="mt-1 font-mono">{format(result.lineBackEmfV, "V")}</dd></div>
             <div><dt class="text-slate-400">Line-to-line back-EMF RMS</dt><dd class="mt-1 font-mono">{format(result.lineBackEmfRmsV, "V")}</dd></div>
-            <div><dt class="text-slate-400">Voltage margin after back-EMF only</dt><dd class="mt-1 font-mono">{format(result.backEmfMarginV, "V")}</dd></div>
-            <div><dt class="text-slate-400">Voltage margin at target current and speed</dt><dd class="mt-1 font-mono">{format(result.voltageMarginV, "V")}</dd></div>
+            <div><dt class="text-slate-400">Voltage margin after back-EMF only</dt><dd class={["mt-1 font-mono", (result.backEmfMarginV ?? 0) < 0 && "text-rose-300"]}>{format(result.backEmfMarginV, "V")}</dd></div>
+            <div><dt class="text-slate-400">Voltage margin at target current and speed</dt><dd class={["mt-1 font-mono", (result.voltageMarginV ?? 0) < 0 && "text-rose-300"]}>{format(result.voltageMarginV, "V")}</dd></div>
             <div><dt class="text-slate-400">Back-EMF-only speed ceiling</dt><dd class="mt-1 font-mono">{format(result.backEmfSpeedLimitMS, "m/s")}</dd></div>
             <div><dt class="text-slate-400">Voltage-limited speed at target current</dt><dd class="mt-1 font-mono">{format(result.maxSpeedMS, "m/s")}</dd></div>
           </dl>

@@ -237,9 +237,11 @@ impl Default for ProjectConfigStateIpc {
             air_gap_mm: 0.5,
             electrical_pitch_mm: 12.0,
             routing_pattern: "infinity-braid".to_string(),
+            // Four strands leave room for the default via pads; the pattern's own
+            // default of five breaks the default clearance by 0.008 mm.
             // New driver-ready projects use terminated star windings. Bare
             // routing contexts can still explicitly request closed rings.
-            routing_params: HashMap::from([("connection".into(), 2.0), ("pole_matched".into(), 1.0)]),
+            routing_params: HashMap::from([("connection".into(), 2.0), ("pole_matched".into(), 1.0), ("num_strands".into(), 4.0)]),
             routing_orientation: Default::default(),
             phases: 3,
             num_layers: 4,
@@ -437,26 +439,25 @@ pub fn design_validation(state: &ProjectStateIpc) -> ProjectValidationIpc {
 
 /// Atomic-ish artifact write: serialize to a sibling temp file first, then
 /// rename over the destination. A mid-write failure therefore leaves the
-/// previous artifact intact (worst case: an orphaned `.tmp` file). On
-/// platforms where rename-over-existing fails (Windows), fall back to
-/// remove-then-rename.
+/// previous artifact intact. The data reaches the disk before the replace, so
+/// a power cut cannot leave an empty file under the project's name.
 pub fn write_project_atomic(path: &Path, json: &str) -> Result<(), String> {
-    let file_name = path
-        .file_name()
-        .ok_or_else(|| format!("invalid project path: {}", path.display()))?;
-    let tmp = path.with_file_name(format!("{}.tmp", file_name.to_string_lossy()));
-    std::fs::write(&tmp, json)
-        .map_err(|e| format!("failed to write project (temp file {}): {e}", tmp.display()))?;
-    if std::fs::rename(&tmp, path).is_err() {
-        // Windows-style fallback: the destination may already exist.
-        if path.exists() {
-            std::fs::remove_file(path)
-                .map_err(|e| format!("failed to replace existing project file: {e}"))?;
-        }
-        std::fs::rename(&tmp, path)
-            .map_err(|e| format!("failed to finalize project file {}: {e}", path.display()))?;
+    write_file_atomic(path, json.as_bytes()).map_err(|e| format!("failed to write {}: {e}", path.display()))
+}
+
+/// Replace `path` with `bytes` in one step (`rename` also replaces on Windows).
+/// On failure the previous file stays and the temporary file is removed.
+pub fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let name = path.file_name().ok_or(std::io::ErrorKind::InvalidInput)?;
+    let tmp = path.with_file_name(format!("{}.tmp", name.to_string_lossy()));
+    let written = std::fs::File::create(&tmp)
+        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
+        .and_then(|()| std::fs::rename(&tmp, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
-    Ok(())
+    written
 }
 
 // ===========================================================================
@@ -466,6 +467,18 @@ pub fn write_project_atomic(path: &Path, json: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_save_keeps_the_old_file_and_cleans_up() {
+        let dir = std::env::temp_dir().join(format!("pcbmotorgen_failed_save_{}", std::process::id()));
+        let target = dir.join("motor.json");
+        // A folder in the way makes the final replace fail on every platform.
+        std::fs::create_dir_all(target.join("inside")).unwrap();
+        assert!(write_project_atomic(&target, "{}").is_err());
+        assert!(target.join("inside").is_dir());
+        assert!(!dir.join("motor.json.tmp").exists(), "temporary file left behind");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn carriage_mass_basis_round_trips_without_reinterpreting_legacy_mass() {

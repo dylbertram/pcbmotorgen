@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Slider } from "bits-ui";
+  import { sliderStops } from "./sliderStops";
 
   /**
    * Single-value slider built on Bits UI's accessible Slider primitive:
@@ -31,13 +32,14 @@
     ariaLabel,
     onValueChange,
   }: SliderProps = $props();
+  const stops = $derived(sliderStops(min, max, step));
 </script>
 
 <Slider.Root
   type="single"
   {min}
   {max}
-  {step}
+  step={stops}
   bind:value
   {onValueChange}
   class="relative flex w-full touch-none select-none items-center"

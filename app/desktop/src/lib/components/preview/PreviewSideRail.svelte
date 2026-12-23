@@ -1,4 +1,5 @@
 <script lang="ts">
+  import IconButton from "../ui/IconButton.svelte";
   /** Overlay panels preserve the drawing size; CAD and motor previews differ in dismissal behavior. */
   import { fly } from "svelte/transition";
   import { onDestroy } from "svelte";
@@ -62,6 +63,7 @@
     dismissOnOutsideClick?: boolean;
   } = $props();
 
+  const RAIL_BUTTON = "border border-transparent aria-expanded:border-emerald-500 aria-expanded:text-emerald-300";
   let railEl: HTMLDivElement | null = $state(null);
   const triggers = $state<Partial<Record<PreviewPanelId, HTMLButtonElement | null>>>({});
   const panelClass = $derived(`absolute bottom-0 top-0 z-30 flex w-60 flex-col overflow-hidden border-slate-700 bg-slate-900 text-slate-200 ${designOnly ? 'left-full max-w-[calc(100vw-8.25rem)] border-r shadow-[12px_0_20px_-8px_rgba(0,0,0,0.4)] [clip-path:inset(0_-32px_0_0)]' : 'right-full max-w-[calc(100vw-6rem)] border-l shadow-xl shadow-black/40'}`);
@@ -119,46 +121,37 @@
     {#if designSettings}
       {#each DESIGN_PANELS.filter(panel => showMotorControls || panel.id === "routing") as panel (panel.id)}
       {@const Icon = designIcons[panel.id]}
-      <button type="button" bind:this={triggers[panel.id]} aria-label={panel.label} aria-expanded={open === panel.id} onclick={() => toggle(panel.id)}
-        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-slate-300 hover:bg-slate-800 aria-expanded:border-emerald-500 aria-expanded:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-        title={panel.label}>
+      <IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers[panel.id]} label={panel.label} aria-expanded={open === panel.id} onclick={() => toggle(panel.id)} title={panel.label}>
         <Icon size={16} aria-hidden="true" />
-      </button>
+      </IconButton>
       {/each}
     {/if}
-    {#if !designOnly}<button type="button" bind:this={triggers.layers} aria-label="Layers" aria-expanded={open === "layers"} onclick={() => toggle("layers")}
-      class="flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-slate-300 hover:bg-slate-800 aria-expanded:border-emerald-500 aria-expanded:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-      title="Show visibility by phase or layer.">
+    {#if !designOnly}<IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.layers} label="Layers" aria-expanded={open === "layers"} onclick={() => toggle("layers")} title="Show visibility by phase or layer.">
       <Layers size={16} aria-hidden="true" />
-    </button>
+    </IconButton>
     {/if}
     {#if !designOnly && onOpenFields}
-      <button type="button" bind:this={triggers.fields} aria-label="Field and loss settings" aria-expanded={open === "fields"} onclick={() => toggle("fields")}
-        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-slate-300 hover:bg-slate-800 aria-expanded:border-emerald-500 aria-expanded:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-        title="Field and loss settings. Opens a spatial view."><Waves size={16} aria-hidden="true" /></button>
+      <IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.fields} label="Field and loss settings" aria-expanded={open === "fields"} onclick={() => toggle("fields")} title="Field and loss settings. Opens a spatial view."><Waves size={16} aria-hidden="true" /></IconButton>
     {/if}
     {#if !drawingOnly}
     {#if geometry && terminalTool && onStartTerminals}
-      <button type="button" bind:this={triggers.terminals} aria-label="Set coil terminals" aria-expanded={open === "terminals"} disabled={terminalsDisabled} onclick={() => toggle("terminals")}
-        class="flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-slate-300 hover:bg-slate-800 aria-expanded:border-emerald-500 aria-expanded:text-emerald-300 disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-emerald-500" title="Select the driver end of each coil. Opens Top-down view.">
+      <IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.terminals} label="Set coil terminals" aria-expanded={open === "terminals"} disabled={terminalsDisabled} onclick={() => toggle("terminals")} title="Select the driver end of each coil. Opens Top-down view.">
         <Plug size={16} aria-hidden="true" />
-      </button>
+      </IconButton>
     {/if}
     {#if config}
-      <button type="button" bind:this={triggers.driver} aria-label="Driver settings" aria-expanded={open === "driver"} onclick={() => toggle("driver")}
-        class="flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-slate-300 hover:bg-slate-800 aria-expanded:border-emerald-500 aria-expanded:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-        title="Choose a driver and set external series inductance.">
+      <IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.driver} label="Driver settings" aria-expanded={open === "driver"} onclick={() => toggle("driver")} title="Choose a driver and set external series inductance.">
         <CircuitBoard size={16} aria-hidden="true" />
-      </button>
+      </IconButton>
     {/if}
     {/if}
   </div>
 
   {#if activeDesignPanel && designSettings}
     <div role="dialog" aria-label={activeDesignPanel.label} aria-modal="false" class="absolute bottom-0 left-full top-0 z-30 flex w-[400px] max-w-[calc(100cqw-8.25rem)] flex-col overflow-hidden border-r border-slate-700 bg-slate-900 text-slate-200 shadow-[12px_0_20px_-8px_rgba(0,0,0,0.4)] [clip-path:inset(0_-32px_0_0)]" transition:fly={{ x: -16, duration: 140 }}>
-      <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-2">
+      <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-1.5">
         <div class="flex items-center"><h3 class="text-sm font-semibold">{activeDesignPanel.label}</h3>{#if activeDesignPanel.id === "stackup"}<HelpTag label="About the backplane model" tip="Fundamental-field model with saturation and eddy currents. Infinite layers; ignores edges, hysteresis and core losses." />{/if}</div>
-        <button type="button" aria-label={`Close ${activeDesignPanel.label.toLowerCase()} panel`} onclick={close} class="rounded p-1 text-slate-400 hover:bg-slate-800"><X size={16} aria-hidden="true" /></button>
+        <IconButton label={`Close ${activeDesignPanel.label.toLowerCase()} panel`} onclick={close} class="-mr-1"><X size={16} aria-hidden="true" /></IconButton>
       </header>
       <div class="min-h-0 flex-1">{#key activeDesignPanel.id}{@render designSettings(activeDesignPanel.id)}{/key}</div>
     </div>
@@ -167,9 +160,9 @@
   {#if !drawingOnly}
   {#if open === "terminals" && geometry && terminalTool && onStartTerminals}
     <div role="dialog" aria-label="Coil terminals" aria-modal="false" class={`${panelClass} ${showMotorControls ? 'max-lg:bottom-[min(11rem,35%)]' : ''}`} transition:fly={{ x: designOnly ? -16 : 16, duration: 140 }}>
-      <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-2">
+      <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-1.5">
         <h3 class="text-sm font-semibold">Coil ends</h3>
-        <button type="button" aria-label="Close terminals panel" onclick={close} class="rounded p-1 text-slate-400 hover:bg-slate-800"><X size={16} aria-hidden="true" /></button>
+        <IconButton label="Close terminals panel" onclick={close} class="-mr-1"><X size={16} aria-hidden="true" /></IconButton>
       </header>
       <div class="min-h-0 overflow-y-auto overscroll-contain p-3">
         <CoilTerminalPanel tool={terminalTool} {geometry} declaredConnection={generated ? config?.generatorConnection : null} connectionLocked={generated && !!config?.generatorEndType}
@@ -182,9 +175,9 @@
 
   {#if open === "driver" && config}
     <div role="dialog" aria-label="Preview driver settings" aria-modal="false" class={`${panelClass} ${showMotorControls ? 'max-lg:bottom-14' : ''}`} transition:fly={{ x: designOnly ? -16 : 16, duration: 140 }}>
-      <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-2">
+      <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-1.5">
         <h3 class="text-sm font-semibold">Driver</h3>
-        <button type="button" aria-label="Close driver panel" onclick={close} class="rounded p-1 text-slate-400 hover:bg-slate-800"><X size={16} aria-hidden="true" /></button>
+        <IconButton label="Close driver panel" onclick={close} class="-mr-1"><X size={16} aria-hidden="true" /></IconButton>
       </header>
       <div class="min-h-0 overflow-y-auto overscroll-contain p-3">
         <PreviewDriverSettings {config} {onOpenDriverCalculator} />
@@ -199,9 +192,9 @@
          must not discard an audited field or restart its owned worker. -->
     <div role="dialog" aria-label="Field and loss settings" aria-modal="false" hidden={open !== "fields"} inert={open !== "fields"}
       class={`${panelClass} ${open !== 'fields' ? 'hidden' : ''} ${showMotorControls ? 'max-lg:bottom-14' : ''}`}>
-      <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-2">
+      <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-1.5">
         <h3 class="text-sm font-semibold">Field and loss settings</h3>
-        <button type="button" aria-label="Close field and loss settings panel" onclick={close} class="rounded p-1 text-slate-400 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"><X size={16} aria-hidden="true" /></button>
+        <IconButton label="Close field and loss settings panel" onclick={close} class="-mr-1"><X size={16} aria-hidden="true" /></IconButton>
       </header>
       <div class="min-h-0 overflow-y-auto overscroll-contain">
         {#if fieldSettings}{@render fieldSettings()}{:else}<p role="status" class="p-3 text-xs text-slate-400">Preparing field controls…</p>{/if}
@@ -210,11 +203,11 @@
   {/if}
   {#if open === "layers"}
     <div role="dialog" aria-label={label} aria-modal="false" class={`${panelClass} ${showMotorControls ? 'max-lg:bottom-14' : ''}`} transition:fly={{ x: 16, duration: 140 }}>
-      <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-2">
+      <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-1.5">
         <h3 class="text-sm font-semibold">Layers</h3>
-        <button type="button" aria-label="Close layers panel" onclick={close} class="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+        <IconButton label="Close layers panel" onclick={close} class="-mr-1">
           <X size={16} aria-hidden="true" />
-        </button>
+        </IconButton>
       </header>
       <div class="min-h-0 overflow-y-auto overscroll-contain p-3">
         <PreviewVisibilityPanel {view} uniqueLayers={layers} uniquePhases={phases} {coils} {isCoilVisible} {onToggleCoil}

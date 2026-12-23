@@ -30,17 +30,12 @@
 //!
 //! ## Self-calibration guard (PRODUCT_GOALS.md §4.C)
 //!
-//! At startup, the evaluator runs a **3-point polarity + alignment check**
-//! (FOC spec §4.3). It evaluates the force at three mover positions
-//! (10%, 60%, 110% of `τ_p`) and verifies that the FOC produces a
-//! positive forward thrust (`F_mover.x > 0`) at all three. If not, the
-//! FOC is rejected as misconfigured (sin vs cos, wrong per-coil offset,
-//! etc.) and `evaluate`/`evaluate_at` return `Err(SimulationError)`.
-//!
-//! The guard tries the nominal and reversed polarities first. If neither
-//! works, it measures the quadrature response and aligns the common electrical
-//! reference to the winding. Per-phase offsets remain unchanged. The aligned
-//! law must still produce forward thrust at every test point or it is rejected.
+//! At startup, the evaluator runs a **polarity + alignment check**
+//! (FOC spec §4.3). It measures the winding's response at positions spread
+//! along the sweep and aligns the common electrical reference for maximum
+//! thrust. Per-phase offsets remain unchanged. A winding whose response
+//! cancels along the sweep (wrong phase order or per-coil offset) or that has
+//! no thrust is rejected: `evaluate`/`evaluate_at` return `Err(SimulationError)`.
 //!
 //! ## Module layout
 //! - [`commutation`](self::commutation) — `CommutationMode` + current law
@@ -314,7 +309,7 @@ impl ForceEvaluator {
     /// All returned forces are **mover** forces (Newton's Third Law corrected).
     ///
     /// # Errors
-    /// Returns `Err(SimulationError)` if the 3-point FOC polarity + alignment
+    /// Returns `Err(SimulationError)` if the FOC polarity + alignment
     /// check rejects the configuration. This usually means the FOC formula
     /// is wrong (sin vs cos, wrong per-coil offset).
     pub fn evaluate(
@@ -327,7 +322,7 @@ impl ForceEvaluator {
             return Err(SimulationError("Force coils do not match the solved conductor networks".into()));
         }
         let (start, end) = self.sweep_center_limits_m(config)?;
-        // Self-calibration guard (FOC spec §4.3): 3-point polarity + alignment
+        // Self-calibration guard (FOC spec §4.3): polarity + alignment
         // check, including a common winding-reference alignment if needed.
         if !self.calibrated {
             self.self_calibrate(config, coils)?;
@@ -443,7 +438,7 @@ impl ForceEvaluator {
     /// each `[f64; 3]`.
     ///
     /// # Errors
-    /// Returns `Err(SimulationError)` if the 3-point FOC polarity + alignment
+    /// Returns `Err(SimulationError)` if the FOC polarity + alignment
     /// check rejects the configuration. See [`Self::evaluate`].
     pub fn evaluate_at(
         &mut self,
@@ -470,19 +465,17 @@ impl ForceEvaluator {
     }
 
     // ------------------------------------------------------------------
-    // Self-calibration guard (FOC spec §4.3 — 3-point polarity + alignment)
+    // Self-calibration guard (FOC spec §4.3 — polarity + alignment)
     // ------------------------------------------------------------------
 
-    /// 3-point polarity + alignment check (FOC spec §4.3).
+    /// Polarity + alignment check (FOC spec §4.3).
     ///
-    /// Evaluates the mover force at three test positions (10%, 60%, 110% of
-    /// `τ_p`). Tries the nominal and reversed polarities, then a common
-    /// winding-reference alignment derived from the quadrature response.
-    /// Relative phase offsets stay fixed; every test point must still pass.
+    /// Aligns the common electrical reference to maximize thrust summed over
+    /// positions spread along the sweep. Relative phase offsets stay fixed.
     ///
     /// # Errors
-    /// Returns `Err(SimulationError)` if no tested reference produces
-    /// forward thrust at all three test points.
+    /// Returns `Err(SimulationError)` if the winding produces no thrust, or its
+    /// response cancels along the sweep (wrong phase order or offsets).
     fn self_calibrate(
         &mut self,
         config: &SimulationInput,
@@ -494,58 +487,79 @@ impl ForceEvaluator {
             self.calibrated = true;
             return Ok(());
         }
-        // 3-point polarity + alignment check (FOC spec §4.3)
-        let test_positions = [
-            0.1 * config.pole_pitch_m(),
-            0.6 * config.pole_pitch_m(),
-            1.1 * config.pole_pitch_m(),
-        ];
-
-        // Try phase_shift = 0 first.
-        self.phase_shift = 0.0;
-        let in_phase: Vec<f64> = test_positions.iter()
-            .map(|&p| self.evaluate_force_raw(config, coils, p).0[0]).collect();
-        if in_phase.iter().all(|&force| force >= 0.0) {
-            self.calibrated = true;
-            return Ok(());
+        // Polarity + alignment check (FOC spec §4.3), measured from the start
+        // of the sweep so moving the whole motor changes nothing. A prime count
+        // over whole periods spaces the positions evenly both along the sweep
+        // and in electrical phase, so copper ends and harmonics average out.
+        let (start, end) = self.sweep_center_limits_m(config).unwrap_or((0.0, 0.0));
+        let period = 2.0 * config.pole_pitch_m();
+        let mut periods = ((end - start) / period).floor().max(1.0);
+        if periods % ALIGNMENT_POSITIONS as f64 == 0.0 {
+            periods -= 1.0;
         }
+        let step = periods * period / ALIGNMENT_POSITIONS as f64;
+        let test_positions: Vec<f64> = (0..ALIGNMENT_POSITIONS)
+            .map(|i| start + step * (i as f64 + 0.5)).collect();
 
-        // Fall back to phase_shift = π (the "flipped" polarity, needed by
-        // the default `SimulationInput`).
-        self.phase_shift = std::f64::consts::PI;
-        if in_phase.iter().all(|&force| force <= 0.0) {
-            self.calibrated = true;
-            return Ok(());
-        }
-
-        // A translated or braided winding need not have its electrical zero
-        // at the first magnet's centre. Polarity alone cannot align it.
+        // The electrical zero of a winding need not sit at the first magnet's
+        // centre, so one-signed thrust alone does not make it the maximum.
         // Lorentz force is linear in current, so at each position
         // F(delta) = F(0) cos(delta) + F(pi/2) sin(delta).
         // Align the COMMON reference to maximize the summed test thrust,
         // without changing any relative per-phase offsets or force signs.
-        self.phase_shift = std::f64::consts::FRAC_PI_2;
-        let quadrature: Vec<f64> = test_positions.iter()
-            .map(|&p| self.evaluate_force_raw(config, coils, p).0[0]).collect();
-        if let Some(alignment) = winding_reference_alignment(&in_phase, &quadrature) {
+        let (mut in_phase, mut quadrature, mut total) = (0.0, 0.0, 0.0);
+        for &position in &test_positions {
+            let [cosine, sine] = self.trial_thrust(config, coils, position, [0.0, std::f64::consts::FRAC_PI_2])?;
+            in_phase += cosine;
+            quadrature += sine;
+            total += cosine.hypot(sine);
+        }
+        // A matching winding responds at one electrical angle everywhere. With
+        // the wrong phase order the angle turns with position and cancels out.
+        if let Some(alignment) = winding_reference_alignment(in_phase, quadrature, total) {
             self.phase_shift = alignment;
             self.calibrated = true;
             return Ok(());
         }
 
-        // Even a common reference alignment cannot produce forward thrust.
         self.phase_shift = 0.0;
         self.calibrated = false;
         Err(SimulationError(String::from(
-            "FOC misconfiguration: forward thrust is negative at one or more \
-             test positions (10%, 60%, 110% of pole pitch) after nominal/reversed \
-             polarity and winding-reference alignment. This usually means the FOC \
-             formula or per-coil offset does not match the winding geometry \
-             (per-coil offset must be π·τ_s/τ_p for coils spaced one \
-             phase-band pitch apart). \
-             See scripts/foc_cross_validation/ and the @pcb-motor-expert FOC \
-             spec for the closed-form derivation."
+            "This winding produces no steady thrust: its force cancels over \
+             travel. Check the phase order and that each phase crosses the \
+             magnets (adjacent phases must be offset by π·τ_band/τ_p)."
         )))
+    }
+
+    /// Use a declared controller reference instead of aligning to the winding.
+    #[must_use]
+    pub fn with_declared_reference(mut self, phase_shift_rad: f64) -> Self {
+        self.phase_shift = phase_shift_rad;
+        self.calibrated = true;
+        self
+    }
+
+    /// Mover thrust at one position for several trial phase shifts. Routed
+    /// copper needs a single field solve because force is linear in current.
+    fn trial_thrust<const N: usize>(
+        &mut self,
+        config: &SimulationInput,
+        coils: &[PhaseCoil],
+        position_m: f64,
+        phase_shifts: [f64; N],
+    ) -> Result<[f64; N], SimulationError> {
+        if self.routed_samples.is_none() {
+            return Ok(phase_shifts.map(|shift| {
+                self.phase_shift = shift;
+                self.evaluate_force_raw(config, coils, position_m).0[0]
+            }));
+        }
+        let units = self.unit_phase_force_constants_at(config, position_m)?;
+        let labels: Vec<&str> = coils.iter().map(|coil| coil.phase_name.as_str()).collect();
+        Ok(phase_shifts.map(|shift| {
+            commutation_currents(self.commutation, shift, config, position_m, &labels)
+                .iter().zip(&units).map(|(current, unit)| current * unit).sum()
+        }))
     }
 
     /// Raw force computation (no calibration check) for internal use.
@@ -615,16 +629,20 @@ impl ForceEvaluator {
     }
 }
 
-/// Maximize summed thrust with one common electrical reference. Reject a
-/// reference that reverses any test point, has no coupling, or is non-finite.
-fn winding_reference_alignment(in_phase: &[f64], quadrature: &[f64]) -> Option<f64> {
-    let a: f64 = in_phase.iter().sum();
-    let b: f64 = quadrature.iter().sum();
-    let angle = b.atan2(a);
-    (a.is_finite() && b.is_finite() && a.hypot(b) > 1e-12
-        && in_phase.iter().zip(quadrature)
-            .all(|(a, b)| a * angle.cos() + b * angle.sin() > 0.0))
-        .then_some(angle)
+/// Mover positions that align the winding. Must be prime.
+const ALIGNMENT_POSITIONS: usize = 7;
+
+/// Share of the winding's response that must add up along the travel. Windings
+/// that can drive a motor score above 0.9, and a wrong phase order near 0.
+const MIN_ALIGNED_SHARE: f64 = 0.5;
+
+/// Common electrical reference that maximizes thrust, from the summed test
+/// thrust at 0 and 90 degrees. `total` sums the response size per position.
+/// `None` when the forces are not finite, absent, or cancel along the travel.
+fn winding_reference_alignment(in_phase: f64, quadrature: f64, total: f64) -> Option<f64> {
+    let aligned = in_phase.hypot(quadrature);
+    (aligned.is_finite() && total > 1e-12 && aligned > MIN_ALIGNED_SHARE * total)
+        .then(|| quadrature.atan2(in_phase))
 }
 
 /// Linear space from `start` to `end` with `n` points (inclusive both ends).
@@ -672,12 +690,12 @@ mod tests {
     }
 
     #[test]
-    fn winding_reference_alignment_preserves_forward_thrust_guard() {
-        let angle = winding_reference_alignment(&[-1.0, 1.0, 0.0], &[2.0, 2.0, 2.0]).unwrap();
+    fn winding_reference_alignment_needs_finite_coupling() {
+        let angle = winding_reference_alignment(0.0, 6.0, 6.0).unwrap();
         assert!((angle - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
-        assert!(winding_reference_alignment(&[1.0, -2.0, 1.0], &[0.0; 3]).is_none());
-        assert!(winding_reference_alignment(&[0.0; 3], &[0.0; 3]).is_none());
-        assert!(winding_reference_alignment(&[f64::NAN; 3], &[1.0; 3]).is_none());
+        assert!(winding_reference_alignment(0.0, 0.0, 0.0).is_none());
+        assert!(winding_reference_alignment(f64::NAN, 1.0, 1.0).is_none());
+        assert!(winding_reference_alignment(1.0, 0.0, 10.0).is_none(), "forces cancel along the travel");
     }
 
     /// Generate infinity-braid coils for a config (mirrors the old
@@ -700,6 +718,97 @@ mod tests {
             orientation: Default::default(),
         };
         pcbmotorgen_routing::generate_coils_from_context(&ctx, "infinity-braid")
+    }
+
+    /// Copper of a generated star braid, moved along the travel axis.
+    fn routed_star(config: &SimulationInput, matched: f64, shift_mm: f64) -> pcbmotorgen_routing::RoutingResult {
+        let ctx = pcbmotorgen_routing::RoutingContext {
+            active_area_length_mm: config.active_area_length_m * 1e3,
+            board_width_mm: config.board_width_m * 1e3,
+            num_layers: config.num_layers,
+            phases: 3,
+            min_trace_mm: 0.127, trace_width_mm: 0.127, min_space_mm: 0.127,
+            via_pad_diameter_mm: Some(0.4),
+            params: std::collections::HashMap::from([
+                ("num_strands".into(), 3.0), ("connection".into(), 2.0), ("pole_matched".into(), matched)]),
+            magnet_pitch_mm: Some(config.magnet_pitch_m * 1e3),
+            magnet_array_span_mm: Some(config.magnet_array_span_m() * 1e3),
+            ..Default::default()
+        };
+        let mut r = pcbmotorgen_routing::generate_routing_result(&ctx, "infinity-braid").unwrap();
+        for s in &mut r.segments { s.start.x += shift_mm; s.end.x += shift_mm; }
+        for v in &mut r.vias { v.position.x += shift_mm; }
+        r
+    }
+
+    fn star_config() -> SimulationInput {
+        SimulationInput {
+            magnet_dims_m: [0.0045, 0.01, 0.003], magnet_count: 6, magnet_pitch_m: 0.006,
+            active_area_length_m: 0.0745, board_width_m: 0.02, num_layers: 2,
+            min_trace_m: 0.000127, balanced_three_phase_drive: true, ..Default::default()
+        }
+    }
+
+    fn mean_thrust_and_best(config: &SimulationInput, routing: &pcbmotorgen_routing::RoutingResult) -> (f64, f64) {
+        let (mut ev, coils) = ForceEvaluator::new(48, 4, CommutationMode::MaxThrust, 0.0)
+            .with_routed_currents(routing, config, &Default::default(), &Default::default()).unwrap();
+        let mean = ev.evaluate(config, &coils).unwrap().mean_thrust_n() / config.max_current_a;
+        // Best mean thrust any fixed controller reference can reach with the
+        // same balanced currents: |sum of the unit phase forces' phasors|.
+        let (start, end) = ev.sweep_center_limits_m(config).unwrap();
+        let (mut a, mut b) = (0.0, 0.0);
+        for i in 0..48 {
+            let x = start + (end - start) * i as f64 / 47.0;
+            let theta = std::f64::consts::PI * x / config.magnet_pitch_m;
+            for (k, unit) in ev.unit_phase_force_constants_at(config, x).unwrap().into_iter().enumerate() {
+                let angle = theta - std::f64::consts::TAU * k as f64 / 3.0;
+                a += unit * angle.cos() / 48.0;
+                b += unit * angle.sin() / 48.0;
+            }
+        }
+        (mean, f64::hypot(a, b))
+    }
+
+    #[test]
+    fn max_thrust_reaches_the_best_common_reference() {
+        for matched in [0.0, 1.0] {
+            let config = star_config();
+            let (mean, best) = mean_thrust_and_best(&config, &routed_star(&config, matched, 0.0));
+            assert!(mean > 0.99 * best && mean < 1.001 * best, "matched {matched}: {mean} of {best}");
+        }
+    }
+
+    #[test]
+    fn moving_the_same_copper_does_not_change_its_thrust() {
+        let config = star_config();
+        let reference = mean_thrust_and_best(&config, &routed_star(&config, 1.0, 0.0)).0;
+        for shift_mm in [2.0, 7.3, 200.0] {
+            let moved = mean_thrust_and_best(&config, &routed_star(&config, 1.0, shift_mm)).0;
+            assert!((moved / reference - 1.0).abs() < 0.005, "shift {shift_mm}: {moved} vs {reference}");
+        }
+    }
+
+    #[test]
+    fn swapped_phases_are_an_error_that_says_so() {
+        let config = star_config();
+        let mut routing = routed_star(&config, 1.0, 0.0);
+        let swap = |net: &mut String| match net.as_str() { "B" => *net = "C".into(), "C" => *net = "B".into(), _ => {} };
+        for s in &mut routing.segments { swap(&mut s.net); }
+        for v in &mut routing.vias { swap(&mut v.net); }
+        let (mut ev, coils) = ForceEvaluator::new(5, 4, CommutationMode::MaxThrust, 0.0)
+            .with_routed_currents(&routing, &config, &Default::default(), &Default::default()).unwrap();
+        let error = ev.evaluate(&config, &coils).unwrap_err().to_string();
+        assert!(error.contains("phase order"), "{error}");
+    }
+
+    #[test]
+    fn a_winding_without_thrust_is_an_error_not_a_zero_result() {
+        let config = SimulationInput::default();
+        // Copper along the travel axis cannot push along it.
+        let mut coil = make_test_coil(0, "A", 0.0);
+        coil.segments = vec![CoilSegment { start: (10.0, 5.0), end: (60.0, 5.0), is_active: true }];
+        let mut ev = ForceEvaluator::new(5, 4, CommutationMode::MaxThrust, 0.0);
+        assert!(ev.evaluate(&config, &[coil]).is_err());
     }
 
     fn make_test_coil(phase_idx: u32, phase_name: &str, x_offset: f64) -> PhaseCoil {
@@ -835,13 +944,12 @@ mod tests {
             min_space_m: 0.000127,
             ..SimulationInput::default()
         };
-        let coils = generate_coils(&cfg);
-        let mut ev = ForceEvaluator::new(9, 3, CommutationMode::MaxThrust, 0.0);
+        let cfg = SimulationInput { balanced_three_phase_drive: true, board_width_m: 0.02, ..cfg };
+        let (mut ev, coils) = ForceEvaluator::new(9, 3, CommutationMode::MaxThrust, 0.0)
+            .with_routed_currents(&routed_star(&cfg, 1.0, 0.0), &cfg, &Default::default(), &Default::default()).unwrap();
         let result = ev.evaluate(&cfg, &coils).expect("desktop default braid must simulate");
         assert!(result.force_x_n.iter().all(|force| force.is_finite()));
-        for fraction in [0.1, 0.6, 1.1] {
-            assert!(ev.evaluate_force_raw(&cfg, &coils, fraction * cfg.pole_pitch_m()).0[0] > 0.0);
-        }
+        assert!(result.min_thrust_n() > 0.0, "a driven star never pushes backwards");
     }
 
     #[test]
@@ -873,7 +981,7 @@ mod tests {
             make_test_coil(2, "C", 8.0),
         ];
         let mut ev = ForceEvaluator::new(5, 5, CommutationMode::MaxThrust, 0.0);
-        let result = ev.evaluate(&cfg, &coils).expect("default FOC must pass 3-point guard");
+        let result = ev.evaluate(&cfg, &coils).expect("default FOC must pass the alignment check");
         assert_eq!(result.n_positions(), 5);
         assert_eq!(result.force_x_n.len(), 5);
         assert_eq!(result.n_phases, 3);
@@ -919,16 +1027,11 @@ mod tests {
         ];
         let mut ev = ForceEvaluator::new(5, 5, CommutationMode::MaxThrust, 0.0);
         assert!(!ev.calibrated);
-        ev.evaluate(&cfg, &coils).expect("default FOC must pass 3-point guard");
+        ev.evaluate(&cfg, &coils).expect("default FOC must pass the alignment check");
         assert!(ev.calibrated);
-        // The 3-point guard tries phase_shift=0 first, then π as a fallback.
-        // For the default config the guard accepts phase_shift=π (because
-        // phase_shift=0 produces F_mover<0 at the 3 test points — the
-        // magnet polarity is "flipped" relative to the FOC cos direction).
-        assert!(
-            (ev.phase_shift - 0.0).abs() < 1e-9
-                || (ev.phase_shift - std::f64::consts::PI).abs() < 1e-9
-        );
+        // The default array pushes forward with a half-turn reference. These few
+        // coils sit at the array edge, so the best reference is only near it.
+        assert!((ev.phase_shift.abs() - std::f64::consts::PI).abs() < 0.3, "{}", ev.phase_shift);
     }
 
     /// The default config (1:1 spacing, 3 phases) must run the infinity-braid
@@ -1006,8 +1109,7 @@ mod tests {
     /// touch the private field): `commutation_currents` computes
     /// `I_p = I_pk·cos(θ_e + phase_shift − p·offset)`, so
     /// `phase_shift = φ₀ − δ` realizes the tilted law relative to the
-    /// calibrated polarity φ₀. φ₀ ∈ {0, π} is the 3-point guard's d-axis
-    /// *sign* choice — orthogonal to the q-axis tilt under test.
+    /// calibrated reference φ₀.
     ///
     /// Coil geometry: the full-span serpentine (mirrors the fixture
     /// `coils_serpentine` layout) — slots every phase-band pitch (4 mm =
@@ -1026,11 +1128,11 @@ mod tests {
         let coils = make_full_span_serpentine(&cfg);
         assert_eq!(coils.len(), 3);
         let mut ev = ForceEvaluator::new(200, 5, CommutationMode::MaxThrust, 0.0);
-        // Calibrate once to settle the polarity φ₀ ∈ {0, π}, then sweep the
+        // Calibrate once to settle the reference φ₀, then sweep the
         // tilt δ around it (calibrated = true means evaluate() no longer
         // overwrites phase_shift).
         ev.evaluate(&cfg, &coils)
-            .expect("default FOC must pass 3-point guard");
+            .expect("default FOC must pass the alignment check");
         let phi0 = ev.phase_shift;
 
         let step_deg = 15.0;
@@ -1100,20 +1202,13 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // 3-point polarity + alignment guard tests (FOC spec §4.3, §8.3).
+    // polarity + alignment guard tests (FOC spec §4.3, §8.3).
     // Rejection of injected 90° commutation and wrong coil offsets is not
     // covered: the evaluator currently has no way to inject those faults.
     // ------------------------------------------------------------------
 
-    /// The 3-point polarity + alignment guard must accept the default
-    /// `SimulationInput` and set `phase_shift` to either 0 or π.
-    ///
-    /// The default config has an alternating-pole array whose FOC direction is
-    /// 180°-flipped relative to the cos-FOC, so the guard ends up at
-    /// `phase_shift = π` (the fallback polarity). The test allows either
-    /// value; the strict "phase_shift = 0" reading from the original spec
-    /// is rejected because the default config is a legitimate, not
-    /// misconfigured, polarity state.
+    /// The alignment check must accept the default `SimulationInput`, whose FOC
+    /// direction is about 180° from the cos-FOC reference.
     #[test]
     fn test_self_calibrate_passes_for_correct_foc() {
         let cfg = SimulationInput::default();
@@ -1124,14 +1219,9 @@ mod tests {
         ];
         let mut ev = ForceEvaluator::new(5, 5, CommutationMode::MaxThrust, 0.0);
         ev.self_calibrate(&cfg, &coils)
-            .expect("default FOC must pass 3-point guard");
+            .expect("default FOC must pass the alignment check");
         assert!(ev.calibrated);
-        assert!(
-            (ev.phase_shift - 0.0).abs() < 1e-9
-                || (ev.phase_shift - std::f64::consts::PI).abs() < 1e-9,
-            "phase_shift must be 0 or π after 3-point guard, got {}",
-            ev.phase_shift
-        );
+        assert!((ev.phase_shift.abs() - std::f64::consts::PI).abs() < 0.3, "{}", ev.phase_shift);
     }
 
     /// Sample position pairs one period apart without panicking. Accepted

@@ -76,6 +76,8 @@ pub mod sensor;
 mod braid_reference_tests;
 
 #[cfg(test)]
+mod default_design_tests;
+#[cfg(test)]
 mod compact_star_reference_tests;
 
 #[cfg(test)]

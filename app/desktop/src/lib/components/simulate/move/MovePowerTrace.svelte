@@ -45,14 +45,14 @@
       <path d={plot.area} class="fill-sky-500/15" />
       <path d={plot.line} class="fill-none stroke-sky-400" stroke-width="2" stroke-linejoin="round" />
       {#if plot.zeroY > TOP + 16}
-        <text x={LEFT - 6} y={TOP + 8} text-anchor="end" class="fill-slate-400 text-[10px]">{formatSi(plot.max, "W")}</text>
+        <text x={LEFT - 6} y={TOP + 8} text-anchor="end" class="fill-slate-400 text-[11px]">{formatSi(plot.max, "W")}</text>
       {/if}
       {#if plot.zeroY < H - BOTTOM - 16}
-        <text x={LEFT - 6} y={H - BOTTOM} text-anchor="end" class="fill-slate-400 text-[10px]">{formatSi(plot.min, "W")}</text>
+        <text x={LEFT - 6} y={H - BOTTOM} text-anchor="end" class="fill-slate-400 text-[11px]">{formatSi(plot.min, "W")}</text>
       {/if}
-      <text x={LEFT - 6} y={plot.zeroY + 3} text-anchor="end" class="fill-slate-400 text-[10px]">0 W</text>
-      <text x={plot.x0} y={H - 6} text-anchor="start" class="fill-slate-400 text-[10px]">0 s</text>
-      <text x={plot.x1} y={H - 6} text-anchor="end" class="fill-slate-400 text-[10px]">{formatSi(plot.t1, "s")}</text>
+      <text x={LEFT - 6} y={plot.zeroY + 3} text-anchor="end" class="fill-slate-400 text-[11px]">0 W</text>
+      <text x={plot.x0} y={H - 6} text-anchor="start" class="fill-slate-400 text-[11px]">0 s</text>
+      <text x={plot.x1} y={H - 6} text-anchor="end" class="fill-slate-400 text-[11px]">{formatSi(plot.t1, "s")}</text>
     </svg>
   </figure>
 {/if}

@@ -8,7 +8,9 @@
   import { formatMetresMm } from "../../../format";
   import { isPositiveFiniteDimension } from "../../../geometry/dimensionValues";
   import { bandValueSpan, formatMarginSpanMm, formatSpanMm } from "./constraintSpans";
-  import HelpTag from "../../ui/HelpTag.svelte";
+  import Disclosure from "../../ui/Disclosure.svelte";
+  import Stat from "../../ui/Stat.svelte";
+  import StatGrid from "../../ui/StatGrid.svelte";
   import Formula from "../../ui/Formula.svelte";
   import windingBandSvg from "../../../assets/winding-band.svg";
 
@@ -72,118 +74,47 @@
   );
 </script>
 
-<div class="mt-3 border-t border-slate-700/60 pt-3" aria-label="Derived constraint dimensions">
+<div class="mt-3 space-y-3 border-t border-slate-700 pt-3" aria-label="Derived constraint dimensions">
+  <StatGrid>
+    <Stat label="PCB trace total (X)" helpLabel="About trace extent"
+      help="First-to-last trace span. Whole routing periods can make it shorter than the active region."
+      value={`${(measuredTraceLengthMm ?? config.trace_total_length_mm).toFixed(1)} mm`}
+      note={measuredTraceLengthMm !== null ? "meas." : undefined} />
+    <Stat label="Active copper region" helpLabel="About active copper length"
+      help="Copper length needed to cover the mover throughout its travel." equation={String.raw`L_{\mathrm{active}} = L_{\mathrm{mover}} + d`}
+      value={`${config.active_area_length_mm.toFixed(1)} mm`} />
+    <Stat label="Mover span" value={`${config.mover_span_mm.toFixed(1)} mm`} />
+    <Stat label="Pole pitch" value={`${config.pole_pitch_mm.toFixed(2)} mm`} />
+    <Stat label="Magnet gap (auto)" helpLabel="About magnet gap"
+      help="Space between adjacent magnets, set by pole pitch and magnet length." equation={String.raw`g_m = \tau_p - W_m`}
+      value={`${config.magnet_gap_mm.toFixed(1)} mm`} />
+    <Stat label="Band margin" help="Available width minus bundle width. A negative value means the bundle does not fit."
+      equation={String.raw`M = W_{\mathrm{available}} - W_{\mathrm{bundle}}`} image={windingBandSvg}
+      imageAlt="Conductor bundle width and the remaining band margin." helpLabel="About band margin"
+      value={formatMarginSpanMm(bandMarginM)} tone={bandMarginM && bandMarginM[0] < 0 ? "error" : "normal"} />
+  </StatGrid>
 
-  <dl class="readout-grid grid grid-cols-2 gap-x-3 gap-y-2">
-    <div class="min-w-0">
-      <dt class="flex min-w-0 items-center gap-0.5 text-[10px] text-slate-500">
-        <span class="truncate">PCB trace total (X)</span>
-        <HelpTag label="About trace extent" tip="First-to-last trace span. Whole routing periods can make it shorter than the active region." />
-      </dt>
-      <dd class="font-mono text-xs text-emerald-300">
-        {(measuredTraceLengthMm ?? config.trace_total_length_mm).toFixed(1)} mm
-        {#if measuredTraceLengthMm !== null}
-          <span class="text-[9px] text-slate-500">meas.</span>
-        {/if}
-      </dd>
-    </div>
-    <div class="min-w-0">
-      <dt class="flex min-w-0 items-center gap-0.5 text-[10px] text-slate-500">
-        <span class="truncate">Active copper region</span>
-        <HelpTag label="About active copper length" tip="Copper length needed to cover the mover throughout its travel." equation={String.raw`L_{\mathrm{active}} = L_{\mathrm{mover}} + d`} />
-      </dt>
-      <dd class="font-mono text-xs text-emerald-300">{config.active_area_length_mm.toFixed(1)} mm</dd>
-    </div>
-    <div class="min-w-0">
-      <dt class="truncate text-[10px] text-slate-500">Mover span</dt>
-      <dd class="font-mono text-xs text-emerald-300">{config.mover_span_mm.toFixed(1)} mm</dd>
-    </div>
-    <div class="min-w-0">
-      <dt class="truncate text-[10px] text-slate-500">Pole pitch</dt>
-      <dd class="font-mono text-xs text-emerald-300">{config.pole_pitch_mm.toFixed(2)} mm</dd>
-    </div>
-    <div class="min-w-0">
-      <dt class="flex min-w-0 items-center gap-0.5 text-[10px] text-slate-500">
-        <span class="truncate">Magnet gap (auto)</span>
-        <HelpTag label="About magnet gap" tip="Space between adjacent magnets, set by pole pitch and magnet length." equation={String.raw`g_m = \tau_p - W_m`} />
-      </dt>
-      <dd class="font-mono text-xs text-emerald-300">{config.magnet_gap_mm.toFixed(1)} mm</dd>
-    </div>
-    <div class="min-w-0">
-      <dt class="flex items-center text-[10px] text-slate-500">Band margin<HelpTag label="About band margin" tip="Available width minus bundle width. A negative value means the bundle does not fit." equation={String.raw`M = W_{\mathrm{available}} - W_{\mathrm{bundle}}`} image={windingBandSvg} imageAlt="Conductor bundle width and the remaining band margin." /></dt>
-      <dd class="font-mono text-xs {bandMarginM && bandMarginM[0] < 0 ? 'text-rose-300' : 'text-emerald-300'}">{formatMarginSpanMm(bandMarginM)}</dd>
-    </div>
-  </dl>
-
-  <!-- All normal dimensions use the same value color; warnings retain their tone. -->
-  <details class="mt-3 border-t border-slate-700/60 pt-2">
-    <summary class="cursor-pointer text-xs text-slate-400 hover:text-slate-200">Winding dimensions</summary>
-    <dl class="readout-grid mt-2 grid grid-cols-2 gap-3">
-      <div>
-        <dt class="flex items-center text-[10px] text-slate-400">Phase-band pitch<HelpTag label="About phase-band pitch" tip="Band spacing for the Vernier winding. Not the physical slot pitch. Here m is phase count and r is spacing ratio." equation={String.raw`\tau_b = \frac{\tau_p}{m}\,r`} /></dt>
-        <dd class="font-mono text-xs text-emerald-300">{phaseBandPitchMm.toFixed(2)} mm</dd>
-      </div>
-      <div><dt class="flex items-center text-[10px] text-slate-400">Band-pitch difference<HelpTag label="About band-pitch difference" tip="Nominal pitch per phase minus configured band pitch, clamped to zero. This is not an equilibrium rest position." /></dt><dd class="font-mono text-xs text-emerald-300">{pitchDifferenceMm.toFixed(2)} mm</dd></div>
-    </dl>
-    <div class="mt-3 space-y-3">
-    <div>
-      <div class="mb-1 flex items-baseline justify-between gap-2">
-        <h3 class="text-xs font-medium text-slate-300">Leg grid</h3>
-        {#if slotGroupCaption}
-          <span class="text-[9px] text-slate-500">{slotGroupCaption}</span>
-        {/if}
-      </div>
-      <dl class="readout-grid grid grid-cols-2 gap-x-3 gap-y-1.5">
-        <div class="min-w-0">
-          <dt class="flex min-w-0 items-center gap-0.5 text-[10px] text-slate-500">
-            <span class="truncate">Slot count</span>
-            <HelpTag label="About slot count" tip="Active conductor positions in this pattern. Blank if the pattern has no leg grid." />
-          </dt>
-          <dd class="font-mono text-xs text-emerald-300">{slotCount ?? "—"}</dd>
-        </div>
-        <div class="min-w-0">
-          <dt class="flex min-w-0 items-center gap-0.5 text-[10px] text-slate-500">
-            <span class="truncate">Slot pitch <Formula tex={String.raw`\tau_s`} /></span>
-            <HelpTag label="About slot pitch" tip="Distance between conductor positions along the stator, not the Vernier band spacing." equation={String.raw`\tau_s = \frac{L_{\mathrm{stator}}}{N_{\mathrm{slots}}}`} />
-          </dt>
-          <dd class="font-mono text-xs text-emerald-300">{slotPitchM === null ? "—" : formatMetresMm(slotPitchM)}</dd>
-        </div>
-        <div class="min-w-0">
-          <dt class="flex min-w-0 items-center gap-0.5 text-[10px] text-slate-500">
-            <span class="truncate">Interleave step</span>
-            <HelpTag label="About interleave step" tip="Conductor spacing in a braided winding. Here m is phase count and n is strands per period." equation={String.raw`\delta = \frac{\tau_p}{m\,n}`} />
-          </dt>
-          <dd class="font-mono text-xs text-emerald-300">{interleaveStepM === null ? "—" : formatMetresMm(interleaveStepM)}</dd>
-        </div>
-        <div class="min-w-0">
-          <dt class="flex min-w-0 items-center gap-0.5 text-[10px] text-slate-500">
-            <span class="truncate">Slot width (one leg)</span>
-            <HelpTag label="About slot width" tip="Width of one conductor leg along travel. A range means the bands differ." />
-          </dt>
-          <dd class="font-mono text-xs text-emerald-300">{formatSpanMm(slotWidthM)}</dd>
-        </div>
-      </dl>
-    </div>
-    <div>
-      <div class="mb-1 flex items-baseline justify-between gap-2">
-        <h3 class="text-xs font-medium text-slate-300">Conductor bundle</h3>
-      </div>
-      <dl class="readout-grid grid grid-cols-2 gap-x-3 gap-y-1.5">
-        <div class="min-w-0">
-          <dt class="flex min-w-0 items-center gap-0.5 text-[10px] text-slate-500">
-            <span class="truncate">Band width (bundle)</span>
-            <HelpTag label="About band width" tip="Width of the full conductor bundle along travel. A range means the bands differ." />
-          </dt>
-          <dd class="font-mono text-xs text-emerald-300">{formatSpanMm(bandWidthM)}</dd>
-        </div>
-      </dl>
-    </div>
-    </div>
-  </details>
+  <Disclosure title="Winding dimensions">
+    <StatGrid>
+      <Stat label="Phase-band pitch" helpLabel="About phase-band pitch"
+        help="Band spacing for the Vernier winding. Not the physical slot pitch. Here m is phase count and r is spacing ratio."
+        equation={String.raw`\tau_b = \frac{\tau_p}{m}\,r`} value={`${phaseBandPitchMm.toFixed(2)} mm`} />
+      <Stat label="Band-pitch difference" helpLabel="About band-pitch difference"
+        help="Nominal pitch per phase minus configured band pitch, clamped to zero. This is not an equilibrium rest position."
+        value={`${pitchDifferenceMm.toFixed(2)} mm`} />
+      <Stat label="Slot count" helpLabel="About slot count" note={slotGroupCaption || undefined}
+        help="Active conductor positions in this pattern. Blank if the pattern has no leg grid." value={slotCount ?? "—"} />
+      <Stat label="Slot pitch" helpLabel="About slot pitch" help="Distance between conductor positions along the stator, not the Vernier band spacing."
+        equation={String.raw`\tau_s = \frac{L_{\mathrm{stator}}}{N_{\mathrm{slots}}}`} value={slotPitchM === null ? "—" : formatMetresMm(slotPitchM)}>
+        {#snippet labelExtra()}<Formula tex={String.raw`\tau_s`} />{/snippet}
+      </Stat>
+      <Stat label="Interleave step" helpLabel="About interleave step"
+        help="Conductor spacing in a braided winding. Here m is phase count and n is strands per period."
+        equation={String.raw`\delta = \frac{\tau_p}{m\,n}`} value={interleaveStepM === null ? "—" : formatMetresMm(interleaveStepM)} />
+      <Stat label="Slot width (one leg)" helpLabel="About slot width"
+        help="Width of one conductor leg along travel. A range means the bands differ." value={formatSpanMm(slotWidthM)} />
+      <Stat label="Band width (bundle)" helpLabel="About band width"
+        help="Width of the full conductor bundle along travel. A range means the bands differ." value={formatSpanMm(bandWidthM)} />
+    </StatGrid>
+  </Disclosure>
 </div>
-
-<style>
-  @container (min-width: 560px) {
-    .readout-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  }
-</style>

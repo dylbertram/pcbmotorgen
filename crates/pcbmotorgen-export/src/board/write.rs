@@ -228,7 +228,6 @@ impl<'a> BoardHandle<'a> {
         let mut commit = Commit::begin(self.client)?;
         let response = match commit.create_items(items, &self.document) {
             Ok(response) => response,
-            Err(error) if matches!(policy, WritePolicy::Tally) => return Err(error),
             Err(error) => return Err(abort_coil_write(commit, error)),
         };
         let results = &response.created_items;

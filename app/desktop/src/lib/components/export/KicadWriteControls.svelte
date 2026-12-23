@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Checkbox from "../ui/Checkbox.svelte";
+  import Notice from "../ui/Notice.svelte";
+  import Button from "../ui/Button.svelte";
   import type { KicadWriteResult } from "../../types";
 
   let {
@@ -32,8 +35,8 @@
     drcViolationCount: number;
     drcGateBlocked: boolean;
     drcGateMessage: string;
-    onToggleDryRun: (event: Event) => void;
-    onDrcOverrideChange: (event: Event) => void;
+    onToggleDryRun: (checked: boolean) => void;
+    onDrcOverrideChange: (checked: boolean) => void;
     onWrite: () => void;
   } = $props();
 </script>
@@ -41,93 +44,55 @@
 <div class="space-y-3">
   <!-- Export gate: both dry-run and real writes use this DRC gate. -->
   <div class="space-y-2">
-    <label class="flex cursor-pointer select-none items-center gap-2 text-xs text-slate-300">
-      <input
-        type="checkbox"
-        checked={overrideDrc}
-        onchange={onDrcOverrideChange}
-        class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-amber-500"
-      />
-      <span>Override DRC — acknowledge</span>
-    </label>
+    <Checkbox checked={overrideDrc} onChange={onDrcOverrideChange} label="Override DRC — acknowledge" />
 
     {#if overrideDrc}
-      <div
-        class="rounded-md border border-amber-500/70 bg-amber-500/10 px-3 py-2 text-xs text-amber-100"
-        role="alert"
-        aria-live="assertive"
-      >
+      <Notice level="warning" urgent>
         DRC override acknowledged for this session. {drcViolationCount} violation{drcViolationCount === 1 ? "" : "s"} are currently reported.
         {#if !drcReady}
           The current-layout check is not complete; export is proceeding by acknowledgement.
         {/if}
-      </div>
+      </Notice>
     {:else if drcGateBlocked}
-      <div
-        class="rounded-md border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
-        role={drcError ? "alert" : "status"}
-        aria-live={drcError ? "assertive" : "polite"}
-      >
+      <Notice level="warning" urgent={!!drcError}>
         Export gate: {drcGateMessage} Dry-run and Write to Board stay disabled until the current layout is clean or the override is acknowledged.
-      </div>
+      </Notice>
     {:else}
-      <div
-        class="rounded-md border border-emerald-500/50 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200"
-        role="status"
-        aria-live="polite"
-      >
+      <Notice level="success">
         Export gate: {drcGateMessage}
-      </div>
+      </Notice>
     {/if}
   </div>
 
   <!-- Write / dry-run action buttons -->
   <div class="flex flex-wrap items-center gap-2">
-    <button
-      type="button"
+    <Button variant="primary"
       onclick={onWrite}
       disabled={writing || (!dryRun && !connected) || (!overrideDrc && drcGateBlocked)}
-      class="rounded-md border border-emerald-500/50 bg-emerald-600/30 px-3 py-1.5 text-xs font-medium text-emerald-100 transition hover:bg-emerald-500/40 disabled:cursor-not-allowed disabled:opacity-40"
     >
       {#if writing}
         {dryRun ? "Generating…" : "Writing…"}
       {:else}
         {dryRun ? "Dry Run: Generate Coils" : "Write to Board"}
       {/if}
-    </button>
+    </Button>
 
     <!-- Dry run toggle -->
-    <label class="ml-auto flex cursor-pointer select-none items-center gap-2 text-xs text-slate-300">
-      <input
-        type="checkbox"
-        checked={dryRun}
-        onchange={onToggleDryRun}
-        class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-sky-500"
-      />
-      Dry Run
-    </label>
+    <Checkbox class="ml-auto" checked={dryRun} onChange={onToggleDryRun} label="Dry Run" />
   </div>
 
   <!-- Success toast -->
   {#if toast}
-    <div
-      class="rounded-md border border-emerald-500/50 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200"
-      role="status"
-      aria-live="polite"
-    >
+    <Notice level="success">
       {toast}
-    </div>
+    </Notice>
   {/if}
 
   <!-- Dry-run preview (persistent, separate from transient toast) -->
   {#if dryRunPreview}
-    <div
-      class="rounded-md border border-sky-500/40 bg-sky-500/5 px-3 py-2 text-xs text-sky-200"
-      role="status"
-      aria-live="polite"
-    >
+    <Notice level="info">
       {dryRunPreview}
-    </div>
+    </Notice>
   {/if}
 
   <!-- Last write result summary -->
@@ -140,9 +105,7 @@
 
   <!-- Partial-write warning (KiCad rejected some items) -->
   {#if writeResult && writeResult.items_created > 0 && writeResult.items_created < writeResult.items_attempted}
-    <div
-      class="rounded-md border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
-    >
+    <Notice level="warning" live={false}>
       <div class="font-semibold">
         Warning: {writeResult.items_attempted - writeResult.items_created} of
         {writeResult.items_attempted} item(s) were rejected by KiCad.
@@ -161,6 +124,6 @@
           </div>
         {/if}
       {/if}
-    </div>
+    </Notice>
   {/if}
 </div>

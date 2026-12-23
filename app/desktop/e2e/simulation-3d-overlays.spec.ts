@@ -2,6 +2,9 @@ import { test, expect, type Page } from "@playwright/test";
 import { gotoDesignApp, selectDesignPanel, openCoilPreview } from "./helpers";
 import { readFileSync } from "node:fs";
 
+/** Any sampled field: thousands of points, enough to resolve each magnet. */
+const SAMPLED = /^\d{4,5}$/;
+
 /** UI fixtures exercise rendering/lifecycle only, not magnetic/thermal validation. */
 async function nativeFixture(page: Page) {
   await page.evaluate(async () => {
@@ -101,7 +104,7 @@ test("manual simulations rerun active geometry with auto-run disabled and reject
 test("active geometry coil estimate works without an audited source and can be rerun manually", async ({ page }) => {
   await gotoDesignApp(page); await nativeFixture(page); const viewer = await show3D(page, false);
   await expect(viewer).toHaveAttribute("data-field-source", "coils");
-  await expect(viewer).toHaveAttribute("data-field-samples", "240");
+  await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
   await expect(viewer).toContainText("Routed-current estimate");
   await expect(page.getByRole("combobox", { name: "Audited coil source", exact: true })).toHaveCount(0);
   const first = await page.evaluate(() => (window as any).vizCalls.at(-1));
@@ -221,7 +224,7 @@ if (process.env.PCB_MOTOR_NATIVE_PAIRED_PM_REPORT && process.env.PCB_MOTOR_NATIV
 
 test("PM contribution can be disabled while magnet solids remain visible", async ({ page }) => {
   await gotoDesignApp(page); await nativeFixture(page); const viewer = await show3D(page);
-  await expect(viewer).toHaveAttribute("data-field-samples", "240");
+  await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
   await page.getByRole("checkbox", { name: "Include magnets in B-field", exact: true }).uncheck();
   await expect(viewer).toHaveAttribute("data-field-samples", "0");
   await expect(viewer).toHaveAttribute("data-visible-magnets", "12");
@@ -229,7 +232,7 @@ test("PM contribution can be disabled while magnet solids remain visible", async
   await page.getByRole("checkbox", { name: "Show magnets in 3D", exact: true }).uncheck();
   await expect(viewer).toHaveAttribute("data-visible-magnets", "0");
   await page.getByRole("checkbox", { name: "Include magnets in B-field", exact: true }).check();
-  await expect(viewer).toHaveAttribute("data-field-samples", "240");
+  await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
   await expect(viewer).toHaveAttribute("data-visible-magnets", "0");
 });
 
@@ -245,13 +248,13 @@ test("3D simulation overlays never fabricate browser fields or heat", async ({ p
 
 test("real WebGL draws both scoped overlays and opacity never resamples physics", async ({ page }, info) => {
   await gotoDesignApp(page); await nativeFixture(page); const viewer = await show3D(page);
-  await expect(viewer).toHaveAttribute("data-field-samples", "240");
+  await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
   await page.getByRole("combobox", { name: "3D simulation overlay", exact: true }).selectOption("both");
   await expect(viewer.getByLabel("Copper loss legend")).toContainText("not a temperature");
   await expect(viewer).toHaveAttribute("data-heat-paths", /^[1-9]\d*$/);
   await expect(viewer.getByLabel("Magnetic field legend")).toContainText("No winding or nonlinear material response");
-  await page.getByRole("combobox", { name: "Field sample density", exact: true }).selectOption("dense");
-  await expect(viewer).toHaveAttribute("data-field-samples", "700");
+  await page.getByRole("combobox", { name: "Field sample density", exact: true }).selectOption("fine");
+  await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
   await expect(viewer).toHaveAttribute("data-field-style", "lines-slice");
   await expect(viewer.getByLabel("Copper loss legend")).toContainText("W/m");
   await viewer.getByLabel("Magnetic field legend").getByText("PM-only model limits", { exact: true }).click();
@@ -266,7 +269,7 @@ test("real WebGL draws both scoped overlays and opacity never resamples physics"
   expect(await page.evaluate(() => (window as any).vizCalls.length)).toBe(calls);
   await page.screenshot({ path: info.outputPath("ui-fixture-3d-fields-and-loss.png") });
   await page.getByRole("button", { name: "Reset view", exact: true }).click();
-  await expect(viewer).toHaveAttribute("data-field-samples", "700");
+  await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
   await page.getByRole("combobox", { name: "3D simulation overlay", exact: true }).selectOption("off");
   await expect(viewer).toHaveAttribute("data-field-samples", "0"); await expect(viewer).toHaveAttribute("data-heat-paths", "0");
 });
@@ -275,7 +278,7 @@ test("late samples cannot survive viewport departure or launch queued work after
   await gotoDesignApp(page); await nativeFixture(page); await page.evaluate(() => { (window as any).vizMode = "delayed"; });
   const viewer = await show3D(page);
   await expect.poll(() => page.evaluate(() => typeof (window as any).resolveVisualization)).toBe("function");
-  await page.getByRole("combobox", { name: "Field sample density", exact: true }).selectOption("dense");
+  await page.getByRole("combobox", { name: "Field sample density", exact: true }).selectOption("fine");
   await page.getByRole("button", { name: "Top-down", exact: true }).click();
   const calls = await page.evaluate(() => (window as any).vizCalls.length);
   await page.evaluate(() => { (window as any).resolveVisualization(); });
@@ -386,7 +389,7 @@ test("mobile overlays stay inside the viewer and use scrollable explicit legends
 
 test("field style, Y slice and opacity redraw native samples without requesting new physics", async ({ page }, info) => {
   await gotoDesignApp(page); await nativeFixture(page); const viewer = await show3D(page);
-  await expect(viewer).toHaveAttribute("data-field-samples", "240");
+  await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
   const calls = await page.evaluate(() => (window as any).vizCalls.length);
   const canvas = viewer.locator("canvas"), initial = await canvas.screenshot();
   await page.getByRole("combobox", { name: "Field rendering style", exact: true }).selectOption("slice");
@@ -415,7 +418,7 @@ test("field style, Y slice and opacity redraw native samples without requesting 
 
 test("slice lines and direction cues stay coplanar at every slider position without changing native samples", async ({ page }, info) => {
   await gotoDesignApp(page); await nativeFixture(page); const viewer = await show3D(page);
-  await expect(viewer).toHaveAttribute("data-field-samples", "240");
+  await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
   const calls = await page.evaluate(() => (window as any).vizCalls.length);
   for (const fraction of [0, .25, .75, 1]) {
     await page.getByRole("slider", { name: "Field slice position", exact: true }).fill(String(fraction));
@@ -444,7 +447,7 @@ test("slice lines and direction cues stay coplanar at every slider position with
 
 test("field inspector is a scrollable right-rail panel instead of a viewport overlay", async ({ page }, info) => {
   await gotoDesignApp(page); await nativeFixture(page); const viewer = await show3D(page);
-  await expect(viewer).toHaveAttribute("data-field-samples", "240");
+  await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
   const panel = page.getByRole("dialog", { name: "Field and loss settings", exact: true });
   const bounds = (await viewer.boundingBox())!, box = (await panel.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(bounds.x + bounds.width - 1);
@@ -462,7 +465,7 @@ test("field inspector is a scrollable right-rail panel instead of a viewport ove
 
 test("XZ section changes the actual camera view, not just the selected button", async ({ page }, info) => {
   await gotoDesignApp(page); await nativeFixture(page); const viewer = await show3D(page);
-  await expect(viewer).toHaveAttribute("data-field-samples", "240");
+  await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
   // Isolate the flat PCB and verify the actual camera axis as well as pixels.
   // Physical rectangular copper can be subpixel-thin in an XZ section, so a
   // hue-threshold bounding box can accidentally measure only the via barrels.
@@ -504,3 +507,29 @@ test("phase visibility filters the heat overlay without recalculating the physic
   await expect(viewer.getByLabel("Copper loss legend")).not.toHaveText(legend!);
   expect(await page.evaluate(() => (window as any).vizCalls.length)).toBe(calls);
 });
+
+for (const source of ["pm", "coils", "coils-and-pm"] as const) {
+  test(`moving the magnets keeps the view still and ${source === "coils-and-pm" ? "resamples the combined field" : "reuses the sampled field"} (${source})`, async ({ page }) => {
+    await gotoDesignApp(page); await nativeFixture(page); const viewer = await show3D(page, source === "pm");
+    const magnets = page.getByRole("checkbox", { name: "Include magnets in B-field", exact: true });
+    if (source === "coils-and-pm") await magnets.check();
+    if (source === "coils") await magnets.uncheck();
+    await expect(viewer).toHaveAttribute("data-field-samples", /^[1-9]\d*$/);
+    const frame = () => viewer.getAttribute("data-camera");
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await page.waitForTimeout(500);
+    const camera = await frame(), calls = await page.evaluate(() => (window as any).vizCalls.length);
+    const slider = page.getByRole("slider", { name: "Mover position slider (mm)" });
+    const from = Number(await slider.getAttribute("aria-valuenow"));
+    await slider.focus();
+    for (let i = 0; i < 5; i++) await slider.press("ArrowRight");
+    const moved = Number(await slider.getAttribute("aria-valuenow")) - from;
+    expect(moved).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    await expect(viewer).toHaveAttribute("data-field-samples", /^[1-9]\d*$/);
+    expect(await frame()).toBe(camera);
+    const extra = await page.evaluate(() => (window as any).vizCalls.length) - calls;
+    if (source === "coils-and-pm") expect(extra).toBeGreaterThan(0); else expect(extra).toBe(0);
+    await expect(viewer).toHaveAttribute("data-field-shift-mm", source === "pm" ? moved.toFixed(3) : "0.000");
+  });
+}

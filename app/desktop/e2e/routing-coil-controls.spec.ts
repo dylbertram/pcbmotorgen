@@ -45,8 +45,8 @@ for (const mobile of [false, true]) {
     await page.getByRole("button", { name: "Set coil terminals", exact: true }).click();
     const panel = page.getByRole("dialog", { name: "Coil terminals", exact: true });
     const mode = page.getByRole("group", { name: "Position bar mode", exact: true });
-    const position = mode.getByRole("button", { name: "position", exact: true });
-    const layers = mode.getByRole("button", { name: "layers", exact: true });
+    const position = mode.getByRole("button", { name: "Position slider", exact: true });
+    const layers = mode.getByRole("button", { name: "Layers slider", exact: true });
     await expect(layers).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("slider", { name: "Preview layer", exact: true })).toBeVisible();
     await position.click();

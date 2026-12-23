@@ -90,6 +90,12 @@ export async function openSimulationView(page: Page, view: "Move & power" | "For
   await expect(dock.getByRole("tabpanel", { name: view, exact: true })).toBeVisible();
 }
 
+/** Shows the list of individual PCB layers in the open Stackup panel. */
+export async function openPcbLayers(page: Page): Promise<void> {
+  const details = coilWorkspace(page).locator("details", { hasText: "Individual PCB layers" });
+  if (await details.getAttribute("open") === null) await details.locator("summary").click();
+}
+
 /** The calculator is independent and has its own browser window. */
 export async function openDriverChecks(page: Page): Promise<Page> {
   const dock = simulationDock(page);

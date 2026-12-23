@@ -601,7 +601,7 @@ test("CAD Layers combines reciprocal phase-layer sorting with display options wi
     expect(await frame.boundingBox()).toEqual(before);
     await expect(panel.getByRole("checkbox", { name: "Show phase waveform" })).toHaveCount(0);
     await expect(panel.getByText("Phases and coils", { exact: true })).toHaveCount(0);
-    await panel.getByRole("radio", { name: "Phases", exact: true }).check();
+    await panel.getByRole("radio", { name: "Coils", exact: true }).check();
     await panel.getByRole("checkbox", { name: "Coil B", exact: true }).uncheck();
     await expect(traces).toHaveCount(2);
     await panel.getByRole("radio", { name: "Layers", exact: true }).check();
@@ -643,7 +643,7 @@ test("CAD Layers combines reciprocal phase-layer sorting with display options wi
     await expect(panel.getByRole("checkbox", { name: "Show vias", exact: true })).not.toBeChecked();
     await panel.getByRole("radio", { name: "Layers", exact: true }).focus();
     await page.keyboard.press("ArrowLeft");
-    await expect(panel.getByRole("radio", { name: "Phases", exact: true })).toBeChecked();
+    await expect(panel.getByRole("radio", { name: "Coils", exact: true })).toBeChecked();
     await expect(panel.getByRole("checkbox", { name: "Coil B", exact: true })).not.toBeChecked();
     await panel.getByRole("checkbox", { name: "Coil B", exact: true }).check();
     await panel.getByRole("radio", { name: "Traces", exact: true }).check();
@@ -837,14 +837,14 @@ test("outside clicks dismiss context menus and submenus while selecting in CAD a
   }
 });
 
-for (const sort of ["Phases", "Layers"]) {
+for (const sort of ["Coils", "Layers"]) {
 test(`nested destinations sorted by ${sort} support Move to, direct clicks, and independent visibility`, async ({ page }, testInfo) => {
   const dialog = await openImport(page);
   const tools = dialog.getByRole("group", { name: "Segment selection tools" });
   await dialog.getByRole("button", { name: "Layers", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "CAD import layers", exact: true });
   await panel.getByRole("radio", { name: sort, exact: true }).check();
-  const destination = panel.getByRole("group", { name: sort === "Phases" ? "Phase B" : "Layer 2", exact: true });
+  const destination = panel.getByRole("group", { name: sort === "Coils" ? "Phase B" : "Layer 2", exact: true });
   await expect(panel.getByRole("button", { name: "Move selection to B, layer 1", exact: true })).toBeDisabled();
   await expect(destination.getByRole("button", { name: "Move selection to B, layer 2", exact: true })).toBeDisabled();
   await panel.getByRole("button", { name: "Close layers panel" }).click();
@@ -860,9 +860,9 @@ test(`nested destinations sorted by ${sort} support Move to, direct clicks, and 
   await expect(dialog.getByRole("option", { name: /coil A, layer 0/ })).toHaveCount(1);
   await destination.getByRole("button", { name: "Move selection to B, layer 2", exact: true }).click();
   await expect(destination.getByRole("checkbox", { name: "Show B, layer 2", exact: true })).toBeChecked();
-  await panel.getByRole("radio", { name: sort === "Phases" ? "Layers" : "Phases", exact: true }).check();
+  await panel.getByRole("radio", { name: sort === "Coils" ? "Layers" : "Coils", exact: true }).check();
   await expect(panel.getByRole("checkbox", { name: "Show B, layer 2", exact: true })).toBeChecked();
-  await panel.getByRole("radio", { name: "Phases", exact: true }).check();
+  await panel.getByRole("radio", { name: "Coils", exact: true }).check();
   await panel.getByRole("button", { name: "Move selection to Phase A", exact: true }).click();
   await expect(dialog.getByRole("option", { name: /Segment 1, coil A, layer 1/ })).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath("nested-coil-layers.png") });

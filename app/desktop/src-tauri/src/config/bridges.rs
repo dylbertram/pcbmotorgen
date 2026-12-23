@@ -84,15 +84,17 @@ impl LinearMotorConfig {
             // No config field maps to declared phase bands yet; empty keeps
             // the analytic commutation offsets (kata hzs2 fallback).
             phase_bands: Vec::new(),
+            // The neutral of a star has no return path, so its phase currents
+            // sum to zero for either belt polarity.
             balanced_three_phase_drive: self.routing_pattern_id() == "infinity-braid"
                 && self.phases == 3
-                && self.routing_params.get("connection") == Some(&2.0)
-                && self.routing_params.get("pole_matched") == Some(&1.0),
+                && self.routing_params.get("connection") == Some(&2.0),
             backplane: self.backplane.clone(),
         }
     }
 
     /// Generate validated `PhaseCoil`s for the selected routing pattern.
+    #[cfg(test)]
     pub fn generate_coils_for_board(&self) -> Vec<pcbmotorgen_routing::PhaseCoil> {
         let id = self.routing_pattern_id();
         pcbmotorgen_routing::generate_coils_from_context(&self.routing_context(), &id)
@@ -118,7 +120,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn balanced_drive_requires_an_explicit_three_phase_pole_matched_star() {
+    fn every_three_phase_star_uses_balanced_drive() {
         let mut cfg = LinearMotorConfig::default();
         cfg.routing_params = std::collections::HashMap::from([("connection".into(), 2.0), ("pole_matched".into(), 1.0)]);
         assert!(cfg.to_simulation().balanced_three_phase_drive);
@@ -126,6 +128,8 @@ mod tests {
         assert!(!cfg.to_simulation().balanced_three_phase_drive, "single-phase imported boards must not inherit a three-phase command");
         cfg.phases = 3;
         cfg.routing_params.remove("pole_matched");
+        assert!(cfg.to_simulation().balanced_three_phase_drive, "star currents sum to zero whatever the belt polarity");
+        cfg.routing_params.insert("connection".into(), 1.0);
         assert!(!cfg.to_simulation().balanced_three_phase_drive);
     }
 

@@ -1,6 +1,7 @@
 import { BufferGeometry, ExtrudeGeometry, Path, Shape, Vector2, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import polygonClipping, { type Polygon } from "polygon-clipping";
+import { extent } from "../utils/extent";
 import { viaCircle, type CopperPad } from "./viaCopperMesh";
 
 const endpointKey = (v: Vector3) => v.toArray().map(n => Math.round(n * 1e8)).join(",");
@@ -84,10 +85,26 @@ export function copperRibbonShape(points: Vector3[], width: number, neighbors?: 
   return shape;
 }
 
+/** Pads whose centre lies in an X range, without scanning every pad per trace. */
+function padsByX(pads: CopperPad[]): (low: number, high: number) => CopperPad[] {
+  const sorted = [...pads].sort((a, b) => a.point.x - b.point.x);
+  return (low, high) => {
+    let from = 0, to = sorted.length;
+    while (from < to) {
+      const middle = (from + to) >> 1;
+      if (sorted[middle].point.x < low) from = middle + 1; else to = middle;
+    }
+    let end = from;
+    while (end < sorted.length && sorted[end].point.x <= high) end++;
+    return sorted.slice(from, end);
+  };
+}
+
 export function rectangularCopperGeometry(paths: { points: Vector3[] }[], width: number, thickness: number, contextPaths = paths, pads: CopperPad[] = [], padDiameter = 0): BufferGeometry {
   if (!Number.isFinite(thickness) || thickness <= 0) throw new Error("Copper thickness must be positive and finite.");
   const ribbons: BufferGeometry[] = [];
   const neighbors = endpointDirections(contextPaths);
+  const padsBetween = padsByX(pads);
   for (const points of joinCopperPaths(paths)) {
     const shape = copperRibbonShape(points, width, neighbors);
     if (!shape) continue;
@@ -96,10 +113,9 @@ export function rectangularCopperGeometry(paths: { points: Vector3[] }[], width:
     // its centerline. This cannot leave trace corners spanning the drill hole.
     const outline = shape.getPoints();
     const radius = padDiameter / 2;
-    const minX = Math.min(...outline.map(p => p.x)) - radius, maxX = Math.max(...outline.map(p => p.x)) + radius;
-    const minY = Math.min(...outline.map(p => p.y)) - radius, maxY = Math.max(...outline.map(p => p.y)) + radius;
-    const cutouts: Polygon[] = radius > 0 ? pads.filter(p => Math.abs(p.point.y - points[0].y) < 1e-8
-      && p.point.x >= minX && p.point.x <= maxX && -p.point.z >= minY && -p.point.z <= maxY)
+    const [lowX, highX] = extent(outline.map(p => p.x)), [lowY, highY] = extent(outline.map(p => p.y));
+    const cutouts: Polygon[] = radius > 0 ? padsBetween(lowX - radius, highX + radius)
+      .filter(p => Math.abs(p.point.y - points[0].y) < 1e-8 && -p.point.z >= lowY - radius && -p.point.z <= highY + radius)
       .map(p => [viaCircle(p.point.x, -p.point.z, radius)]) : [];
     let shapes = [shape];
     if (cutouts.length) {

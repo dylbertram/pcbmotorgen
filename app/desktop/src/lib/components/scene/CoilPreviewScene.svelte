@@ -20,7 +20,7 @@
   import CoilTerminalMarkers from "./CoilTerminalMarkers.svelte";
   import type { CopperPad } from "../../visualization/viaCopperMesh";
 
-  let { scene, paths, vias, pads = [], viaSize = {diameter:.04,drill:.02}, terminals, traceMode, reset, fit = 0, command, windowCommand = {id:0,a:[0,0],b:[1,1]}, onCamera, viewMode = "iso", topCamera = null, board = null, showPcb = false, measure = null, field = null, heat = null, opacity = .8, fieldStyle = "lines-slice", sliceFraction = .5, sectionView = false, magnets = [] }: {
+  let { scene, paths, vias, pads = [], viaSize = {diameter:.04,drill:.02}, terminals, traceMode, reset, fit = 0, command, windowCommand = {id:0,a:[0,0],b:[1,1]}, onCamera, viewMode = "iso", topCamera = null, board = null, showPcb = false, measure = null, field = null, fieldShiftM = 0, heat = null, opacity = .8, fieldStyle = "lines-slice", sliceFraction = .5, sectionView = false, magnets = [] }: {
     scene: CoilScene;
     paths: CopperPath[];
     vias: CoilScene["vias"];
@@ -39,6 +39,8 @@
     showPcb?: boolean;
     measure?: SpatialMeasure | null;
     field?: FieldPreview | null;
+    /** Distance the field has moved along X since it was sampled. */
+    fieldShiftM?: number;
     heat?: Map<string, number> | null;
     opacity?: number;
     fieldStyle?: FieldStyle;
@@ -65,7 +67,8 @@
   let lastFit = 0;
   let fitZoom = 1;
   let lastScene: CoilScene | null = null;
-  let lastField: FieldPreview | null = null;
+  /** Whether the current framing already includes a field. */
+  let fieldFitted = false;
   let lastSectionView = false;
   // Camera snapshots are imperative navigation state, not reactive geometry.
   const cameras = new Map<string,{position:Vector3;up:Vector3;target:Vector3;zoom:number;fitZoom:number}>();
@@ -123,7 +126,7 @@
       if (physicalChanged) cameras.clear(); else rememberPrevious(mode);
       const modeChanged=lastMode!==mode;
       const needsFit=!lastMode || physicalChanged || lastFit!==currentFit
-        || lastSectionView!==sectional || (!modeChanged && lastField!==currentField);
+        || lastSectionView!==sectional || (!modeChanged && !!currentField && !fieldFitted);
       // A toolbar or dock resize changes the frustum, not the user's pan/zoom.
       // Threlte's automatic camera updates are off so nothing else overwrites it.
       const saved = needsFit ? undefined : modeChanged ? cameras.get(mode) : {
@@ -152,7 +155,7 @@
         controls.target.copy(center); controls.update(); fittedView = viewKey; invalidate();
         reportCamera();
       }
-      lastMode=mode;lastReset=currentReset;lastFit=currentFit;lastScene=physicalScene;lastField=currentField;lastSectionView=sectional;
+      lastMode=mode;lastReset=currentReset;lastFit=currentFit;lastScene=physicalScene;fieldFitted=!!currentField || (fieldFitted && !physicalChanged);lastSectionView=sectional;
     });
     return () => { cancelled = true; };
   });
@@ -224,7 +227,7 @@
   <CoilCopperBatch paths={batch.paths} width={viaSize.drill} plating={viaSize.plating ?? .025*scene.scale} color={batch.color} barrels />
 {/each}
 <ViaPadsBatch pads={vias.length ? pads : []} diameter={viaSize.diameter} drill={viaSize.drill}/>
-{#if field}<SimulationFieldGlyphs {field} {scene} {opacity} style={fieldStyle} {sliceFraction} />{/if}
+{#if field}<SimulationFieldGlyphs {field} shiftM={fieldShiftM} {scene} {opacity} style={fieldStyle} {sliceFraction} />{/if}
 <SimulationMagnets {magnets} {scene} />
 </T.Group>
 {/key}

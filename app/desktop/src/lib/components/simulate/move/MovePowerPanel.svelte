@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Checkbox from "../../ui/Checkbox.svelte";
+  import Notice from "../../ui/Notice.svelte";
+  import TextField from "../../ui/TextField.svelte";
+  import Button from "../../ui/Button.svelte";
   import { onDestroy, untrack } from "svelte";
   import type { ConfigStore } from "../../../stores/config.svelte";
   import type { PowerRequirementsInput } from "../../../move/powerRequirements";
@@ -26,6 +30,7 @@
     onOpenFieldSettings?: () => void;
   } = $props();
 
+  const id = $props.id();
   let revision = $state(0);
   const job = new MovePowerJob(() => { revision += 1; });
   onDestroy(() => { attempt++; job.dispose(); });
@@ -223,78 +228,58 @@
   </header>
 
   {#if !input.native}
-    <p class="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200" role="status">Demo mode. Move power needs the desktop app and the active design; browser results are not available.</p>
+    <Notice level="warning">Demo mode. Move power needs the desktop app and the active design; browser results are not available.</Notice>
   {/if}
   {#if input.topology !== "linear"}
-    <p class="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200" role="status">Move power supports one linear track. Rotary motion is not supported.</p>
+    <Notice level="warning">Move power supports one linear track. Rotary motion is not supported.</Notice>
   {/if}
 
   <div class="space-y-3">
-    <div class="flex flex-wrap items-start gap-3">
-      <div class="flex flex-col gap-1">
-      <label class="flex flex-col gap-1 text-xs text-slate-400">From
-        <span class="flex items-baseline gap-1">
-          <input type="number" min="0" step="0.1" aria-label="Move start in millimetres" bind:value={form.fromMm}
-            class="w-24 rounded border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-sm text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400" />
-          <span class="text-slate-500">mm</span>
-        </span>
-      </label>
-      <button type="button" aria-label="Set move start to minimum" onclick={() => { form.fromMm = 0; }} class="self-end pr-5 text-[11px] text-sky-300 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">min</button>
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="w-28 space-y-1">
+        <div class="flex items-center justify-between text-xs text-slate-300"><label for="{id}-from">From</label>
+          <Button variant="link" aria-label="Set move start to minimum" onclick={() => { form.fromMm = 0; }}>min</Button></div>
+        <TextField id="{id}-from" type="number" mono unit="mm" min="0" step="0.1" aria-label="Move start in millimetres" bind:value={form.fromMm} />
       </div>
-      <div class="flex flex-col gap-1">
-      <label class="flex flex-col gap-1 text-xs text-slate-400">To
-        <span class="flex items-baseline gap-1">
-          <input type="number" min="0" step="0.1" aria-label="Move end in millimetres" bind:value={form.toMm}
-            class="w-24 rounded border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-sm text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400" />
-          <span class="text-slate-500">mm</span>
-        </span>
-      </label>
-      <button type="button" aria-label="Set move end to maximum" onclick={() => { form.toMm = Number(design.fullTravelMm.toFixed(6)); }} class="self-end pr-5 text-[11px] text-sky-300 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">max</button>
+      <div class="w-28 space-y-1">
+        <div class="flex items-center justify-between text-xs text-slate-300"><label for="{id}-to">To</label>
+          <Button variant="link" aria-label="Set move end to maximum" onclick={() => { form.toMm = Number(design.fullTravelMm.toFixed(6)); }}>max</Button></div>
+        <TextField id="{id}-to" type="number" mono unit="mm" min="0" step="0.1" aria-label="Move end in millimetres" bind:value={form.toMm} />
       </div>
-      <label class="flex flex-col gap-1 text-xs text-slate-400">Travel time
-        <span class="flex items-baseline gap-1">
-          <input type="number" min="0.001" step="0.01" aria-label="Move duration in seconds" bind:value={form.durationS}
-            class="w-24 rounded border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-sm text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400" />
-          <span class="text-slate-500">s</span>
-        </span>
-      </label>
-      <div class="ml-auto flex items-center gap-2 pt-5">
-        <button type="button" disabled={!canCalculate} onclick={calculate}
-          class="rounded border border-emerald-500 bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">
+      <div class="w-28 space-y-1">
+        <label for="{id}-time" class="block text-xs text-slate-300">Travel time</label>
+        <TextField id="{id}-time" type="number" mono unit="s" min="0.001" step="0.01" aria-label="Move duration in seconds" bind:value={form.durationS} />
+      </div>
+      <div class="flex items-center gap-2">
+        <Button variant="primary" disabled={!canCalculate} onclick={calculate}
+         >
           {pending ? (preparingLabel || "Calculating…") : "Calculate power"}
-        </button>
-        {#if pending}<button type="button" onclick={cancelCalculation} class="rounded border border-slate-600 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">Cancel</button>{/if}
+        </Button>
+        {#if pending}<Button onclick={cancelCalculation}>Cancel</Button>{/if}
       </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
       {#if form.loadMode === "design"}
         <span>{design.massG.toFixed(2)} g {config.carriage_mass_source === "assembly" ? "full moving assembly" : "magnets only"} · {design.frictionN.toFixed(3)} N sliding friction</span>
-        <button type="button" onclick={() => { form.massG = design.massG; form.frictionN = design.frictionN; form.loadMode = "custom"; }} class="text-sky-300 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">Edit load</button>
+        <Button variant="link" onclick={() => { form.massG = design.massG; form.frictionN = design.frictionN; form.loadMode = "custom"; }}>Edit load</Button>
       {:else}
-        <label class="flex items-center gap-1">Mass
-          <input type="number" min="0.001" step="0.1" aria-label="Move moving mass in grams" bind:value={form.massG}
-            class="w-20 rounded border border-slate-600 bg-slate-900 px-2 py-1 font-mono text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400" /> g
-        </label>
-        <label class="flex items-center gap-1">Friction
-          <input type="number" min="0" step="0.005" aria-label="Move friction in newtons" bind:value={form.frictionN}
-            class="w-20 rounded border border-slate-600 bg-slate-900 px-2 py-1 font-mono text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400" /> N
-        </label>
-        <button type="button" onclick={() => { form.loadMode = "design"; form.massG = design.massG; form.frictionN = design.frictionN; }} class="text-sky-300 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">Use design load</button>
+        <label class="flex items-center gap-1.5">Mass
+          <TextField class="w-24" type="number" mono unit="g" min="0.001" step="0.1" aria-label="Move moving mass in grams" bind:value={form.massG} /></label>
+        <label class="flex items-center gap-1.5">Friction
+          <TextField class="w-24" type="number" mono unit="N" min="0" step="0.005" aria-label="Move friction in newtons" bind:value={form.frictionN} /></label>
+        <Button variant="link" onclick={() => { form.loadMode = "design"; form.massG = design.massG; form.frictionN = design.frictionN; }}>Use design load</Button>
       {/if}
       <span class="text-slate-500">·</span>
       <span>{formatSi(input.config.supply_voltage_v, "V")} · {input.driveSettings.driver.name} · {formatSi(input.driveSettings.pwm_hz, "Hz")} PWM</span>
     </div>
 
     {#if hasStack}
-      <div class="rounded border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-100">
+      <Notice level="warning" live={false}>
         <p>This design has a backplane or housing. The move model cannot include their dynamic losses.</p>
-        <label class="mt-1.5 flex items-start gap-2">
-          <input type="checkbox" bind:checked={excludeStack} class="mt-0.5 accent-amber-400" />
-          <span>Calculate this move without them. The saved design is not changed and the report records the exclusion.</span>
-        </label>
-        {#if !excludeStack}<p class="mt-1">Unchecked: calculate is unavailable because results would leave out material effects.</p>{/if}
-      </div>
+        <Checkbox bind:checked={excludeStack} label="Calculate this move without them. The saved design is not changed and the report records the exclusion." />
+        {#if !excludeStack}<p>Unchecked: calculate is unavailable because results would leave out material effects.</p>{/if}
+      </Notice>
     {/if}
 
     {#if issues.length}
@@ -314,10 +299,10 @@
       <MoveResultDetails {summary} result={matched} />
 
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={saving} onclick={() => save("html")}
-          class="rounded border border-emerald-500 bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">Save report</button>
-        <button type="button" aria-expanded={exportOpen} onclick={() => (exportOpen = !exportOpen)}
-          class="rounded border border-slate-600 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">Export data</button>
+        <Button variant="primary" disabled={saving} onclick={() => save("html")}
+         >Save report</Button>
+        <Button aria-expanded={exportOpen} onclick={() => (exportOpen = !exportOpen)}
+         >Export data</Button>
         {#if summary.hasCompleteModel === false}<span class="text-xs text-amber-300">Partial estimate: totals omit unknown losses.</span>{/if}
       </div>
       {#if exportOpen}
@@ -326,7 +311,7 @@
             ["md", "Report (Markdown)"], ["trace", "Move time series CSV"], ["electrical", "Winding electrical CSV"],
             ["force", "Force sweep CSV"], ["model", "Reproducibility JSON"], ["requirements", "Requirements CSV"],
           ] as const as [kind, label] (kind)}
-            <button type="button" disabled={saving || (kind === "force" && !reportInput?.sweep)} onclick={() => save(kind)} class="rounded border border-slate-600 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">{label}</button>
+            <Button disabled={saving || (kind === "force" && !reportInput?.sweep)} onclick={() => save(kind)}>{label}</Button>
           {/each}
         </div>
       {/if}

@@ -56,3 +56,12 @@
     overflow: hidden;
   }
 }
+
+@layer components {
+  /* Settings rows: one column, or two when the panel is wide. The panel is the
+   * size container. */
+  .settings-grid { display: grid; gap: 0.5rem 1.5rem; align-items: start; }
+  @container (min-width: 560px) {
+    .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}
