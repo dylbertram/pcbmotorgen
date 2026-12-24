@@ -39,7 +39,7 @@
 <section class="min-w-0 space-y-2" aria-label="Periodic static reference">
   <h4 class="text-xs font-medium text-slate-200">Periodic static reference</h4>
   <p class="text-[11px] leading-relaxed text-slate-400">
-    Coupled vector-field check for thickness and saturation (1 magnetic layer + nonmagnetic housing). Runs on request; preview unchanged.
+    Coupled vector-field check for thickness and saturation (1 magnetic layer; optional nonmagnetic housing). Runs on request; preview unchanged.
   </p>
   <Button disabled={pending} onclick={runReference}>{pending ? "Running reference…" : "Run periodic reference"}</Button>
   <div aria-live="polite" class="space-y-2 text-[11px] leading-relaxed">
@@ -55,11 +55,11 @@
         <dd class="text-right font-mono tabular-nums">{(lastRun.mean_pressure_over_magnet_width_pa / 1000).toFixed(3)} kPa</dd>
         <dt>Sampled peak B in layer</dt>
         <dd class="text-right font-mono tabular-nums">{lastRun.quadrature_sampled_peak_b_t.toFixed(3)} T</dd>
-        <dt>Layer fraction above knee</dt>
+        <dt>Sampled fraction above knee</dt>
         <dd class="text-right font-mono tabular-nums">{(lastRun.quadrature_saturated_fraction * 100).toFixed(1)}%</dd>
         <dt>Isolated-sheet DC factors (2 alignments)</dt>
         <dd class="text-right font-mono tabular-nums">{lastRun.isolated_sheet_dc_factors_per_alignment[0].toFixed(4)}× / {lastRun.isolated_sheet_dc_factors_per_alignment[1].toFixed(4)}×</dd>
-        <dt>Max refinement change</dt>
+        <dt>Max static refinement change</dt>
         <dd class="text-right font-mono tabular-nums">{(100 * Math.max(current.max_field_refinement_change, current.max_pressure_refinement_change)).toFixed(2)}%</dd>
       </dl>
       {#if current.warnings.length}
@@ -70,7 +70,7 @@
       <ul class="space-y-1 text-slate-400">
         <li>Above the knee, B can exceed saturation polarization via μ₀H; peak is sampled, not a sharp-edge maximum.</li>
         <li>DC factors use two isolated 20 µm sinusoidal sheets at the PCB faces, not your winding — not a min inductance or safe PWM ripple limit.</li>
-        <li class="text-amber-300">Infinite periodic array only — not finite-motor force or bearing load. Excludes winding AC impedance, housing eddy currents, and PWM.</li>
+        <li class="text-amber-300">Infinite periodic array and cross-depth — not finite-motor force or bearing load. Excludes winding AC impedance, housing eddy currents, and PWM.</li>
       </ul>
       <Disclosure title="Resolution and model limits">
         <p class="mt-1">Reference completed in {current.elapsed_seconds.toFixed(1)} s.</p>

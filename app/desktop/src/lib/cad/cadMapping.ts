@@ -18,7 +18,7 @@ export function cadMappingProblems(g: CadGeometry, phases: number, minimumWidth:
   const missingEnds = new Set(coilsMissingEnds(g));
   if (!coils.length) problems.push("Imported geometry has no copper.");
   for (const coil of coils) {
-    if (!labels.includes(phaseOf(g, coil) ?? "")) problems.push(`Assign a motor phase to coil '${coil}'.`);
+    if (!labels.includes(phaseOf(g, coil) ?? "")) problems.push(`Assign a configured motor phase (${labels.join(", ")}) to coil '${coil}'.`);
     if (!g.coil_terminals?.[coil] || missingEnds.has(coil)) problems.push(`Select driver and opposite ends for coil '${coil}'.`);
   }
   for (const label of labels) {

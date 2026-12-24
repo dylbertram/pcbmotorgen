@@ -88,5 +88,5 @@ export function formatLayerRange(range: PatternLayerRange): string {
   }
   return parts.length > 0
     ? parts.join(", ")
-    : "Any even layer count";
+    : "No pattern layer limit";
 }

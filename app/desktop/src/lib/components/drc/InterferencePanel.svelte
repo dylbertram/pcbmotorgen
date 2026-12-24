@@ -56,7 +56,7 @@
       {:else if error}
         <Notice level="error" class="whitespace-pre-wrap break-words">DRC failed: {error}</Notice>
       {:else if !ready}
-        <Notice level="warning">Layout changed; waiting for DRC to finish.</Notice>
+        <Notice level="warning">DRC has not completed for this layout. Click Check layout.</Notice>
       {:else if violations.length === 0}
         <Notice level="success">No violations. Layout is clear.</Notice>
       {:else}

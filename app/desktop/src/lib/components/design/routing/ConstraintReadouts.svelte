@@ -84,7 +84,7 @@
     <Stat label="Available travel" help="Travel keeping all magnets over copper. Whole braid periods can make this longer than requested."
       equation={String.raw`d_{\mathrm{max}} = L_{\mathrm{board}} - L_{\mathrm{mover}}`}
       value={measuredTrace ? `${Math.max(0, measuredTrace.traceLengthMm - config.mover_span_mm).toFixed(1)} mm` : "—"} />
-    <Stat label="Band margin" help="Available slot width minus bundle width. Negative means the bundle does not fit."
+    <Stat label="Band margin" help="Available phase-band width minus bundle width. Negative means the bundle does not fit."
       equation={String.raw`M = W_{\mathrm{available}} - W_{\mathrm{bundle}}`} image={windingBandSvg}
       imageAlt="Conductor bundle width and the remaining band margin." helpLabel="About band margin"
       value={formatMarginSpanMm(bandMarginM)} tone={bandMarginM && bandMarginM[0] < 0 ? "error" : "normal"} />

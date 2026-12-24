@@ -77,7 +77,7 @@
     {:else if result?.status === "experimental"}
       <p class="text-[11px] text-slate-300" aria-label="Housing calculation method">
         {#if result.estimate.method === "linear_planar_odd_harmonics_region_joule_v2"}
-          Planar harmonics through {result.estimate.max_travel_harmonic} (omitted tail ≤ {result.estimate.travel_tail_bound_w?.toPrecision(2)} W).
+          Linear planar travel harmonics through {result.estimate.max_travel_harmonic} (omitted travel tail ≤ {result.estimate.travel_tail_bound_w?.toPrecision(2)} W).
         {:else}
           Effective-DC shielding, fundamental only (higher-harmonic heating unresolved).
         {/if}

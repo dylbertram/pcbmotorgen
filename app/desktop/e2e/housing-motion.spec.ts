@@ -121,7 +121,7 @@ test("a coreless housing can be analyzed without adding a magnetic shielding lay
   await panel.getByRole("checkbox").check(); await expect(panel.locator("dl")).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => (window as any).__housingRequests.at(-1).config.backplane.layers.length)).toBe(0);
   await expect(panel.locator("dt", { hasText: "Total stack Joule heat" }).locator("+ dd")).toHaveText("5.00 W");
-  await expect(panel.getByLabel("Housing calculation method")).toContainText("Planar harmonics through 15");
+  await expect(panel.getByLabel("Housing calculation method")).toContainText("Linear planar travel harmonics through 15");
   await expect(panel.getByLabel("Housing calculation method")).toContainText("0.0010 W");
 });
 

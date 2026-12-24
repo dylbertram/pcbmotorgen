@@ -122,7 +122,7 @@
   <header class="space-y-0.5">
     <h3 class="font-semibold text-slate-100">Audited DC force (single pose)</h3>
     <p class="max-w-4xl leading-relaxed text-slate-400">
-      Material-coupled magnet-array force at one DC current and lateral offset — separate from move estimate; not a travel curve or closed-loop holding stiffness. Use Force → Thrust vs. position for sweeps.
+      Material-coupled magnet-array force at one DC current and lateral offset — separate from move estimate; not a travel curve or holding stiffness. Use Force › Thrust vs. position for commuted sweeps (also not holding stiffness).
     </p>
   </header>
 

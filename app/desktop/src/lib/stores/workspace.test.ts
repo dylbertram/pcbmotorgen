@@ -224,7 +224,7 @@ describe("workspace documents", () => {
     expect(await closing).toBe(false);
     expect(workspace.active).toBe(document);
     expect(document.projects.isDirty).toBe(true);
-    expect(workspace.notice).toContain("File changed while saving");
+    expect(workspace.notice).toContain("Edits were made while saving");
   });
 
   it("Quit approval saves all drafts and the workspace, while cancel changes nothing", async () => {

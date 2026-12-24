@@ -39,7 +39,7 @@
   <Select {id} ariaLabel="Driver to evaluate" value={config.drive.driver.name} onChange={choosePreset}
     options={drivers.map((driver) => ({ value: driver.name, label: driver.name }))} />
   <p class="text-[11px] tabular-nums text-slate-400">
-    {config.drive.driver.min_supply_v}–{config.drive.driver.max_supply_v} V · {config.drive.driver.continuous_rms_a} A RMS · {config.drive.driver.peak_current_a} A peak · {config.drive.driver.supports_delta ? "Supports delta (star-only analysis)" : "Requires Star (wye)"}
+    {config.drive.driver.min_supply_v}–{config.drive.driver.max_supply_v} V · {config.drive.driver.continuous_rms_a} A RMS · {config.drive.driver.peak_current_a} A peak · {config.drive.driver.supports_delta ? "Delta declared (star-only analysis)" : "Star (wye) required for evaluation"}
   </p>
   {#if !driverLibrary.storageAvailable}
     <Notice level="warning" live={true}>Library storage unavailable; saved drivers will not persist across restarts. Save this project to keep the selected driver's parameters.</Notice>

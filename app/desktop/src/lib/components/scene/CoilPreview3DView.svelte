@@ -284,7 +284,7 @@
                 <p>Routed estimate, {simulation.config.max_current_a} A peak, {phaseAngle}° electrical.</p>
                 <Disclosure title="Routed-current model limits">
                   <ul class="list-disc space-y-0.5 pl-4">
-                    <li>Biot-Savart on active traces, arc chords, and vias (½-trace core radius).</li>
+                    <li>Biot-Savart on active traces, arc chords, and vias (core radius = ½ trace width).</li>
                     <li>Excludes external leads, terminal buses, and return wiring.</li>
                     <li>No magnetic-material response, audited FEM accuracy, or holding-force claim.</li>
                     <li>{includeMagnets ? "Analytical PM vectors added in free space." : "No magnet contribution."}</li>
@@ -295,7 +295,7 @@
                 <p>{coilField?.loop_current_a} A audited DC loop with declared return. {Object.entries(coilField?.phase_currents_a ?? {}).map(([net, amps]) => `${net}: ${amps} A`).join(", ")}</p>
                 <Disclosure title="Finite-copper coil-field limits">
                   <ul class="list-disc space-y-0.5 pl-4">
-                    <li>Direct integration of the exact audited finite-copper DC loop ({includeMagnets ? "analytical PM added in free space" : "no magnet contribution"}).</li>
+                    <li>Direct exterior integration of the exact audited finite-copper DC loop ({includeMagnets ? "analytical PM added in free space" : "no magnet contribution"}).</li>
                     <li>No material reaction, independent AC phase drive, wire substitute, or newly qualified refinement.</li>
                     <li>XZ lines project Bx/Bz (purely normal fields omit lines); colors use full |B|; 3D lines follow XYZ; seed density ≠ flux density.</li>
                     <li>Loss uses a separate cycle-average model; hiding magnets does not change values.</li>
@@ -322,7 +322,7 @@
                 <ul class="list-disc space-y-0.5 pl-4">
                   <li>Branch W/m (arc chords and vias) at {visualization.report.heat.winding_temperature_c} °C; bends omit current crowding.</li>
                   <li>Grey copper has no mapped branch result.</li>
-                  <li>Does not predict temperature, hot spots, contact current, or housing heating.</li>
+                  <li>Does not predict temperature, hot spots, 3D contact/finite-volume current, or housing heating.</li>
                 </ul>
               </Disclosure>
             </div>
@@ -338,7 +338,7 @@
     </div>
     {/if}
   {:else}
-    <div class="flex h-full items-center justify-center p-4 text-sm text-slate-500" role="status">{placement.error || "Generating coils…"}</div>
+    <div class="flex h-full items-center justify-center p-4 text-sm text-slate-500" role="status">{placement.error || "Waiting for valid coils…"}</div>
   {/if}
 </div>
 

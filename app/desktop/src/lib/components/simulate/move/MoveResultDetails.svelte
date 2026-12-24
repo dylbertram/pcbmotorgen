@@ -28,7 +28,7 @@
 </div>
 {#if afterHeader}{@render afterHeader()}{/if}
 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-  {#each [["Peak supply draw", summary.headline.peakPower], ["Average power", summary.headline.averagePower], ["Energy per move", summary.headline.energy], ["Peak supply current", summary.headline.peakSupplyCurrent]] as [label, value] (label)}
+  {#each [["Peak supply draw", summary.headline.peakPower], ["Average during move", summary.headline.averagePower], ["Energy per move", summary.headline.energy], ["Peak supply current", summary.headline.peakSupplyCurrent]] as [label, value] (label)}
     <div class="rounded border border-slate-700 bg-slate-800/50 px-3 py-2">
       <div class="text-[11px] leading-snug text-slate-400">{label}</div>
       <div class="mt-0.5 font-mono text-lg tabular-nums text-slate-100">{value}</div>

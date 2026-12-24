@@ -120,6 +120,6 @@ describe("formatLayerRange", () => {
   it("reports unconstrained patterns", () => {
     expect(
       formatLayerRange({ min_layers: null, max_layers: null, layers_multiple_of: null }),
-    ).toBe("Any even layer count");
+    ).toBe("No pattern layer limit");
   });
 });

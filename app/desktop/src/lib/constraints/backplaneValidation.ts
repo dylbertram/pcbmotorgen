@@ -15,7 +15,7 @@ export function validateBackplaneInput(stack: BackplaneStack | null | undefined)
   });
   const housing = stack.housing;
   if (housing) {
-    if (!isSupportedHousingMaterial(housing.material)) findings.push({ id: "housing-material", level: "error", message: "Housing must use aluminum or stainless 304/316. Saved material was kept." });
+    if (!isSupportedHousingMaterial(housing.material)) findings.push({ id: "housing-material", level: "error", message: "Housing must use aluminum or non-magnetic stainless 304/316. Saved material was kept." });
     if (!Number.isFinite(housing.thickness_m) || housing.thickness_m <= 0 || housing.thickness_m > HOUSING_MAX_THICKNESS_M) findings.push({ id: "housing-thickness", level: "error", message: "Housing wall must be above 0 and at most 5 mm." });
     if (!Number.isFinite(housing.gap_m) || housing.gap_m < 0 || housing.gap_m > HOUSING_MAX_GAP_M) findings.push({ id: "housing-gap", level: "error", message: "Housing gap must be 0–10 mm." });
   }

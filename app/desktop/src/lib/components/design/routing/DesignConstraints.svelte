@@ -39,7 +39,7 @@
       <NumberSetting id="active-trace-width" label="Active trace width" unit="mm" value={config.active_area_width_mm}
         min={MIN_ACTIVE_TRACE_WIDTH_MM} max={MAX_ACTIVE_TRACE_WIDTH_MM} step={0.1}
         note={config.active_area_width_override_mm === null ? widthNote : undefined}
-        help="Trace width across travel. Auto uses 1.5× magnet width (least heat for a given force) and widens if traces or vias need clearance. Going wider gives more force per amp, but more resistance and lower efficiency."
+        help="Trace width across travel. Auto uses 1.5× magnet width (near-minimum heat for a given force) and widens if traces or vias need clearance. Going wider gives more force per amp, with more resistance and lower efficiency."
         equation={String.raw`W_{\mathrm{trace}} = 1.5\,W_{\mathrm{magnet}}`}
         onCommit={(value) => (config.active_area_width_override_mm = value)} />
       {#if config.active_area_width_override_mm !== null}
@@ -52,7 +52,7 @@
     <NumberSetting id="electrical-pitch" label="Electrical pitch" unit="mm" value={config.electrical_pitch_mm} min={0.1} max={40} step={0.1}
       ariaLabel="Electrical pitch P_e (mm)" helpLabel="About electrical pitch"
       image={electricalPitchSvg} imageAlt="One electrical cycle spans a north and south pole."
-      help="One cycle spans two poles. Magnets longer than half the pitch fail validation. Generated copper follows pitch; imported DXF does not."
+      help="One cycle spans two poles. Magnets longer than half the pitch fail validation. Generated copper follows pitch; imported or edited copper does not."
       equation={String.raw`\tau_p = \frac{P_e}{2}`}
       onCommit={(value) => { config.electrical_pitch_mm = value; }}>
       {#snippet labelExtra()}<Formula tex="P_e" />{/snippet}

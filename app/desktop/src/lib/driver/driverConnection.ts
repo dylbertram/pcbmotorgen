@@ -14,9 +14,9 @@ export function driverConnectionError(driver: DriverSpec, delta: boolean): strin
   if (!delta) return null;
   const location = "Choose a Star (wye) routing source in Routing, or set Winding connection in Coil ends for imported copper.";
   if (!driver.supports_delta) {
-    return `${driver.name} requires Star (wye) wiring. ${location}`;
+    return `${driver.name} has no declared delta support; Star (wye) is required for evaluation. ${location}`;
   }
   // Hardware compatibility does not make the current star-only voltage,
   // line-current and ripple equations valid for a delta winding.
-  return `${driver.name} supports delta, but delta electrical analysis is not yet available. ${location}`;
+  return `${driver.name} has declared delta support, but delta electrical analysis is not yet available. ${location}`;
 }

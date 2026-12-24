@@ -72,7 +72,7 @@ export class WorkspaceStore {
       if (choice === "cancel") return false;
       if (choice === "save" && !(await this.saveDocument(document))) return false;
       if (choice === "save" && project.isDirty) {
-        this.notice = "File changed while saving. Review edits before continuing.";
+        this.notice = "Edits were made while saving. Review them before continuing.";
         return false;
       }
     }
@@ -94,7 +94,7 @@ export class WorkspaceStore {
     if (choice === "save") {
       for (const document of unsaved) if (!(await this.saveDocument(document))) return false;
       if (this.documents.some(d => d.projects.isDirty || d.projects.currentPath === null)) {
-        this.notice = "File changed while saving. Review edits before continuing.";
+        this.notice = "Edits were made while saving. Review them before continuing.";
         return false;
       }
       return await this.writeWorkspace(false);

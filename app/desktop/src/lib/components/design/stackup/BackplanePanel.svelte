@@ -236,7 +236,7 @@
     {/if}
     {#if siliconSteelAtHighPwm}
       <Notice level="warning">
-        Silicon steel losses rise above {SILICON_STEEL_PWM_LIMIT_HZ / 1e3} kHz PWM and are only partly modeled. Use ferrite or SMC instead.
+        Silicon steel losses rise above {SILICON_STEEL_PWM_LIMIT_HZ / 1e3} kHz PWM and are only partly modeled. Consider ferrite or SMC.
       </Notice>
     {/if}
 

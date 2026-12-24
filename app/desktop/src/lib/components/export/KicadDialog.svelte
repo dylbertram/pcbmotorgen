@@ -25,7 +25,7 @@
 
 <ModalDialog bind:open closable size="md" zIndex={121} title="Send to KiCad" {description}>
   {#if projects.kind === "sensor" && sensor?.cadGeometry}
-    <Notice level="warning">Imported sensor CAD cannot be written to KiCad yet. Use File › Export as… › DXF.</Notice>
+    <Notice level="warning">Imported sensor CAD cannot be written to KiCad yet. Use File › Export › DXF….</Notice>
   {:else if projects.kind === "sensor" && sensor}
     <SensorKicadPanel {sensor} />
   {:else}

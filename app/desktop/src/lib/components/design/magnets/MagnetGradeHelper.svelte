@@ -40,7 +40,7 @@
     <div class="flex items-center justify-between gap-2 text-[11px] tabular-nums text-slate-400">
       <span>
         <span class="text-slate-200">Auto Br {config.magnet_remanence_t.toFixed(2)} T</span>
-        · range {gradeInfo.br_min_t.toFixed(2)}–{gradeInfo.br_max_t.toFixed(2)} T
+        · ref {gradeInfo.br_min_t.toFixed(2)}–{gradeInfo.br_max_t.toFixed(2)} T (typ {gradeInfo.br_typ_t.toFixed(2)} T)
       </span>
       {#if tempSuffixes.length}
         <HelpTag label="Temperature limits"

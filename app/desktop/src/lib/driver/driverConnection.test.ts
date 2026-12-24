@@ -18,7 +18,7 @@ describe("winding connection compatibility", () => {
   it("requires star/wye for presets and legacy custom drivers", () => {
     for (const driver of [...DRIVER_PRESETS, { ...DRIVER_PRESETS[0], supports_delta: undefined }]) {
       expect(driverConnectionError(driver, false)).toBeNull();
-      expect(driverConnectionError(driver, true)).toContain("requires Star (wye) wiring");
+      expect(driverConnectionError(driver, true)).toContain("has no declared delta support");
       expect(driverConnectionError(driver, true)).toContain("Star (wye) routing source in Routing");
       expect(driverConnectionError(driver, true)).toContain("Winding connection in Coil ends");
     }
@@ -27,6 +27,6 @@ describe("winding connection compatibility", () => {
   it("does not confuse declared hardware support with delta model availability", () => {
     const driver = { ...DRIVER_PRESETS[0], supports_delta: true };
     expect(driverConnectionError(driver, true)).toContain("delta electrical analysis is not yet available");
-    expect(driverConnectionError(driver, true)).not.toContain("requires Star (wye) wiring");
+    expect(driverConnectionError(driver, true)).not.toContain("has no declared delta support");
   });
 });

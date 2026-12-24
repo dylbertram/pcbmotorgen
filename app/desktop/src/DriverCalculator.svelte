@@ -251,7 +251,7 @@
         </section>
       {/if}
       <aside class="space-y-1.5 border-t border-slate-700 pt-3 text-xs leading-relaxed text-slate-400" aria-label="Calculator model limits">
-        <p class="text-slate-300">Screening model, not hardware qualification. Verify datasheet limits, heating, and braking regeneration on hardware.</p>
+        <p class="text-slate-300">Screening model, not hardware qualification. Braking can still charge the DC bus even when checks pass — verify datasheet limits, heating, and regeneration clamping on hardware.</p>
         <Disclosure title="Model assumptions and limits">
           <ul class="list-disc space-y-1 pl-4 text-slate-400">
             <li>Constant hot resistance and synchronous inductance; balanced sinusoidal 3-phase star current.</li>

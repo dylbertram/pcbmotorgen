@@ -118,7 +118,7 @@ export function validateDesign(config: DesignConfigInput): Finding[] {
       level: "warning",
       message:
         `Fill factor ${k.toFixed(2)} is above 0.85; flux can leak between adjacent ` +
-        "magnets instead of through the coils. End-to-end magnets (k = 1.00) work, " +
+        "magnets instead of through the coils. End-to-end magnets (k = 1.00) are allowed, " +
         "with higher spatial harmonics.",
     });
   }

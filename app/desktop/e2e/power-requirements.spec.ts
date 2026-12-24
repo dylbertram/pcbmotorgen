@@ -126,7 +126,7 @@ test("calculate produces a readable estimate, saves an HTML report, and exports 
   await expect(panel.getByText("Move power", { exact: true })).toBeVisible();
   await expect(panel.getByText("Engineering estimate", { exact: true })).toBeVisible();
   await expect(panel.getByText("Peak supply draw", { exact: true }).locator("..")).toContainText("1.16 W");
-  await expect(panel.getByText("Average power", { exact: true }).locator("..")).toContainText("700 mW");
+  await expect(panel.getByText("Average during move", { exact: true }).locator("..")).toContainText("700 mW");
   await expect(panel.getByText("Energy per move", { exact: true }).locator("..")).toContainText("350 mJ");
   await expect(panel.getByText("Peak supply current", { exact: true }).locator("..")).toContainText("96.7 mA");
   await expect(panel.getByRole("img", { name: /Power during the move/ })).toBeVisible();

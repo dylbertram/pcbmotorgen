@@ -93,7 +93,7 @@ the design. Choose **Import active motor** to refresh that copy after an edit.
 
 Review the design-rule checks in the drawing toolbar before exporting.
 
-- **File → Export as… → DXF** saves the geometry to a file.
+- **File → Export → DXF…** saves the geometry to a file.
 - **File → Send to KiCad** adds tracks, arcs and vias to the board open in
   KiCad 10. Enable KiCad's IPC API first. One undo in KiCad removes the
   whole winding.

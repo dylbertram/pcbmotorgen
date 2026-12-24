@@ -118,7 +118,7 @@ export function importKicadDrc(text: string, current: DrcRules): ImportedDrcRule
     if (!Number.isFinite(drill) || drill <= 0) throw new Error("Enter a positive via hole size before importing a diameter-only rule.");
     const ring = (Math.max(...diameters) - drill) / 2;
     if (ring > 0) setMinimum("min_via_annular_ring_mm", Number(ring.toPrecision(12)));
-    warnings.add("Via diameter is converted to annular ring width from the via hole size; no separate diameter limit is stored.");
+    warnings.add("Via diameter is converted to annular ring width using the imported or current via hole size; no separate diameter limit is stored.");
   }
   if (!Object.keys(rules).length) throw new Error("No supported minimum motor rules found in this file.");
   warnings.add("Uses the strictest minimum per field. Conditional KiCad rule priority is ignored; unchanged fields stay as set.");

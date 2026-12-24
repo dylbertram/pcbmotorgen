@@ -139,7 +139,7 @@
                 {#if bundledNames.has(driver.name)}<span class="shrink-0 rounded-full border border-slate-600 px-1.5 py-0.5 text-[11px] text-slate-400">Bundled</span>{/if}
               </p>
               <p class="mt-0.5 text-[11px] tabular-nums text-slate-400">
-                {driver.min_supply_v}–{driver.max_supply_v} V · {driver.continuous_rms_a} A RMS · {driver.peak_current_a} A peak · {driver.supports_delta ? "Supports delta" : "Star (wye) only"}
+                {driver.min_supply_v}–{driver.max_supply_v} V · {driver.continuous_rms_a} A RMS · {driver.peak_current_a} A peak · {driver.supports_delta ? "Delta declared" : "Star (wye) for evaluation"}
               </p>
             </div>
             <div class="flex shrink-0 gap-2">

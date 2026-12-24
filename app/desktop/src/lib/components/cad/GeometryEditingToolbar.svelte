@@ -39,7 +39,7 @@
   let status = $derived(
     error
       || (selection.mode === "chain" || selection.selected.length
-        ? selection.notice || (selection.mode === "chain" ? "Choose the first segment." : "Right-click or use Actions to change coil or layer.")
+        ? selection.notice || (selection.mode === "chain" ? "Choose the first segment." : "Right-click, use Selection actions (…), or pick a destination in Layers.")
         : "")
       || simplifyNotice
       || terminalTool?.notice

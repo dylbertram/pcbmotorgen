@@ -95,7 +95,7 @@ export function calculateDriver(input: DriverCalculatorInput): { errors: string[
   ] as const) {
     if (!Number.isFinite(driver[key]) || driver[key] < 0 || (key !== "rds_on_ohm" && driver[key] === 0)) errors.push(`Invalid driver limit: ${label}.`);
   }
-  if (driver.min_supply_v > driver.max_supply_v) errors.push("Driver max supply must exceed min supply.");
+  if (driver.min_supply_v > driver.max_supply_v) errors.push("Driver max supply must be at least min supply.");
   const r = input.resistanceOhm!, l = input.inductanceH! + input.seriesInductanceH!;
   if (!(l > 0)) errors.push("Total phase inductance must be positive.");
   if (errors.length) return { errors, checks: [] };

@@ -7,7 +7,7 @@
 
   let { tool, geometry, onActivate = () => {}, disabled = false }: { tool: CadSelectionTool; geometry: CadGeometry; onActivate?: () => void; disabled?: boolean } = $props();
   const modes = [
-    { id: "select", label: "Select", icon: MousePointer2, tip: "Select segments or drag a box (Shift adds). Middle-drag or two fingers pan; pinch zooms." },
+    { id: "select", label: "Select", icon: MousePointer2, tip: "Select segments or drag a box (Shift adds). Middle-drag or two fingers pan; three-finger pinch zooms." },
     { id: "chain", label: "Chain", icon: Link, tip: "Select a connected chain by clicking its first and last segments (follows vias)." },
   ] as const;
 </script>

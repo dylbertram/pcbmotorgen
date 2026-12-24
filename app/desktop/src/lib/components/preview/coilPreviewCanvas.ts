@@ -129,7 +129,7 @@ export class CoilPreviewRenderer {
       ctx.textBaseline = "middle";
       ctx.font = "14px sans-serif";
       ctx.fillStyle = "#64748b";
-      ctx.fillText("Generating coils…", PREVIEW_W / 2, viewportHeight / 2);
+      ctx.fillText("Waiting for valid coils…", PREVIEW_W / 2, viewportHeight / 2);
       drawnSegments = 0;
       drawnVias = 0;
       canvas.dataset.segments = "0";

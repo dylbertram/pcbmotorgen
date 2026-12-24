@@ -94,7 +94,7 @@ export function summariseMove(result: NativeMoveResult, options: MoveSummaryOpti
       status: voltageLimited ? "fail" : "pass",
       reading: `${volts(peakLineV)} required of ${volts(demand.electrical.source_voltage_v)} available`,
       detail: voltageLimited
-        ? "Needs more line voltage than the bus provides. Demand is calculated, but tracking is not achieved."
+        ? "Imposed move needs more line voltage than the bus provides. Demand is calculated for the imposed move only; achieved tracking is not claimed."
         : "Sampled phase-command span stays within the declared DC link for this imposed move.",
     },
   ];

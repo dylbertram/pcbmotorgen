@@ -51,7 +51,7 @@
   async function deleteVersion(): Promise<void> {
     if (selectedId === null || projects.busy) return;
     const id = selectedId;
-    const message = `Delete version ${id}? This cannot be undone.${id === projects.activeVersionId ? " The latest remaining version will open and unsaved edits will be lost." : ""}`;
+    const message = `Delete version ${id}? This cannot be undone.${id === projects.activeVersionId ? " The most recently edited remaining version will open, and unsaved edits to this version will be lost." : ""}`;
     const accepted = isTauriAvailable()
       ? await confirm(message, { title: "Delete version", kind: "warning", okLabel: "Delete version", cancelLabel: "Keep version" })
       : window.confirm(message);

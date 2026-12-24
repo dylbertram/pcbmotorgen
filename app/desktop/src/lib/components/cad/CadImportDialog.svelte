@@ -374,7 +374,9 @@
 
   async function useGeneratedGeometry(): Promise<void> {
     const useGenerated = await confirm(
-      "Discard imported geometry and switch back to generated routing?",
+      coilType === "sensor"
+        ? "Discard imported geometry and switch back to the generated sensor?"
+        : "Discard custom geometry and switch back to generated routing?",
       { title: "Use generated geometry", kind: "warning", okLabel: "Use generated", cancelLabel: "Keep import" },
     );
     if (!useGenerated) return;

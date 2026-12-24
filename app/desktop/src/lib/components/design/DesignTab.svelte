@@ -65,7 +65,7 @@
           {#if cadGeometry}
             <div role="group" aria-label="Imported CAD pattern">
               <Notice level="info" live={false}>
-                <p>Using imported DXF. Choose a generator above to switch back.</p>
+                <p>{cadGeometry.source_file_name ? "Using imported DXF." : "Using editable copper paths."} Choose a generator above to switch back.</p>
                 <dl class="mt-1.5 grid grid-cols-3 gap-2">
                   <div>
                     <dt class="text-[11px] text-slate-400">Copper layers</dt>
