@@ -187,9 +187,19 @@ mod tests {
     #[test]
     fn sensor_configuration_is_not_replaced_with_defaults() {
         let mut state = ProjectStateIpc::default();
-        state.sensor_config.lambda_mm = 240.0;
+        state.sensor_config.travel_mm = 240.0;
         let archive = ProjectArchive::new(state, 100);
         let restored = parse_document(&serialize_document(&archive, DocumentKind::Sensor).unwrap(), DocumentKind::Sensor).unwrap();
-        assert_eq!(restored.latest().project.sensor_config.lambda_mm, 240.0);
+        assert_eq!(restored.latest().project.sensor_config.travel_mm, 240.0);
+
+        // Files saved before travel was the input hold the wavelength.
+        let mut old: serde_json::Value = serde_json::from_str(&serialize_document(&archive, DocumentKind::Sensor).unwrap()).unwrap();
+        let config = old["versions"][0]["state"]["sensor_config"].as_object_mut().unwrap();
+        config.remove("travel_mm").unwrap();
+        config.remove("target_length_mm").unwrap();
+        config.insert("lambda_mm".into(), serde_json::json!(180.0));
+        let restored = parse_document(&old.to_string(), DocumentKind::Sensor).unwrap();
+        let config = &restored.latest().project.sensor_config;
+        assert_eq!((config.travel_mm, config.lambda_mm()), (160.0, 180.0));
     }
 }

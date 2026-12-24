@@ -23,6 +23,7 @@ const F_CU: u32 = 0;
 const B_CU: u32 = 1;
 const EPSILON: f64 = 1e-6;
 const MAX_SAMPLES: usize = 100_000;
+const TARGET_LENGTH_MM: f64 = 20.0;
 
 fn sample_count(value: f64) -> Result<usize, String> {
     if !value.is_finite() || value > MAX_SAMPLES as f64 {
@@ -32,9 +33,12 @@ fn sample_count(value: f64) -> Result<usize, String> {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", default)]
+#[serde(rename_all = "snake_case", default, remote = "Self")]
 pub struct SensorConfig {
-    pub lambda_mm: f64,
+    /// How far the target moves.
+    pub travel_mm: f64,
+    /// Length of the target along the travel.
+    pub target_length_mm: f64,
     pub x_start_mm: f64,
     pub amplitude_mm: f64,
     pub turns: u32,
@@ -57,10 +61,39 @@ pub struct SensorConfig {
     pub tx_via_size_mm: f64,
 }
 
+impl Serialize for SensorConfig {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Self::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for SensorConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Saved {
+            /// Older files set the wavelength. Newer ones never write it.
+            lambda_mm: Option<f64>,
+            #[serde(flatten, with = "SensorConfig")]
+            config: SensorConfig,
+        }
+        let Saved {
+            lambda_mm,
+            mut config,
+        } = Saved::deserialize(deserializer)?;
+        if let Some(lambda) = lambda_mm {
+            // Keep the coil as it was, whatever the target.
+            config.target_length_mm = TARGET_LENGTH_MM.min(lambda / 2.0);
+            config.travel_mm = lambda - config.target_length_mm;
+        }
+        Ok(config)
+    }
+}
+
 impl Default for SensorConfig {
     fn default() -> Self {
         Self {
-            lambda_mm: 120.0,
+            travel_mm: 100.0,
+            target_length_mm: TARGET_LENGTH_MM,
             x_start_mm: 0.0,
             amplitude_mm: 5.66,
             turns: 2,
@@ -88,6 +121,12 @@ impl Default for SensorConfig {
 }
 
 impl SensorConfig {
+    /// Length of one sensing period. The whole target stays over it for the
+    /// full travel.
+    pub fn lambda_mm(&self) -> f64 {
+        self.travel_mm + self.target_length_mm
+    }
+
     fn dy(&self) -> f64 {
         self.trace_width_mm + self.trace_gap_mm
     }
@@ -130,7 +169,7 @@ impl SensorConfig {
         let crest = self.amplitude_mm + self.trace_width_mm / 2.0;
         let (sin, cos) = (std::f64::consts::PI / 16.0).sin_cos();
         // The turns are offset along the normal, so more than this in y.
-        let slope = std::f64::consts::TAU / self.lambda_mm * self.amplitude_mm * sin;
+        let slope = std::f64::consts::TAU / self.lambda_mm() * self.amplitude_mm * sin;
         let via = self.amplitude_mm * cos
             + (self.max_offset() + self.side_via_offset()) * slope.hypot(1.0)
             + self.via_size_mm / 2.0;
@@ -175,7 +214,7 @@ impl TxLayout {
         let second_x = outer_x + c.tx_strand_pitch_mm;
         let hop_x = second_x + c.tx_strand_pitch_mm.max(c.tx_via_offset());
         let tap_x = hop_x + via + gap;
-        let right_x = c.x_start_mm + c.lambda_mm + c.tx_corner_offset_mm;
+        let right_x = c.x_start_mm + c.lambda_mm() + c.tx_corner_offset_mm;
         let inner_y = c.rx_top() + gap + c.tx_trace_width_mm / 2.0;
         let tap_y = -(c.lead_y() + lead_to_via);
         let osc1_y = tap_y - (via + gap);
@@ -305,7 +344,7 @@ fn bulge(start: (f64, f64), end: (f64, f64), apex_x: f64, layer: u32) -> Element
 }
 
 fn base_and_slope(c: &SensorConfig, kind: WaveKind, t: f64) -> (f64, f64) {
-    let k = std::f64::consts::TAU / c.lambda_mm;
+    let k = std::f64::consts::TAU / c.lambda_mm();
     let u = k * (t - c.x_start_mm);
     match kind {
         WaveKind::Sine => (c.amplitude_mm * u.sin(), c.amplitude_mm * k * u.cos()),
@@ -328,7 +367,7 @@ fn t_for_x(c: &SensorConfig, kind: WaveKind, x: f64, strand: u32) -> f64 {
     if offset == 0.0 {
         return x;
     }
-    let k = std::f64::consts::TAU / c.lambda_mm;
+    let k = std::f64::consts::TAU / c.lambda_mm();
     let mut t = x;
     for _ in 0..50 {
         let (f, fp) = base_and_slope(c, kind, t);
@@ -365,7 +404,7 @@ fn wave_normal(c: &SensorConfig, kind: WaveKind, side: f64, x: f64, strand: u32)
     let offset = c.turn_offset(strand);
     let t = t_for_x(c, kind, x, strand);
     let (f, fp) = base_and_slope(c, kind, t);
-    let k = std::f64::consts::TAU / c.lambda_mm;
+    let k = std::f64::consts::TAU / c.lambda_mm();
     let x_dot = 1.0 - offset * k * k * f / fp.hypot(1.0).powi(3);
     let y_dot = if side < 0.0 { -fp * x_dot } else { fp * x_dot };
     let norm = x_dot.hypot(y_dot);
@@ -396,18 +435,18 @@ fn tangent_via(
 fn sine_start(c: &SensorConfig, turn: u32, y: f64) -> f64 {
     bisect(
         |x| wave_y(c, WaveKind::Sine, 1.0, x, turn) - y,
-        c.x_start_mm - c.lambda_mm / 8.0,
-        c.x_start_mm + c.lambda_mm / 4.0,
+        c.x_start_mm - c.lambda_mm() / 8.0,
+        c.x_start_mm + c.lambda_mm() / 4.0,
     )
 }
 
 /// Where outgoing turn `turn` meets returning turn `next` at the end.
 fn sine_end(c: &SensorConfig, turn: u32, next: u32) -> f64 {
-    let end = c.x_start_mm + c.lambda_mm;
+    let end = c.x_start_mm + c.lambda_mm();
     bisect(
         |x| wave_y(c, WaveKind::Sine, 1.0, x, turn) - wave_y(c, WaveKind::Sine, -1.0, x, next),
-        end - c.lambda_mm / 8.0,
-        end + c.lambda_mm / 8.0,
+        end - c.lambda_mm() / 8.0,
+        end + c.lambda_mm() / 8.0,
     )
 }
 
@@ -480,7 +519,7 @@ fn sine_end_change(c: &SensorConfig) -> f64 {
     } else {
         0.0
     };
-    (angle / std::f64::consts::TAU + shift / c.lambda_mm).clamp(1.0 / 32.0, 1.0 / 11.0)
+    (angle / std::f64::consts::TAU + shift / c.lambda_mm()).clamp(1.0 / 32.0, 1.0 / 11.0)
 }
 
 /// The bends at the far end of CL1: circles around one centre on the axis.
@@ -515,7 +554,7 @@ impl EndBend {
             })
             .sum();
         bend.pull_in = area / (2.0 * c.amplitude_mm * f64::from(c.turns));
-        bend.centre_x = c.x_start_mm + c.lambda_mm - bend.pull_in + centre;
+        bend.centre_x = c.x_start_mm + c.lambda_mm() - bend.pull_in + centre;
         bend
     }
 
@@ -546,7 +585,7 @@ impl EndBend {
 /// the first returning turn are on F.Cu, as that pair crosses all the others.
 fn make_sine_elements(c: &SensorConfig) -> Vec<Element> {
     let mut chain = Vec::new();
-    let at = |fraction: f64| c.x_start_mm + fraction * c.lambda_mm;
+    let at = |fraction: f64| c.x_start_mm + fraction * c.lambda_mm();
     let (first, second) = (at(5.0 / 16.0), at(13.0 / 16.0));
     let near = sine_end_change(c);
     let (near_start, near_end) = (at(near), at(1.0 - near));
@@ -607,10 +646,10 @@ fn return_joint(c: &SensorConfig) -> Point {
 fn make_cosine_elements(c: &SensorConfig) -> Vec<Element> {
     let mut chain = Vec::new();
     let x0 = c.x_start_mm;
-    let end = x0 + c.lambda_mm;
+    let end = x0 + c.lambda_mm();
     let (crossover, near_end) = (
-        x0 + 9.0 / 16.0 * c.lambda_mm,
-        x0 + 31.0 / 32.0 * c.lambda_mm,
+        x0 + 9.0 / 16.0 * c.lambda_mm(),
+        x0 + 31.0 / 32.0 * c.lambda_mm(),
     );
     let half = c.amplitude_mm / 2.0;
     let side_via = c.side_via_offset();
@@ -819,7 +858,7 @@ fn fit_wave_spline(
     let evaluate = |u: f64| {
         let t = t_start + delta * u;
         let (f, fp) = base_and_slope(c, kind, t);
-        let k = std::f64::consts::TAU / c.lambda_mm;
+        let k = std::f64::consts::TAU / c.lambda_mm();
         let dx = 1.0 - c.turn_offset(strand) * k * k * f / fp.hypot(1.0).powi(3);
         (
             wave_point(c, kind, side, t, strand),
@@ -910,7 +949,7 @@ fn emit_chain(
     let is_active = copper.is_active;
     let half_width = copper.trace_width_mm / 2.0;
     // Chords of this length stay within the limit at the tightest wave crest.
-    let curvature = 4.0 * std::f64::consts::PI.powi(2) * c.amplitude_mm / c.lambda_mm.powi(2);
+    let curvature = 4.0 * std::f64::consts::PI.powi(2) * c.amplitude_mm / c.lambda_mm().powi(2);
     let step = (8.0 * clearance::CHORD_MM / curvature)
         .sqrt()
         .min(clearance::PIECE_MM);
@@ -1182,7 +1221,7 @@ pub fn generate_sensor(c: &SensorConfig) -> Result<SensorGeometry, String> {
         &copper,
         &clearance::Rules {
             min_gap_mm: c.min_clearance_mm,
-            same_bend_mm: c.lambda_mm / 8.0,
+            same_bend_mm: c.lambda_mm() / 8.0,
             joint: (
                 return_joint(c),
                 2.0 * (c.trace_width_mm + c.min_clearance_mm),
@@ -1235,7 +1274,7 @@ pub fn generate_sensor(c: &SensorConfig) -> Result<SensorGeometry, String> {
     Ok(SensorGeometry {
         nets,
         terminal_markers,
-        period_mm: c.lambda_mm,
+        period_mm: c.lambda_mm(),
         board_bounds_mm: bounds,
     })
 }
@@ -1273,7 +1312,8 @@ fn validate_copper(
 
 fn validate(c: &SensorConfig) -> Result<(), String> {
     let positive = [
-        ("wavelength", c.lambda_mm),
+        ("travel", c.travel_mm),
+        ("target length", c.target_length_mm),
         ("amplitude", c.amplitude_mm),
         ("trace width", c.trace_width_mm),
         ("minimum trace width", c.min_trace_mm),
@@ -1312,9 +1352,9 @@ fn validate(c: &SensorConfig) -> Result<(), String> {
         return Err("Sensor turns must be between 1 and 8".into());
     }
 
-    sample_count(c.lambda_mm / 0.01)?;
+    sample_count(c.lambda_mm() / 0.01)?;
     let max_offset = c.max_offset();
-    let min_radius = c.lambda_mm.powi(2) / (4.0 * std::f64::consts::PI.powi(2) * c.amplitude_mm);
+    let min_radius = c.lambda_mm().powi(2) / (4.0 * std::f64::consts::PI.powi(2) * c.amplitude_mm);
     if max_offset >= min_radius {
         return Err(format!(
             "Sensor turn offset ({max_offset:.3} mm) reaches the minimum wave curvature radius ({min_radius:.3} mm)"
@@ -1441,6 +1481,45 @@ mod tests {
             .sum()
     }
 
+    #[test]
+    fn older_files_keep_their_wavelength() {
+        let load = |json: &str| serde_json::from_str::<SensorConfig>(json).unwrap();
+        for (lambda, travel, target) in [(240.0, 220.0, 20.0), (30.0, 15.0, 15.0)] {
+            let c = load(&format!(
+                r#"{{"lambda_mm": {lambda}, "turns": 1, "end_inset_mm": 1}}"#
+            ));
+            assert_eq!(
+                (c.travel_mm, c.target_length_mm, c.turns),
+                (travel, target, 1)
+            );
+            assert_eq!(c.lambda_mm(), lambda);
+            let saved = serde_json::to_string(&c).unwrap();
+            assert!(!saved.contains("lambda_mm"));
+            assert_eq!(load(&saved), c);
+        }
+        assert_eq!(load("{}"), SensorConfig::default());
+    }
+
+    #[test]
+    fn the_period_covers_the_target_over_the_whole_travel() {
+        let c = SensorConfig {
+            travel_mm: 60.0,
+            target_length_mm: 25.0,
+            ..Default::default()
+        };
+        assert_eq!(generate_sensor(&c).unwrap().period_mm, 85.0);
+        for (travel_mm, target_length_mm, name) in
+            [(0.0, 20.0, "travel"), (60.0, 0.0, "target length")]
+        {
+            let c = SensorConfig {
+                travel_mm,
+                target_length_mm,
+                ..Default::default()
+            };
+            assert!(generate_sensor(&c).unwrap_err().contains(name));
+        }
+    }
+
     fn receiver(c: &SensorConfig) -> Copper {
         Copper {
             trace_width_mm: c.trace_width_mm,
@@ -1556,12 +1635,12 @@ mod tests {
         };
         [
             SensorConfig {
-                lambda_mm: 120.18,
+                travel_mm: 100.18,
                 trace_gap_mm: 0.143,
                 ..fine.clone()
             },
             SensorConfig {
-                lambda_mm: 240.0,
+                travel_mm: 220.0,
                 amplitude_mm: 2.2,
                 trace_width_mm: 0.152,
                 trace_gap_mm: 0.158,
@@ -1569,7 +1648,7 @@ mod tests {
             },
             // The 14W50 has three turns. Ours need a wider gap for the vias.
             SensorConfig {
-                lambda_mm: 70.0,
+                travel_mm: 50.0,
                 amplitude_mm: 5.62,
                 turns: 3,
                 trace_gap_mm: 0.27,
@@ -1655,7 +1734,7 @@ mod tests {
                 let (_, pieces) = emit_chain(&c, &elements, "test", receiver(&c)).unwrap();
                 let area = signed_area(&pieces, &extra).abs();
                 let leads = c.chip_lead_in_mm * (c.top_lead_y() + c.lead_y());
-                let one_loop = 2.0 / std::f64::consts::PI * c.amplitude_mm * c.lambda_mm;
+                let one_loop = 2.0 / std::f64::consts::PI * c.amplitude_mm * c.lambda_mm();
                 assert!(
                     area < leads + 0.05 * one_loop,
                     "{area} mm2 left over, leads {leads}, one loop {one_loop}"
@@ -1676,7 +1755,7 @@ mod tests {
         })
         .contains("at least 0.425 mm"));
         assert!(error(SensorConfig {
-            lambda_mm: 30.0,
+            travel_mm: 10.0,
             ..Default::default()
         })
         .contains("near x ="));
@@ -1695,7 +1774,7 @@ mod tests {
         generate_sensor(&SensorConfig {
             turns: 4,
             trace_gap_mm: 0.45,
-            lambda_mm: 240.0,
+            travel_mm: 220.0,
             ..Default::default()
         })
         .unwrap();
@@ -1706,9 +1785,9 @@ mod tests {
         };
         generate_sensor(&limit).unwrap();
         // Short periods must not make the check compare a lead with itself.
-        for lambda_mm in [50.0, 70.0] {
+        for travel_mm in [30.0, 50.0] {
             generate_sensor(&SensorConfig {
-                lambda_mm,
+                travel_mm,
                 via_size_mm: 0.4,
                 tx_via_size_mm: 0.4,
                 ..Default::default()
@@ -1801,7 +1880,7 @@ mod tests {
         let mut config = SensorConfig::default();
         config.turns = 8;
         config.trace_gap_mm = 0.8;
-        config.lambda_mm = 30.0;
+        config.travel_mm = 10.0;
         config.amplitude_mm = 8.0;
         assert!(generate_sensor(&config)
             .unwrap_err()
@@ -1820,7 +1899,7 @@ mod tests {
             .unwrap_err()
             .contains("sampling limit"));
         assert!(generate_sensor(&SensorConfig {
-            lambda_mm: 1e300,
+            travel_mm: 1e300,
             ..SensorConfig::default()
         })
         .unwrap_err()
@@ -1833,7 +1912,7 @@ mod tests {
         for kind in [WaveKind::Sine, WaveKind::Cosine] {
             for side in [-1.0, 1.0] {
                 for strand in [0, 1] {
-                    for (start, end) in [(0.0, c.lambda_mm), (c.lambda_mm, 0.0)] {
+                    for (start, end) in [(0.0, c.lambda_mm()), (c.lambda_mm(), 0.0)] {
                         let first = leg_point(&c, kind, side, start, strand);
                         let last = leg_point(&c, kind, side, end, strand);
                         let (control_points, knots) =

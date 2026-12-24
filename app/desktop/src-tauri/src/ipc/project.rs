@@ -782,7 +782,7 @@ mod tests {
     fn design_validation_reports_invalid_sensor_configuration() {
         let mut state = sample_state();
         state.sensor_config.turns = 8;
-        state.sensor_config.lambda_mm = 30.0;
+        state.sensor_config.travel_mm = 10.0;
         state.sensor_config.amplitude_mm = 8.0;
         let validation = design_validation(&state);
         assert!(validation

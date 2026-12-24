@@ -25,7 +25,7 @@ describe("sensor IPC boundary", () => {
 
   it("forwards the exact configuration and dry-run flag to native commands", async () => {
     vi.mocked(isTauriAvailable).mockReturnValue(true);
-    const config = { ...DEFAULT_SENSOR_CONFIG, lambda_mm: 240 };
+    const config = { ...DEFAULT_SENSOR_CONFIG, travel_mm: 240 };
     await generateSensorGeometry(config);
     await exportSensorDxf(config);
     await writeSensorToBoard(config, true);

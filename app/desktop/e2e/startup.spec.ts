@@ -28,7 +28,7 @@ test("New sensor creates a sensor-only workflow", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "New coil file", exact: true }).first().click();
   await page.getByRole("dialog", { name: "New coil file" }).getByRole("button", { name: /^Sensor coil/ }).click();
-  await expect(page.locator("#sensor-wavelength")).toHaveValue("120");
+  await expect(page.locator("#sensor-travel")).toHaveValue("100");
   await expect(page.getByRole("tab", { name: /^Simulate/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Design rule check:/ })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: /^S Untitled sensor/ })).toHaveAttribute("aria-selected", "true");

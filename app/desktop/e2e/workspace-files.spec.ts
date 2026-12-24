@@ -78,8 +78,8 @@ test("multiple motor and sensor tabs keep separate drafts and dirty markers", as
   await page.locator("#magnet-count").press("Enter");
   await create(page, "sensor");
   await expect(page.getByRole("tab", { name: /^Simulate/ })).toHaveCount(0);
-  await page.locator("#sensor-wavelength").fill("240");
-  await page.locator("#sensor-wavelength").press("Enter");
+  await page.locator("#sensor-travel").fill("240");
+  await page.locator("#sensor-travel").press("Enter");
   const tabs = page.getByRole("navigation", { name: "Open files" });
   await tabs.getByRole("tab", { name: /^M Untitled motor 1/ }).click();
   await selectDesignPanel(page, "Magnets");
@@ -88,7 +88,7 @@ test("multiple motor and sensor tabs keep separate drafts and dirty markers", as
   await selectDesignPanel(page, "Magnets");
   await expect(page.locator("#magnet-count")).toHaveValue("8");
   await tabs.getByRole("tab", { name: /^S Untitled sensor 3/ }).click();
-  await expect(page.locator("#sensor-wavelength")).toHaveValue("240");
+  await expect(page.locator("#sensor-travel")).toHaveValue("240");
   await expect(tabs.getByLabel("Unsaved changes", { exact: true })).toHaveCount(3);
 });
 
@@ -98,8 +98,8 @@ test("Save All, workspace reopen, and + dialog listing other files in folder and
   await page.locator("#magnet-count").fill("6");
   await page.locator("#magnet-count").press("Enter");
   await create(page, "sensor");
-  await page.locator("#sensor-wavelength").fill("240");
-  await page.locator("#sensor-wavelength").press("Enter");
+  await page.locator("#sensor-travel").fill("240");
+  await page.locator("#sensor-travel").press("Enter");
   await fileAction(page, "saveAll");
   await expect(page.getByRole("navigation", { name: "Open files" }).getByLabel("Unsaved changes")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as any).__disk['/workspace/project.pmproj'])).toEqual({

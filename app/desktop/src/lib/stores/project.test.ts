@@ -295,7 +295,7 @@ describe("ProjectStore snapshot mapping", () => {
     expect(restored.sensor.cadGeometry).toEqual(geometry);
     expect(restored.sensor.geometry?.nets[0].name).toBe("CL1");
     expect(restored.sensor.geometry?.board_bounds_mm).toEqual([0, 0, 20, 2]);
-    restored.sensor.set("lambda_mm", 240);
+    restored.sensor.set("travel_mm", 240);
     expect(restored.sensor.geometry?.nets[0].segments).toEqual(geometry.routing.segments);
     restored.projects.applyToState(legacy);
     expect(restored.sensor.cadGeometry).toBeNull();
@@ -305,7 +305,7 @@ describe("ProjectStore snapshot mapping", () => {
     const config = new ConfigStore();
     const motion = new MotionStore(config);
     const projects = new ProjectStore(config, motion);
-    expect(projects.snapshotIpc().sensor_config?.lambda_mm).toBe(120);
+    expect(projects.snapshotIpc().sensor_config?.travel_mm).toBe(100);
   });
 
   it("tracks sensor-only edits and restores defaults from older projects", () => {
@@ -317,7 +317,7 @@ describe("ProjectStore snapshot mapping", () => {
     expect(projects.isDirty).toBe(true);
     projects.applyToState(legacy);
     expect(sensor.config.tx_trace_width_mm).toBe(0.15);
-    expect(sensor.config.lambda_mm).toBe(120);
+    expect(sensor.config.travel_mm).toBe(100);
   });
   it("captures every persisted input group in UI units", () => {
     const { config, motion, projects } = makeStores();
@@ -334,24 +334,24 @@ describe("ProjectStore snapshot mapping", () => {
     expect(c.num_layers).toBe(6);
     expect(c.min_trace_mm).toBe(0.2);
     expect(c.capacitor_bank_uf).toBe(2200);
-    expect(state.sensor_config?.lambda_mm).toBe(120);
+    expect(state.sensor_config?.travel_mm).toBe(100);
   });
 
   it("persists sensor edits independently from motor travel", () => {
     const { config, sensor, projects } = makeStores();
     projects.markClean();
     config.desired_travel_mm = 120;
-    expect(sensor.config.lambda_mm).toBe(120);
+    expect(sensor.config.travel_mm).toBe(100);
     expect(projects.isDirty).toBe(true);
-    sensor.set("lambda_mm", 240);
+    sensor.set("travel_mm", 240);
     sensor.set("tx_trace_width_mm", 0.2);
     const state = projects.snapshotIpc();
-    expect(state.sensor_config?.lambda_mm).toBe(240);
+    expect(state.sensor_config?.travel_mm).toBe(240);
     expect(state.sensor_config?.tx_trace_width_mm).toBe(0.2);
 
     const restored = makeStores();
     restored.projects.applyToState(state);
-    expect(restored.sensor.config.lambda_mm).toBe(240);
+    expect(restored.sensor.config.travel_mm).toBe(240);
     expect(restored.sensor.config.tx_trace_width_mm).toBe(0.2);
   });
 

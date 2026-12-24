@@ -162,7 +162,7 @@ pub(super) fn check(coils: &[(&str, Vec<Piece>)], rules: &Rules) -> Result<(), S
         format!("are only {gap:.3} mm apart")
     };
     Err(format!(
-        "{who} {what} near x = {:.1}, y = {:.1} mm (minimum gap {} mm). Try fewer turns, smaller vias, a larger amplitude or a longer wavelength.",
+        "{who} {what} near x = {:.1}, y = {:.1} mm (minimum gap {} mm). Try fewer turns, smaller vias, a larger amplitude or longer travel.",
         at.x, at.y, rules.min_gap_mm
     ))
 }

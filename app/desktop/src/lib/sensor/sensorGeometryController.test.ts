@@ -38,12 +38,12 @@ describe("SensorGeometryController", () => {
     const generate = vi.fn().mockResolvedValue(result);
     const controller = new SensorGeometryController(store, generate);
     controller.update(true);
-    store.config.lambda_mm = 240;
+    store.config.travel_mm = 240;
     controller.update(true);
     expect(store.loading).toBe(true);
     await vi.advanceTimersByTimeAsync(150);
     expect(generate).toHaveBeenCalledOnce();
-    expect(generate.mock.calls[0][0].lambda_mm).toBe(240);
+    expect(generate.mock.calls[0][0].travel_mm).toBe(240);
     expect(store.generatedGeometry).toBe(result);
     expect(store.loading).toBe(false);
     controller.dispose();

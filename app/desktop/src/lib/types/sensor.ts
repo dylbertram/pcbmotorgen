@@ -1,7 +1,10 @@
 /** Native inductive position sensor generator and preview contracts (mm). */
 import type { CadRouteCurve, CadRouteSpline } from "./dxf";
 export interface SensorConfig {
-  lambda_mm: number;
+  /** How far the target moves. The sensing wavelength is this plus the target length. */
+  travel_mm: number;
+  /** Length of the target along the travel. */
+  target_length_mm: number;
   x_start_mm: number;
   amplitude_mm: number;
   turns: number;
@@ -73,7 +76,8 @@ export interface SensorGeometry {
 }
 
 export const DEFAULT_SENSOR_CONFIG: SensorConfig = {
-  lambda_mm: 120,
+  travel_mm: 100,
+  target_length_mm: 20,
   x_start_mm: 0,
   amplitude_mm: 5.66,
   turns: 2,

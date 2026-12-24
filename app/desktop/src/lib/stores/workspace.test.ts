@@ -44,7 +44,7 @@ describe("workspace documents", () => {
     expect(second.config.magnet_count).toBe(12);
     second.config.magnet_count = 6;
     await workspace.create("sensor");
-    workspace.active!.sensor.set("lambda_mm", 240);
+    workspace.active!.sensor.set("travel_mm", 240);
     workspace.activate(first.id);
     expect(first.config.magnet_count).toBe(8);
     expect(first.camera.zoom).toBe(3);
@@ -59,11 +59,11 @@ describe("workspace documents", () => {
     const sensor = workspace.active!;
     sensor.config.magnet_count = 4;
     expect(sensor.projects.isDirty).toBe(false);
-    sensor.sensor.set("lambda_mm", 240);
+    sensor.sensor.set("travel_mm", 240);
     expect(sensor.projects.isDirty).toBe(true);
     await workspace.create("motor");
     const motor = workspace.active!;
-    motor.sensor.set("lambda_mm", 360);
+    motor.sensor.set("travel_mm", 360);
     expect(motor.projects.isDirty).toBe(false);
     expect(motor.projects.defaultFileName).toBe("untitled.pmmotor");
     expect(sensor.projects.defaultFileName).toBe("untitled.pmsensor");

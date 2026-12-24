@@ -5,6 +5,8 @@
   import NumberSetting from "../ui/NumberSetting.svelte";
   import PanelSection from "../ui/PanelSection.svelte";
   import SelectMenu from "../ui/SelectMenu.svelte";
+  import Stat from "../ui/Stat.svelte";
+  import StatGrid from "../ui/StatGrid.svelte";
   import SensorViaFields from "./SensorViaFields.svelte";
 
   let { store, onImportCad }: { store: SensorStore; onImportCad: () => void } = $props();
@@ -13,6 +15,7 @@
     { value: "generated", label: "Inductive sensor" },
     { value: "load", label: "Load design from file…", action: true },
   ]);
+  const bounds = $derived(store.error ? undefined : store.geometry?.board_bounds_mm);
 
 </script>
 
@@ -32,11 +35,24 @@
 
   <PanelSection title="Sensor dimensions" level={2}>
     <div class="settings-grid">
-      <NumberSetting label="Wavelength λ" unit="mm" id="sensor-wavelength" value={store.config.lambda_mm} min={1} step={1} onCommit={(v) => store.set("lambda_mm", v)} />
+      <NumberSetting label="Travel" unit="mm" id="sensor-travel" value={store.config.travel_mm} min={1} step={1} onCommit={(v) => store.set("travel_mm", v)}
+        help="How far the target moves over the sensor." />
+      <NumberSetting label="Target length" unit="mm" id="sensor-target-length" value={store.config.target_length_mm} min={1} step={1} onCommit={(v) => store.set("target_length_mm", v)}
+        help="Length of the metal target along the travel. The receivers are longer than the travel by this much, so the whole target stays over them." />
       <NumberSetting label="X start" unit="mm" id="sensor-x-start" value={store.config.x_start_mm} step={1} onCommit={(v) => store.set("x_start_mm", v)} />
       <NumberSetting label="Amplitude" unit="mm" id="sensor-amplitude" value={store.config.amplitude_mm} min={0.1} step={0.1} onCommit={(v) => store.set("amplitude_mm", v)} />
       <NumberSetting label="Turns per receiver" id="sensor-turns" value={store.config.turns} min={1} max={8} step={1} integer onCommit={(v) => store.set("turns", v)}
         help="More than 2 turns need a wider trace gap, because the vias of the middle turns sit between their neighbors." />
+    </div>
+    <div class="mt-3 border-t border-slate-700 pt-3" aria-label="Derived sensor dimensions">
+      <StatGrid>
+        <Stat label="Wavelength" help="Length of one sensing period: travel plus target length."
+          value={`${(store.config.travel_mm + store.config.target_length_mm).toFixed(1)} mm`} />
+        <Stat label="Board length" help="Length of the copper including the transmitter and leads, measured between trace centerlines. Add your edge margin for the board outline."
+          value={bounds ? `${(bounds[2] - bounds[0]).toFixed(1)} mm` : "—"} />
+        <Stat label="Board width" help="Width of the copper across travel, measured between trace centerlines. Add your edge margin for the board outline."
+          value={bounds ? `${(bounds[3] - bounds[1]).toFixed(1)} mm` : "—"} />
+      </StatGrid>
     </div>
   </PanelSection>
 

@@ -527,7 +527,7 @@ mod tests {
                 .max()
                 .unwrap()
         };
-        assert!((nets_x("/CL2") - crate::layer_map::mm_to_nm(config.lambda_mm / 2.0)).abs() < 20_000);
+        assert!((nets_x("/CL2") - crate::layer_map::mm_to_nm(config.lambda_mm() / 2.0)).abs() < 20_000);
         // The terminal coordinates are visual/reference markers only; they
         // must not become footprints or pads.
         assert_eq!(geometry.terminal_markers.len(), 6);

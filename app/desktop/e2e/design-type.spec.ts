@@ -54,12 +54,12 @@ test("sensor is a design type with its own editor workflow", async ({ page }) =>
   await expect(page.getByRole("button", { name: "Write tracks and vias" })).toHaveCount(0);
   // Sensor IPC intentionally requires Tauri rather than browser mock geometry.
   await expect(page.getByRole("alert")).toContainText("require the desktop app");
-  await page.locator("#sensor-wavelength").fill("48");
-  await page.locator("#sensor-wavelength").press("Enter");
+  await page.locator("#sensor-travel").fill("48");
+  await page.locator("#sensor-travel").press("Enter");
   await selectDesignType(page, "Motor coil");
   await expect(page.getByRole("region", { name: "Simulation results", exact: true })).toBeVisible();
   await selectDesignType(page, "Sensor");
-  await expect(page.locator("#sensor-wavelength")).toHaveValue("48");
+  await expect(page.locator("#sensor-travel")).toHaveValue("48");
 });
 
 test("motor trace and via settings are editable and retained across design types", async ({ page }) => {
@@ -87,7 +87,7 @@ test("sensor preview supports layer visibility, zoom, pan and reset", async ({ p
   await page.route("**/src/lib/ipc/sensor.ts", (route) => route.fulfill({
     contentType: "application/javascript",
     body: `export async function generateSensorGeometry(config) {
-      (window.__sensorRequests ??= []).push(config.lambda_mm);
+      (window.__sensorRequests ??= []).push(config.travel_mm);
       return { board_bounds_mm: [0, -5, 40, 5], terminal_markers: [], nets: [{
         name: 'CL1', trace_width_mm: 0.15, via_size_mm: 0.6, vias: [],
         segments: [
@@ -160,9 +160,13 @@ test("sensor preview supports layer visibility, zoom, pan and reset", async ({ p
   await preview.getByRole("button", { name: "Reset view" }).click();
   await expect(transform).toHaveAttribute("transform", initial!);
   await preview.getByRole("button", { name: "Routing", exact: true }).click();
-  await page.locator("#sensor-wavelength").fill("48");
-  await page.locator("#sensor-wavelength").press("Enter");
+  await page.locator("#sensor-travel").fill("48");
+  await page.locator("#sensor-travel").press("Enter");
   await expect.poll(() => page.evaluate(() => (window as any).__sensorRequests?.at(-1))).toBe(48);
+  await page.locator("#sensor-target-length").fill("25");
+  await page.locator("#sensor-target-length").press("Enter");
+  const derived = page.getByLabel("Derived sensor dimensions");
+  await expect(derived.locator("dd")).toHaveText(["73.0 mm", "40.0 mm", "10.0 mm"]);
 });
 
 test("switching from motor simulation to sensor opens sensor design", async ({ page }) => {
@@ -170,7 +174,7 @@ test("switching from motor simulation to sensor opens sensor design", async ({ p
   await page.getByRole("tab", { name: "Force", exact: true }).click();
   await selectDesignType(page, "Sensor");
   await expect(page.getByRole("region", { name: "Simulation results", exact: true })).toHaveCount(0);
-  await expect(page.locator("#sensor-wavelength")).toBeVisible();
+  await expect(page.locator("#sensor-travel")).toBeVisible();
 });
 
 test("routing source offers file import last and cancellation keeps the generator", async ({ page }) => {
