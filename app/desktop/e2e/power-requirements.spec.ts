@@ -131,6 +131,13 @@ test("calculate produces a readable estimate, saves an HTML report, and exports 
   await expect(panel.getByText("Peak supply current", { exact: true }).locator("..")).toContainText("96.7 mA");
   await expect(panel.getByRole("img", { name: /Power during the move/ })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Calculate power", exact: true })).toBeEnabled();
+  const omissionsSummary = panel.getByText(/^Omitted from this estimate \(\d+\)$/);
+  await omissionsSummary.scrollIntoViewIfNeeded();
+  await omissionsSummary.click();
+  const omissionItem = omissionsSummary.locator("..").locator("li").first();
+  await expect(omissionItem).toBeVisible();
+  const omissionColor = await omissionItem.evaluate((el) => getComputedStyle(el).color);
+  expect(omissionColor).toBe("rgb(146, 64, 14)");
   await page.screenshot({ path: testInfo.outputPath("move-power-result.png") });
   await expect(panel.getByText(/Backplane and housing/)).toHaveCount(0);
 

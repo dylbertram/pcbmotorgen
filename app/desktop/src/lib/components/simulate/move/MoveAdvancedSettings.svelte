@@ -11,6 +11,7 @@
     onOpenFieldSettings?: () => void;
   } = $props();
   const id = $props.id();
+  let editingAngle = $state(false);
 </script>
 
 <Disclosure title="Advanced move settings">
@@ -30,7 +31,11 @@
       </Field>
       <Field label="Electrical reference" for="{id}-4"
         help="Controller setting, not part of the motor design. Change only if you know the winding polarity.">
-        <TextField id="{id}-4" type="number" mono unit="rad" step="0.0001" aria-label="Controller electrical reference in radians" bind:value={form.advanced.electricalAngleRad} />
+        <TextField id="{id}-4" type="number" mono unit="rad" step="0.0001" aria-label="Controller electrical reference in radians"
+          value={editingAngle ? (Number.isFinite(form.advanced.electricalAngleRad) ? form.advanced.electricalAngleRad : "") : (Number.isFinite(form.advanced.electricalAngleRad) ? Number(form.advanced.electricalAngleRad.toFixed(4)) : "")}
+          onfocus={() => { editingAngle = true; }}
+          onblur={() => { editingAngle = false; }}
+          oninput={(e) => { const v = e.currentTarget.value; form.advanced.electricalAngleRad = v === "" ? Number.NaN : Number(v); }} />
       </Field>
       <Field label="Force-map positions" for="{id}-5">
         <TextField id="{id}-5" type="number" mono step="1" min="2" max="513" aria-label="Force-map positions" bind:value={form.advanced.forcePositions} />

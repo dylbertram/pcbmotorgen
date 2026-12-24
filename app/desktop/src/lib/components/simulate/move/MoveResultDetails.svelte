@@ -81,7 +81,7 @@
 {#if summary.exclusions.length || summary.omissions.length}
   <div class="rounded border border-amber-500/30 bg-amber-500/5 px-2.5 py-2 text-xs text-amber-200">
     <Disclosure title={`Omitted from this estimate (${summary.exclusions.length + summary.omissions.length})`}>
-      <ul class="space-y-1 text-amber-100/80">
+      <ul class="space-y-1 text-amber-200">
         {#each summary.exclusions as item (item)}<li>{item}</li>{/each}
         {#each summary.omissions as item (item)}<li>{item}</li>{/each}
       </ul>
