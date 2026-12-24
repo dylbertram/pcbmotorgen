@@ -24,7 +24,7 @@ mod runtime_registry;
 
 pub use adapters::routing_result_to_phase_coils;
 pub use dispatch::{
-    generate_coils_from_context, generate_routing_report, generate_routing_report_with_io,
+    covering_length_mm, generate_coils_from_context, generate_routing_report, generate_routing_report_with_io,
     generate_routing_result, generate_routing_result_with_io, register_native_plugin,
     register_python_runner,
 };

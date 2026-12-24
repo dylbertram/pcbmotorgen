@@ -8,6 +8,17 @@
 use super::{BraidGeometry, Connection};
 use crate::{Point, RouteSegment, RoutingContext, RoutingError, RoutingErrorKind, Via};
 
+/// Braid periods the staggered star openings need.
+///
+/// Physical phase belts open at periods 0/1/0. Only the middle belt needs
+/// reversal; moving the third by two periods only wastes space. Successive
+/// layer pairs advance by two pole pitches, not one half-cycle.
+pub(super) fn required_periods(num_layers: u32, connection: Connection, ctx: &RoutingContext) -> i64 {
+    let matched = connection == Connection::Star && ctx.param("pole_matched", 0.0) == 1.0;
+    let (pair_step, phase_step) = if matched { (2, 1) } else { (1, 0) };
+    pair_step * (num_layers as i64 / 2 - 1).max(0) + phase_step + 1
+}
+
 pub(super) fn stack_and_terminate(
     geometry: &mut BraidGeometry,
     ends: &[(String, Point, Point)],
@@ -19,12 +30,8 @@ pub(super) fn stack_and_terminate(
     let pairs = ctx.num_layers / 2;
     let matched = connection == Connection::Star && ctx.param("pole_matched", 0.0) == 1.0;
     let pair_step = if matched { 2 } else { 1 };
-    // Physical phase belts open at periods 0/1/0. Only the middle belt
-    // needs reversal; moving the third by two periods only wastes space.
-    // Successive layer pairs advance by two pole pitches, not one half-cycle.
-    let phase_step = if matched { 1 } else { 0 };
-    let required_periods = pair_step * (pairs - 1) + phase_step + 1;
-    if connection != Connection::Closed && required_periods as i64 > periods {
+    let required_periods = required_periods(ctx.num_layers, connection, ctx);
+    if connection != Connection::Closed && required_periods > periods {
         return Err(RoutingError::new(0, "num_layers", RoutingErrorKind::Generation,
             format!("the staggered star openings need {required_periods} braid periods; increase active length or reduce layer count")));
     }

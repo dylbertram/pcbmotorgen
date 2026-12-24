@@ -77,6 +77,16 @@ fn dispatch(
     generate_with_report(pattern, ctx, id, io)
 }
 
+/// Copper length the pattern needs to cover `ctx.active_area_length_mm` [mm].
+///
+/// Patterns that draw whole periods end short of a length that isn't a
+/// multiple of them. Generate at the returned length to cover the request.
+/// Other patterns, and invalid contexts, keep the requested length.
+pub fn covering_length_mm(ctx: &RoutingContext, id: &str) -> f64 {
+    (id == "infinity-braid").then(|| crate::patterns::infinity::covering_length_mm(ctx)).flatten()
+        .unwrap_or(ctx.active_area_length_mm)
+}
+
 /// Reject contexts whose copper-layer count violates the pattern's declared
 /// layer-range metadata (`min_layers` / `max_layers` / `layers_multiple_of`,
 /// docs/API.md §6). Most patterns declare nothing (default `None`) and every
@@ -272,7 +282,7 @@ fn inferred_infinity_period(ctx: &RoutingContext) -> (Option<f64>, Option<u32>) 
         let phases = ctx.phases.max(1) as f64;
         let strands = ctx.param("num_strands", 5.0).max(2.0);
         let interleave_step = pole_pitch / (phases * strands);
-        let periods = ((total + interleave_step) / pole_pitch).floor() as i64 - 1;
+        let periods = ((total + interleave_step) / pole_pitch + 1e-9).floor() as i64 - 1;
         return (Some(pole_pitch), Some(periods.max(1) as u32));
     }
 

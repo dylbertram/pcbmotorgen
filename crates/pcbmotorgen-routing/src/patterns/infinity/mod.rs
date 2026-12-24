@@ -370,15 +370,8 @@ fn resolve_braid_layout(
             // while retaining the strand grid leaves missing bundles at both ends.
             let interleave_step = pitch / (num_strands * phases) as f64;
             let tail_span = tail_slots as f64 * interleave_step;
-            let mut n_periods = ((d_tot - tail_span) / pitch).floor() as i64;
-            // The braid's end joins permute its strands by the repeat
-            // count. A shared divisor creates separate closed rings rather
-            // than the single winding that the lead cut is meant to open.
-            let gcd = |mut a: i64, mut b: i64| {
-                while b != 0 { (a, b) = (b, a % b); }
-                a
-            };
-            while n_periods > 0 && gcd(n_periods, num_strands) != 1 {
+            let mut n_periods = ((d_tot - tail_span) / pitch + PERIOD_EPS).floor() as i64;
+            while n_periods > 0 && !single_ring(n_periods, num_strands) {
                 n_periods -= 1;
             }
             if n_periods < 1 {
@@ -414,6 +407,39 @@ fn resolve_braid_layout(
             })
         }
     }
+}
+
+/// Share of a period that rounding may take from an exactly fitted length.
+const PERIOD_EPS: f64 = 1e-9;
+
+/// The braid's end joins permute its strands by the repeat count. A shared
+/// divisor creates separate closed rings rather than the single winding that
+/// the lead cut is meant to open.
+fn single_ring(periods: i64, strands: i64) -> bool {
+    let (mut a, mut b) = (periods, strands);
+    while b != 0 { (a, b) = (b, a % b); }
+    a == 1
+}
+
+/// Length of the shortest braid whose copper covers `ctx.active_area_length_mm`
+/// [mm], with room for every star opening. `None` without a valid magnet pitch
+/// or length. Generating at the returned length fills it exactly.
+pub fn covering_length_mm(ctx: &RoutingContext) -> Option<f64> {
+    let pitch = ctx.magnet_pitch_mm.filter(|p| p.is_finite() && *p > 0.0)?;
+    let wanted = Some(ctx.active_area_length_mm).filter(|l| l.is_finite() && *l > 0.0)?;
+    let phases = ctx.phases.max(1) as i64;
+    let strands = (ctx.param("num_strands", 5.0) as i64).max(2);
+    let tail = (phases * strands - 1) as f64 * pitch / (phases * strands) as f64;
+    let connection = Connection::from_param(ctx.param("connection", Connection::CLOSED));
+    let openings = match connection {
+        Connection::Star => stacked::required_periods(ctx.num_layers, connection, ctx),
+        _ => 1,
+    };
+    let mut periods = (((wanted - tail) / pitch - PERIOD_EPS).ceil() as i64).max(openings);
+    while !single_ring(periods, strands) {
+        periods += 1;
+    }
+    Some(periods as f64 * pitch + tail)
 }
 
 /// Legacy delta lead-run spacing above the board [mm]. Star/wye takes its
@@ -819,6 +845,33 @@ mod tests {
             let spacing = second_x - first;
             assert!(spacing > 0.0 && spacing <= period_length + 1e-6);
         }
+    }
+
+    #[test]
+    fn covering_length_is_the_shortest_braid_over_the_requested_length() {
+        for (pitch, strands, layers, wanted) in [
+            (6.0, 4.0, 4, 145.5), (6.0, 5.0, 2, 145.5), (7.3, 3.0, 6, 101.7), (12.0, 7.0, 4, 300.0), (6.0, 2.0, 8, 10.0),
+        ] {
+            let mut ctx = magnet_ctx();
+            ctx.magnet_pitch_mm = Some(pitch);
+            ctx.num_layers = layers;
+            ctx.active_area_length_mm = wanted;
+            ctx.params = [("num_strands".into(), strands), ("connection".into(), 2.0), ("pole_matched".into(), 1.0)].into();
+            let length = covering_length_mm(&ctx).unwrap();
+            assert!(length >= wanted);
+            let copper_end = |ctx: &RoutingContext| InfinityBraidPattern.generate(ctx).map(|r| r.segments.iter()
+                .filter(|s| s.is_active).flat_map(|s| [s.start.x, s.end.x]).fold(0.0, f64::max));
+            ctx.active_area_length_mm = length;
+            assert!((copper_end(&ctx).unwrap() - length).abs() < 1e-6, "{pitch} {strands} {layers}");
+            // Asking for the fitted length again must not add a period.
+            assert!((covering_length_mm(&ctx).unwrap() - length).abs() < 1e-9);
+            // The next shorter braid misses the request or cannot be drawn.
+            ctx.active_area_length_mm = length - 0.01;
+            assert!(copper_end(&ctx).map_or(true, |end| end < wanted), "{pitch} {strands} {layers}");
+        }
+        let mut ctx = magnet_ctx();
+        ctx.magnet_pitch_mm = None;
+        assert_eq!(covering_length_mm(&ctx), None);
     }
 
     #[test]
