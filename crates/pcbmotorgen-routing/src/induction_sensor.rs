@@ -237,6 +237,9 @@ pub struct SensorGeometry {
     pub nets: Vec<SensorNetGeometry>,
     /// Ends of the leads, not physical KiCad pads.
     pub terminal_markers: Vec<SensorTerminal>,
+    /// Length of one sensing period.
+    #[serde(default)]
+    pub period_mm: f64,
     pub board_bounds_mm: [f64; 4],
 }
 
@@ -1232,6 +1235,7 @@ pub fn generate_sensor(c: &SensorConfig) -> Result<SensorGeometry, String> {
     Ok(SensorGeometry {
         nets,
         terminal_markers,
+        period_mm: c.lambda_mm,
         board_bounds_mm: bounds,
     })
 }

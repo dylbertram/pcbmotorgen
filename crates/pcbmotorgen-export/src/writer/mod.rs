@@ -150,6 +150,9 @@ pub fn io_elements_to_board_items(
 /// board indices B.Cu=0/F.Cu=1, so this adapter explicitly reverses them.
 /// Per-net trace widths are retained and terminal markers are deliberately
 /// omitted (the sensor does not define physical footprints or pads).
+///
+/// The middle of the sensing period goes to x = 0, plus `x_start_mm`. The motor
+/// writer puts the middle of the motor copper there, so the two line up.
 pub fn sensor_geometry_to_board_items(
     geometry: &SensorGeometry,
     rules: &DesignRules,
@@ -208,7 +211,7 @@ pub fn sensor_geometry_to_board_items(
                     Vec::new()
                 },
             };
-            items.extend(coils_to_board_items(&[coil], 2, &net_rules, 0.0));
+            items.extend(coils_to_board_items(&[coil], 2, &net_rules, geometry.period_mm));
         }
     }
     Ok(items)
@@ -515,6 +518,16 @@ mod tests {
                 net_name
             );
         }
+        // The receiver spans one period, centred on x = 0 like the motor.
+        let nets_x = |name: &str| {
+            tracks
+                .iter()
+                .filter(|t| t.net.as_ref().unwrap().name == name)
+                .flat_map(|t| [t.start.as_ref().unwrap().x_nm, t.end.as_ref().unwrap().x_nm])
+                .max()
+                .unwrap()
+        };
+        assert!((nets_x("/CL2") - crate::layer_map::mm_to_nm(config.lambda_mm / 2.0)).abs() < 20_000);
         // The terminal coordinates are visual/reference markers only; they
         // must not become footprints or pads.
         assert_eq!(geometry.terminal_markers.len(), 6);

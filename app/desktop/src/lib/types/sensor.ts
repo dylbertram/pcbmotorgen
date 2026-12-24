@@ -67,6 +67,8 @@ export interface SensorGeometry {
   nets: SensorNetGeometry[];
   /** Ends of the leads, not physical KiCad pads. */
   terminal_markers: SensorTerminal[];
+  /** Length of one sensing period. */
+  period_mm?: number;
   board_bounds_mm: [number, number, number, number];
 }
 
