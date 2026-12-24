@@ -12,7 +12,6 @@
   import type { CoilPreviewViewState } from "../../preview/coilPreviewViewState.svelte";
   import type { CadGeometry } from "../../types";
   import PreviewDriverSettings from "../simulate/PreviewDriverSettings.svelte";
-  import HelpTag from "../ui/HelpTag.svelte";
   import type { CadSelectionTool } from "../../cad/cadSelectionTool.svelte";
   import type { ConfigStore } from "../../stores/config.svelte";
 
@@ -151,7 +150,7 @@
   {#if activeDesignPanel && designSettings}
     <div role="dialog" aria-label={activeDesignPanel.label} aria-modal="false" class="absolute bottom-0 left-full top-0 z-30 flex w-[min(400px,max(260px,45cqw))] max-w-[calc(100cqw-8.25rem)] flex-col overflow-hidden border-r border-slate-700 bg-slate-900 text-slate-200 shadow-[12px_0_20px_-8px_rgba(0,0,0,0.4)] [clip-path:inset(0_-32px_0_0)]" transition:fly={{ x: -16, duration: 140 }}>
       <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-1.5">
-        <div class="flex items-center"><h3 class="text-sm font-semibold">{activeDesignPanel.label}</h3>{#if activeDesignPanel.id === "stackup"}<HelpTag label="About the backplane model" tip="Fundamental-field model with saturation and eddy currents. Assumes infinite layers; excludes edge effects, hysteresis, and core losses." />{/if}</div>
+        <h3 class="text-sm font-semibold">{activeDesignPanel.label}</h3>
         <IconButton label={`Close ${activeDesignPanel.label.toLowerCase()} panel`} onclick={close} class="-mr-1"><X size={16} aria-hidden="true" /></IconButton>
       </header>
       <div class="min-h-0 flex-1">{#key activeDesignPanel.id}{@render designSettings(activeDesignPanel.id)}{/key}</div>

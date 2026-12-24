@@ -52,7 +52,7 @@
 </script>
 
 <fieldset disabled={disabled}>
-  <legend class="text-sm font-semibold">Coil pattern library</legend>
+  <legend class="text-sm font-semibold">Pattern library</legend>
   <p class="mb-3 mt-1.5 text-xs leading-relaxed text-slate-400">
     Load new generators from Routing › Routing source; remove installed ones here.
   </p>

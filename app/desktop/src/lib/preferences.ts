@@ -22,7 +22,7 @@ export const DEFAULT_RULES: DrcRules = {
 };
 export const RULE_FIELDS = [
   { key: "min_trace_mm", label: "Minimum trace width" },
-  { key: "trace_width_mm", label: "Nominal trace width" },
+  { key: "trace_width_mm", label: "Trace width" },
   { key: "min_space_mm", label: "Minimum trace gap" },
   { key: "min_via_drill_mm", label: "Via hole size" },
   { key: "min_via_annular_ring_mm", label: "Annular ring width" },

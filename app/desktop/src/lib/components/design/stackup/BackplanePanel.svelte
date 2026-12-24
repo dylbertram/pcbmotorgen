@@ -175,7 +175,7 @@
   <PcbStackupEditor {config} />
 
   <PanelSection title="Backplane"
-    help={`Layers below the PCB, top to bottom (up to ${BACKPLANE_MAX_LAYERS}, max 2 mm each). For flexible ferrite, enter ferrite thickness only, excluding adhesive and cover film.`}>
+    help={`Layers below the PCB, top to bottom (up to ${BACKPLANE_MAX_LAYERS}, max 2 mm each; for flexible ferrite, enter ferrite thickness only, excluding adhesive and cover film). Fundamental-field model with saturation and eddy currents; assumes infinite layers and excludes edge effects, hysteresis, and core losses.`}>
     {#snippet actions()}
       <Button variant="link" disabled={layers.length >= BACKPLANE_MAX_LAYERS} onclick={addLayer}>Add layer</Button>
     {/snippet}

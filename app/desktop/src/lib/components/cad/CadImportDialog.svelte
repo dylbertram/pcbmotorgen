@@ -142,7 +142,9 @@
   let optionsKey = $derived(
     [unitsToMm, zTolerance, traceWidthText, selectedLayers, config.pcb_thickness_mm, simplifyLines, JSON.stringify(sourceLayerCoils)].join("|"),
   );
-  let importSettingsValid = $derived(zToleranceValid && traceWidthValid && Object.values(sourceLayerCoils).every((coil) => coil.trim() !== ""));
+  let geometryOptionsValid = $derived(zToleranceValid && traceWidthValid);
+  let sourceCoilsValid = $derived(Object.values(sourceLayerCoils).every((coil) => coil.trim() !== ""));
+  let importSettingsValid = $derived(geometryOptionsValid && sourceCoilsValid);
   let previewIsCurrent = $derived(
     Boolean(imported && importedOptions === optionsKey && importSettingsValid),
   );
@@ -458,7 +460,7 @@
             <ViaSizingGuide holeMm={viaDrill} ringMm={viaAnnularRing} />
           </Disclosure>
         </div>
-        {#if !importSettingsValid}
+        {#if !geometryOptionsValid}
           <Notice level="error" class="mt-3">Trace width must be positive and Z tolerance must be 0 or greater.</Notice>
         {/if}
       </section>

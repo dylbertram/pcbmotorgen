@@ -212,7 +212,7 @@
             </div>
 
             {#if !valid}
-              <Notice level="error">All rules must be positive, and nominal trace width must be at least the minimum.</Notice>
+              <Notice level="error">All rules must be positive, and trace width must be at least the minimum.</Notice>
             {/if}
           </fieldset>
         </PanelSection>

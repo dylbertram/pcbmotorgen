@@ -104,7 +104,7 @@ test("coil pattern library lists bundled generators and the installed set", asyn
   await gotoDesignApp(page);
   const dialog = await settings(page);
   await dialog.getByRole("tab", { name: "Pattern library", exact: true }).click();
-  const library = dialog.locator("fieldset", { hasText: "Coil pattern library" });
+  const library = dialog.locator("fieldset", { hasText: "Pattern library" });
   await expect(library).toContainText("Routing › Routing source");
   await expect(library).toContainText("Infinity Braid");
   await expect(library).toContainText("Built-in");

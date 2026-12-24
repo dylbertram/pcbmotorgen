@@ -224,7 +224,7 @@ w_s = (N * w_t + (N - 1) * s) / sin(theta)
 max(w_s) = tau_p / phases - g_phase
 ```
 
-`theta` is measured from the x/travel axis, `tau_p` is centre-to-centre
+`theta` is measured from the x/travel axis, `tau_p` is center-to-center
 North/South pole pitch, and `g_phase` is the core's minimum spacing rule. A
 `PhaseBandWidth` record includes the exact `N`, `w_t`, `s`, `theta`, calculated
 `band_width_mm`, maximum, and margin. A negative margin is returned as a DFM
@@ -232,7 +232,7 @@ diagnostic; the host never modifies plugin coordinates.
 
 Patterns own pole-region semantics as well as trace geometry. Return one
 `pole_regions` record per phase and pole pitch when the pattern has a pole
-layout. Each record contains `phase`, zero-based `pole_index`, and millimetre
+layout. Each record contains `phase`, zero-based `pole_index`, and millimeter
 `start`/`end` points. The host must not reconstruct these boundaries from
 segments. For the infinity braid, each shared boundary is the midpoint between
 the rightmost point-3 of one diamond period and the leftmost point-1 of the
@@ -303,7 +303,7 @@ reference. The C-ABI surface is:
 
 ```rust
 #[no_mangle]
-pub static pcbmotorgen_ROUTING_PLUGIN_API: u32 = 3;  // end-type metadata; millimetre contract
+pub static pcbmotorgen_ROUTING_PLUGIN_API: u32 = 3;  // end-type metadata; millimeter contract
 
 #[no_mangle]
 pub unsafe extern "C" fn pcbmotorgen_routing_plugin_create() -> *mut std::ffi::c_void {

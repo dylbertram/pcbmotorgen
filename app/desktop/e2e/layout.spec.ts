@@ -39,6 +39,9 @@ test.describe("Workspace layout geometry", () => {
     await selectDesignPanel(page, "Routing");
     const dock = page.getByRole("region", { name: "Simulation results", exact: true });
     await dock.getByRole("tab", { name: "Force", exact: true }).click();
+    const resizer = dock.getByRole("separator", { name: "Resize simulation panel", exact: true });
+    await resizer.focus();
+    await page.keyboard.press("Home");
     const viewport = dock.getByRole("tabpanel", { name: "Force", exact: true });
     const workspace = page.getByRole("region", { name: "Coil design workspace", exact: true });
     const drawing = await workspace.boundingBox();
@@ -81,6 +84,9 @@ test.describe("Workspace layout geometry", () => {
     await page.getByRole("button", { name: "Layers", exact: true }).click();
     const dock = page.getByRole("region", { name: "Simulation results", exact: true });
     await dock.getByRole("tab", { name: "Force", exact: true }).click();
+    const resizer = dock.getByRole("separator", { name: "Resize simulation panel", exact: true });
+    await resizer.focus();
+    await page.keyboard.press("Home");
     const simulation = dock.getByRole("tabpanel", { name: "Force", exact: true });
     await expect(simulation.getByRole("heading", { name: "Force", exact: true })).toBeVisible();
     await expect.poll(() => simulation.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
