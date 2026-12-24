@@ -143,7 +143,7 @@
   let fieldSettings = $state<Snippet | null>(null);
   function setFieldSettings(next: Snippet | null) { fieldSettings = next; }
   function openFields() {
-    if (view.viewMode === "top") view.viewMode = "iso";
+    if (view.viewMode === "top") view.chooseViewMode("iso");
   }
   $effect(() => { void terminalGeometry; untrack(() => measure3d.clear()); });
   function toggleZoomWindow() {
@@ -265,11 +265,12 @@
                 topCamera={{transform:worldTransform,panX:gestures.panX,panY:gestures.panY,width:W,height:H}} isVisible={isTerminalVisible} showTerminals={view.viewMode !== "top"} {simulation} measure={view.viewMode === "top" ? null : measure3d} />
             </div>
             {/if}
+            {#if !overlay}
+              <canvas bind:this={modalCanvasRef} data-testid="coil-annotations" class={["pointer-events-none absolute inset-0 block h-full w-full", view.viewMode !== "top" && "hidden"]}></canvas>
+            {/if}
             {#if view.viewMode === "top"}
             {#if overlay}
               {@render overlay()}
-            {:else}
-              <canvas bind:this={modalCanvasRef} data-testid="coil-annotations" class="pointer-events-none absolute inset-0 block h-full w-full"></canvas>
             {/if}
             {#if importedGeometry}
               <GeometryEditingOverlay geometry={importedGeometry} {selection} {terminalTool} renderTerminals={!terminalGeometry} showTerminals={view.showTerminals} markerRightInset={dockWidth + 44} transform={worldTransform} panX={gestures.panX} panY={gestures.panY} width={W} height={H} worldScale={1e-3} isVisible={isTerminalVisible} disabled={!onGeometryChange || measure.mode || view.oneSection} />

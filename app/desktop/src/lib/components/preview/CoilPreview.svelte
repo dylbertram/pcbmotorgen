@@ -129,7 +129,7 @@
   });
   function startTerminalTool(coil?: string): void {
     if (!terminalGeometry || !onGeometryChange) return;
-    view.viewMode = "top";
+    view.chooseViewMode("top");
     measure.mode = false;
     measure.clear();
     view.oneSection = false;
@@ -461,6 +461,8 @@
     if (!frame || !canvas) return;
     if (frame.clientWidth <= 0) return;
     void worldTransform;
+    void view.viewMode;
+    if (view.viewMode !== "top") return;
     void gestures.panX;
     void gestures.panY;
     void view.oneSection;

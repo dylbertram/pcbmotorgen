@@ -3,6 +3,10 @@
 export class CoilPreviewViewState {
   /** Shared copper renderer with orthographic presets and an orbitable 3D view. */
   viewMode = $state<"top" | "front" | "left" | "iso">("top");
+  /** True once the user picks a view mode manually; stops auto-switching on simulation tab clicks. */
+  userChoseViewMode = $state(false);
+  /** Incremented when opening a simulation tab requests 3D B-field visibility. */
+  fieldOverlayRequest = $state(0);
   zoomWindow = $state(false);
   /** Shared viewport controls dispatch to the spatial camera when not in Top. */
   cameraCommand = $state({ id: 0, zoom: 1 });
@@ -34,6 +38,19 @@ export class CoilPreviewViewState {
   positionBarMode = $state<"position" | "layers">("position");
   /** Measured overlay height, reserved by the endpoint-picking camera fit. */
   positionBarHeight = $state(0);
+
+  /** Record an explicit user view-mode choice so later simulation tabs respect it. */
+  chooseViewMode(mode: "top" | "front" | "left" | "iso"): void {
+    this.userChoseViewMode = true;
+    this.viewMode = mode;
+  }
+
+  /** Switch to 3D with B fields visible when opening a simulation tab, unless the user already chose a view. */
+  enterSimulation3D(): void {
+    if (this.userChoseViewMode) return;
+    this.viewMode = "iso";
+    this.fieldOverlayRequest += 1;
+  }
 
   setTerminalPanelOpen(open: boolean): void {
     if (open && !this.terminalPanelOpen) this.positionBarMode = "layers";

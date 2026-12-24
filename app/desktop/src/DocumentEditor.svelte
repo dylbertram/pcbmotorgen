@@ -591,6 +591,7 @@
                 onSelectEnds={selectCoilEnds}
                 onUseInferredEnds={useInferredEnds}
                 onOpenFieldSettings={() => coilPreview?.showFieldSettings()}
+                onOpenSimulationView={() => editorView.previewView.enterSimulation3D()}
                 designName={projects.label}
               />
               <div class="shrink-0" bind:clientHeight={motorStatusHeight}>

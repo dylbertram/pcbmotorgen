@@ -173,6 +173,12 @@
     return () => magnetController.invalidate();
   });
   onDestroy(() => { controller.invalidate(); magnetController.invalidate(); });
+  $effect(() => {
+    if (!view.fieldOverlayRequest) return;
+    untrack(() => {
+      if (mode === "off") mode = "fields";
+    });
+  });
   // The right rail renders these controls against this same mounted renderer.
   // Register only the snippet identity, never sampling state or display inputs.
   $effect(() => {

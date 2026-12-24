@@ -56,4 +56,18 @@ describe("nested coil/layer visibility", () => {
     view.toggleCoilLayer("A:1", 0);
     expect(view.isCoilLayerVisible("A:1", 0)).toBe(true);
   });
+
+  it("switches to 3D with fields on opening a simulation tab until the user chooses a view manually", () => {
+    const view = new CoilPreviewViewState();
+    expect(view.viewMode).toBe("top");
+    expect(view.userChoseViewMode).toBe(false);
+    view.enterSimulation3D();
+    expect(view.viewMode).toBe("iso");
+    expect(view.fieldOverlayRequest).toBe(1);
+    view.chooseViewMode("top");
+    expect(view.userChoseViewMode).toBe(true);
+    view.enterSimulation3D();
+    expect(view.viewMode).toBe("top");
+    expect(view.fieldOverlayRequest).toBe(1);
+  });
 });

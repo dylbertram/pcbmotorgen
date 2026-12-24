@@ -80,7 +80,7 @@
     if (open === "terminals") terminalTool?.cancel();
     open = open === panel ? null : panel;
     view.setTerminalPanelOpen(open === "terminals");
-    if (open === "terminals") view.viewMode = "top";
+    if (open === "terminals") view.chooseViewMode("top");
     if (open === "fields") onOpenFields?.();
   }
   function close() {

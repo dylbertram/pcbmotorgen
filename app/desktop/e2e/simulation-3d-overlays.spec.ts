@@ -535,3 +535,21 @@ for (const source of ["pm", "coils", "coils-and-pm"] as const) {
     await expect(viewer).toHaveAttribute("data-field-shift-mm", source === "pm" ? moved.toFixed(3) : "0.000");
   });
 }
+
+test("opening a simulation tab switches to 3D with B fields visible and respects later manual view choices", async ({ page }) => {
+  await gotoDesignApp(page);
+  await nativeFixture(page);
+  const workspace = page.getByRole("region", { name: "Coil design workspace", exact: true });
+  await expect(workspace.getByRole("button", { name: "Top-down", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("tab", { name: "Force", exact: true }).click();
+  const viewer = workspace.getByTestId("coil-iso");
+  await expect(viewer).toBeVisible();
+  await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
+  await workspace.getByRole("button", { name: "Top-down", exact: true }).click();
+  await expect(viewer).toHaveCount(0);
+  await page.getByRole("tab", { name: "Advanced", exact: true }).click();
+  await expect(workspace.getByRole("button", { name: "Top-down", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(viewer).toHaveCount(0);
+  await page.getByRole("tab", { name: "Force", exact: true }).click();
+  await expect(workspace.getByRole("button", { name: "Top-down", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
