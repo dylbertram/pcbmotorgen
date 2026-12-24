@@ -428,7 +428,7 @@ pub struct ForceResult {
     pub positions_m: Vec<f64>,       // mover positions [m]
     pub force_x_n: Vec<f64>,         // thrust [N] (mover)
     pub force_y_n: Vec<f64>,         // lateral [N]
-    pub force_z_n: Vec<f64>,         // normal / magnet-attraction [N]
+    pub force_z_n: Vec<f64>,         // normal [N], negative toward the PCB, incl. backplane pull
     pub per_phase_force_x: Vec<f64>, // flat n_positions × n_phases [N]
     pub n_phases: usize,
     pub commutation: CommutationMode,

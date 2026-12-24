@@ -60,6 +60,18 @@ impl<'a> MagnetArray<'a> {
         physics::make_source_assembly(magnets)
     }
 
+    /// The array and its mirror image as separate assemblies, for an
+    /// `image_strength` that is already solved.
+    pub(crate) fn build_sources(
+        &self,
+        mover_position_m: f64,
+        image_strength: f64,
+    ) -> (physics::MagbaSourceAssembly, Option<physics::MagbaSourceAssembly>) {
+        let images = (image_strength > 0.0).then(||
+            physics::make_source_assembly(self.build_backplane_images(mover_position_m, image_strength)));
+        (physics::make_source_assembly(self.build_alternating(mover_position_m)), images)
+    }
+
     // ------------------------------------------------------------------
     // Geometry accessors
     // ------------------------------------------------------------------

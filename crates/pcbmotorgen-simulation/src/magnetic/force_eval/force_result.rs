@@ -16,7 +16,8 @@ pub struct ForceResult {
     pub force_x_n: Vec<f64>,
     /// Total Y (lateral) force at each position [N].
     pub force_y_n: Vec<f64>,
-    /// Total Z (normal, magnet-attraction) force at each position [N].
+    /// Total Z force at each position [N], negative toward the PCB. Includes
+    /// the pull of a magnetic backplane or housing on the magnets.
     pub force_z_n: Vec<f64>,
     /// Per-phase X thrust [N] — flat vec of `n_positions × n_phases`.
     pub per_phase_force_x: Vec<f64>,

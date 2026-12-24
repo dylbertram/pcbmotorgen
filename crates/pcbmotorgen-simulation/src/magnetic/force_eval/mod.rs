@@ -28,6 +28,16 @@
 //! The force acting on the mover is equal and opposite: `F_mover = -F_stator`.
 //! All returned forces are mover forces.
 //!
+//! ## Backplane
+//!
+//! A magnetic plate below the PCB adds mirror images of the magnets and of
+//! the coil. The images act on the coil in the thrust direction exactly as the
+//! coil's own image acts on the magnets, so thrust and lateral force are the
+//! coil force in the total field. Normal to the plate the two are opposite:
+//! the image part is mirrored before it is applied to the mover. The mover
+//! also feels the plate's pull on the magnets, with or without current, so
+//! `Fz` is negative (toward the PCB) at rest.
+//!
 //! ## Self-calibration guard (PRODUCT_GOALS.md §4.C)
 //!
 //! At startup, the evaluator runs a **polarity + alignment check**
@@ -335,7 +345,7 @@ impl ForceEvaluator {
 
         let positions = linspace(start, end, self.n_positions);
         let n_phases = coils.len();
-        let magnet_array = MagnetArray::new(config);
+        let sources = MoverSources::new(config);
 
         // Build all conductor samples once (geometry doesn't change with position)
         let coil_model = CoilCurrentModel::new(self.meshing, false, self.layer_z_m);
@@ -368,10 +378,7 @@ impl ForceEvaluator {
                     pos,
                     &phase_labels,
                 );
-                let assembly = magnet_array.build_assembly(pos);
-
-                // Sample B at all points in parallel (point-parallel rayon)
-                let b_fields = physics::compute_b_batch_parallel(&assembly, &all_points);
+                let fields = sources.fields(pos, &all_points);
 
                 // Compute Lorentz force per phase
                 let mut force = Vector3::zeros();
@@ -385,14 +392,8 @@ impl ForceEvaluator {
                     let i_current = currents[phase_i];
                     let mut phase_force = Vector3::zeros();
                     for (j, sample) in samples.iter().enumerate() {
-                        let b = &b_fields[start + j];
-                        let dl = Vector3::new(
-                            sample.dl_3d[0],
-                            sample.dl_3d[1],
-                            sample.dl_3d[2],
-                        );
-                        // F_segment = I * (dL × B)
-                        phase_force += dl.cross(b) * i_current;
+                        let (direct, image) = fields.segment_forces(start + j, sample);
+                        phase_force += (direct + image) * i_current;
                     }
                     per_phase_x[phase_i] = phase_force.x;
                     force += phase_force;
@@ -401,7 +402,7 @@ impl ForceEvaluator {
                 // Newton's Third Law: F_mover = -F_stator
                 let fx = -force.x;
                 let fy = -force.y;
-                let fz = -force.z;
+                let fz = -force.z - sources.attraction_n;
                 let per_phase_mover_x: Vec<f64> = per_phase_x.iter().map(|&px| -px).collect();
 
                 (fx, fy, fz, pos, per_phase_mover_x)
@@ -583,9 +584,8 @@ impl ForceEvaluator {
             mover_position_m,
             &phase_labels,
         );
-        let magnet_array = MagnetArray::new(config);
+        let sources = MoverSources::new(config);
         let coil_model = CoilCurrentModel::new(self.meshing, false, self.layer_z_m);
-        let assembly = magnet_array.build_assembly(mover_position_m);
 
         let mut force = Vector3::zeros();
         let mut torque = Vector3::zeros();
@@ -604,22 +604,27 @@ impl ForceEvaluator {
                 .iter()
                 .map(|s| nalgebra::Point3::new(s.midpoint_3d[0], s.midpoint_3d[1], s.midpoint_3d[2]))
                 .collect();
-            let b_fields = physics::compute_b_batch_parallel(&assembly, &points);
+            let fields = sources.fields(mover_position_m, &points);
 
             for (j, sample) in samples.iter().enumerate() {
-                let b = &b_fields[j];
-                let dl = Vector3::new(sample.dl_3d[0], sample.dl_3d[1], sample.dl_3d[2]);
-                let r = Vector3::new(sample.midpoint_3d[0], sample.midpoint_3d[1], sample.midpoint_3d[2]);
-                // F_segment = I * (dL × B)
-                let f_seg = dl.cross(b) * i_current;
-                // τ_segment = r × F_segment
-                torque += r.cross(&f_seg);
-                force += f_seg;
+                let (direct, image) = fields.segment_forces(j, sample);
+                let r = Vector3::from(sample.midpoint_3d);
+                let mirrored = Vector3::new(r.x, r.y, 2.0 * sources.mirror_z_m - r.z);
+                torque += (r.cross(&direct) + mirrored.cross(&image)) * i_current;
+                force += (direct + image) * i_current;
             }
         }
 
+        // The plate pulls on the middle of the magnet array.
+        let center = Vector3::new(
+            mover_position_m + (config.magnet_count.saturating_sub(1)) as f64 * config.magnet_pitch_m / 2.0,
+            config.board_width_m / 2.0,
+            0.0,
+        );
+        let pull = Vector3::new(0.0, 0.0, -sources.attraction_n);
+
         // Newton's Third Law: F_mover = -F_stator, T_mover = -T_stator
-        ([-force.x, -force.y, -force.z], [-torque.x, -torque.y, -torque.z])
+        ((pull - force).into(), (center.cross(&pull) - torque).into())
     }
 
     /// Electrical angle in radians for a given mover position.
@@ -631,6 +636,54 @@ impl ForceEvaluator {
     /// (see the `commutation` module for the derivation chain).
     pub fn electrical_angle(config: &SimulationInput, mover_position_m: f64) -> f64 {
         2.0 * std::f64::consts::PI * mover_position_m / (2.0 * config.pole_pitch_m())
+    }
+}
+
+/// The magnets with their mirror images below the PCB, solved once per config.
+struct MoverSources<'a> {
+    array: MagnetArray<'a>,
+    image_strength: f64,
+    /// Height of the mirror plane, the PCB bottom [m].
+    mirror_z_m: f64,
+    /// Pull of the plate on the magnets [N].
+    attraction_n: f64,
+}
+
+impl<'a> MoverSources<'a> {
+    fn new(config: &'a SimulationInput) -> Self {
+        let (image_strength, attraction_n) = config.backplane.as_ref().map_or((0.0, 0.0), |stack| {
+            let solved = stack.solve(config);
+            (solved.image_strength(), solved.magnet_forces(config, 0.0).normal_n)
+        });
+        Self { array: MagnetArray::new(config), image_strength, mirror_z_m: -config.pcb_thickness_m, attraction_n }
+    }
+
+    /// Fields of the magnets and of their images at the conductor points.
+    fn fields(&self, position_m: f64, points: &[nalgebra::Point3<f64>]) -> MoverFields {
+        let (magnets, images) = self.array.build_sources(position_m, self.image_strength);
+        MoverFields {
+            direct: physics::compute_b_batch_parallel(&magnets, points),
+            image: images.map(|images| physics::compute_b_batch_parallel(&images, points)),
+        }
+    }
+}
+
+struct MoverFields {
+    direct: Vec<Vector3<f64>>,
+    image: Option<Vec<Vector3<f64>>>,
+}
+
+impl MoverFields {
+    /// Force per ampere of the magnets on conductor sample `i`, and on its
+    /// mirror image `dL × B` reflected in the plate. Their sum is the
+    /// reaction to the force of the coil and its image on the mover.
+    fn segment_forces(&self, i: usize, sample: &ConductorSample) -> (Vector3<f64>, Vector3<f64>) {
+        let dl = Vector3::from(sample.dl_3d);
+        let image = self.image.as_ref().map_or_else(Vector3::zeros, |fields| {
+            let on_coil = dl.cross(&fields[i]);
+            Vector3::new(on_coil.x, on_coil.y, -on_coil.z)
+        });
+        (dl.cross(&self.direct[i]), image)
     }
 }
 
@@ -692,6 +745,127 @@ mod tests {
         }).unwrap_err();
         assert!(error.to_string().contains("cancelled"));
         assert_eq!(checks.get(), 2);
+    }
+
+    /// A plate below the PCB, and a closed current loop on two depths of it.
+    fn loop_over_backplane() -> (SimulationInput, Vec<ConductorSample>, Vec<PhaseCoil>) {
+        use crate::backplane::{BackplaneLayer, BackplaneStack, LayerMaterial};
+        let config = SimulationInput {
+            magnet_dims_m: [0.0045, 0.01, 0.003], magnet_count: 6, magnet_pitch_m: 0.006,
+            air_gap_m: 0.001, pcb_thickness_m: 0.0008, active_area_length_m: 0.0745, board_width_m: 0.02,
+            backplane: Some(BackplaneStack {
+                layers: vec![BackplaneLayer::new(LayerMaterial::MnZnFerrite, 0.002)], housing: None,
+            }),
+            ..Default::default()
+        };
+        // Off-centre in x and y so that no force component cancels by symmetry.
+        let corners = [[0.011, 0.004, 0.0], [0.0155, 0.004, 0.0], [0.0155, 0.013, -0.0008], [0.011, 0.013, -0.0008]];
+        let mut samples = Vec::new();
+        for (i, a) in corners.iter().enumerate() {
+            let b = corners[(i + 1) % 4];
+            let n = 60;
+            for j in 0..n {
+                let t = (j as f64 + 0.5) / n as f64;
+                samples.push(ConductorSample {
+                    midpoint_3d: std::array::from_fn(|k| a[k] + t * (b[k] - a[k])),
+                    dl_3d: std::array::from_fn(|k| (b[k] - a[k]) / n as f64),
+                });
+            }
+        }
+        let coils = vec![PhaseCoil { phase_name: "A".into(), ..Default::default() }];
+        (config, samples, coils)
+    }
+
+    /// Force and torque about the origin on everything above the plane at
+    /// `z`, from the Maxwell stress shared by fields `a` and `b`. Passing one
+    /// field twice gives twice its own force.
+    fn stress_wrench(
+        z: f64, a: &dyn Fn(&[nalgebra::Point3<f64>]) -> Vec<Vector3<f64>>,
+        b: &dyn Fn(&[nalgebra::Point3<f64>]) -> Vec<Vector3<f64>>,
+    ) -> ([f64; 3], [f64; 3]) {
+        const MU_0: f64 = 4.0e-7 * std::f64::consts::PI;
+        let step = 0.0002;
+        let (nx, ny) = (600, 400);
+        let points: Vec<_> = (0..nx * ny).map(|i| nalgebra::Point3::new(
+            -0.045 + (i % nx) as f64 * step, -0.03 + (i / nx) as f64 * step, z)).collect();
+        let (mut force, mut torque) = (Vector3::zeros(), Vector3::zeros());
+        for ((p, a), b) in points.iter().zip(a(&points)).zip(b(&points)) {
+            // Outward normal of the region above the plane is −z.
+            let traction = -(a * b.z + b * a.z - Vector3::z() * a.dot(&b)) / MU_0 * step * step;
+            force += traction;
+            torque += p.coords.cross(&traction);
+        }
+        (force.into(), torque.into())
+    }
+
+    #[test]
+    fn mover_force_over_a_backplane_matches_the_stress_in_the_air_gap() {
+        let (config, samples, coils) = loop_over_backplane();
+        let x = 0.0021;
+        let plane = -config.pcb_thickness_m;
+        let strength = config.backplane.as_ref().unwrap().image_strength(&config);
+        assert!(strength > 0.5);
+        let evaluator = ForceEvaluator {
+            commutation: CommutationMode::PhaseAOnly, routed_samples: Some(vec![samples.clone()]),
+            ..Default::default()
+        };
+        let at = |current: f64| evaluator.evaluate_force_raw(
+            &SimulationInput { max_current_a: current, ..config.clone() }, &coils, x);
+        let (rest, loaded) = (at(0.0), at(1.0));
+
+        // The loop with its own mirror image, by Biot–Savart.
+        let mirrored: Vec<_> = samples.iter().map(|s| ConductorSample {
+            midpoint_3d: [s.midpoint_3d[0], s.midpoint_3d[1], 2.0 * plane - s.midpoint_3d[2]],
+            dl_3d: [s.dl_3d[0] * strength, s.dl_3d[1] * strength, -s.dl_3d[2] * strength],
+        }).collect();
+        let coil_field = |points: &[nalgebra::Point3<f64>]| -> Vec<Vector3<f64>> {
+            points.par_iter().map(|p| samples.iter().chain(&mirrored).map(|s| {
+                let r = p - nalgebra::Point3::from(s.midpoint_3d);
+                Vector3::from(s.dl_3d).cross(&r) * 1e-7 / r.norm().powi(3)
+            }).sum()).collect()
+        };
+        let assembly = MagnetArray::new(&config).build_assembly(x);
+        let magnet_field = |points: &[nalgebra::Point3<f64>]| physics::compute_b_batch_parallel(&assembly, points);
+
+        let gap = config.air_gap_m / 2.0;
+        let (force, torque) = stress_wrench(gap, &magnet_field, &coil_field);
+        for axis in 0..3 {
+            let (df, dt) = (loaded.0[axis] - rest.0[axis], loaded.1[axis] - rest.1[axis]);
+            assert!((df - force[axis]).abs() < 0.01 * force.iter().fold(0.0, |m: f64, f| m.max(f.abs())),
+                "force {axis}: {df} vs {}", force[axis]);
+            assert!((dt - torque[axis]).abs() < 0.01 * torque.iter().fold(0.0, |m: f64, t| m.max(t.abs())),
+                "torque {axis}: {dt} vs {}", torque[axis]);
+        }
+
+        // Without current only the pull of the plate is left.
+        let (pull, pull_torque) = stress_wrench(gap, &magnet_field, &magnet_field);
+        let pull = pull[2] / 2.0;
+        assert!(pull < -1.0, "the plate attracts the magnets: {pull}");
+        assert!((rest.0[2] / pull - 1.0).abs() < 0.1, "{} vs {pull}", rest.0[2]);
+        assert!(rest.0[0].abs() + rest.0[1].abs() < 1e-12);
+        for axis in 0..2 {
+            assert!((rest.1[axis] / (pull_torque[axis] / 2.0) - 1.0).abs() < 0.1,
+                "{} vs {}", rest.1[axis], pull_torque[axis] / 2.0);
+        }
+    }
+
+    #[test]
+    fn sweep_and_single_position_agree_over_a_backplane() {
+        let mut config = star_config();
+        config.backplane = loop_over_backplane().0.backplane;
+        let routing = routed_star(&config, 1.0, 0.0);
+        let (mut ev, coils) = ForceEvaluator::new(5, 4, CommutationMode::MaxThrust, 0.0)
+            .with_routed_currents(&routing, &config, &Default::default(), &Default::default()).unwrap();
+        let sweep = ev.evaluate(&config, &coils).unwrap();
+        let attraction = config.backplane.as_ref().unwrap().analyze(&config).attraction_n;
+        assert!(attraction > 1.0);
+        for i in 0..5 {
+            let (force, _) = ev.evaluate_at(&config, &coils, sweep.positions_m[i]).unwrap();
+            for (axis, swept) in [sweep.force_x_n[i], sweep.force_y_n[i], sweep.force_z_n[i]].into_iter().enumerate() {
+                assert!((force[axis] - swept).abs() < 1e-9, "axis {axis}: {} vs {swept}", force[axis]);
+            }
+            assert!((sweep.force_z_n[i] + attraction).abs() < 0.2 * attraction);
+        }
     }
 
     #[test]
