@@ -108,3 +108,74 @@ test("field settings menus show their whole choice", async ({ page }) => {
   });
   expect(cut).toEqual([]);
 });
+
+test("magnets panel fits above the fold at 1280x800 without clipping", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await gotoDesignApp(page);
+  await selectDesignPanel(page, "Magnets");
+  const metrics = await coilWorkspace(page).locator("#design-settings-scroll").evaluate((root) => {
+    const vp = root.querySelector<HTMLElement>("[data-scroll-area-viewport]")!;
+    const svg = root.querySelector<SVGSVGElement>('#magnets-heading svg[role="img"]')!;
+    const lastText = [...svg.querySelectorAll("text")].at(-1)!;
+    return {
+      overflowY: vp.scrollHeight - vp.clientHeight,
+      lastTextBottom: lastText.getBoundingClientRect().bottom,
+      vpBottom: vp.getBoundingClientRect().bottom,
+    };
+  });
+  expect(metrics.overflowY, JSON.stringify(metrics)).toBeLessThanOrEqual(0);
+  expect(metrics.lastTextBottom, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.vpBottom + 0.5);
+
+  const thickness = page.getByRole("spinbutton", { name: "Z thickness (mm), magnetization axis", exact: true });
+  await thickness.fill("20");
+  await thickness.press("Enter");
+  const tall = await coilWorkspace(page).locator('#magnets-heading svg[role="img"]').evaluate((svg) => {
+    const svgRect = svg.getBoundingClientRect();
+    const solids = [...svg.querySelectorAll("[data-solid=magnet]")].map((g) => g.getBoundingClientRect());
+    const firstTextTop = svg.querySelector("text")!.getBoundingClientRect().top;
+    return {
+      topPad: Math.min(...solids.map((r) => r.top)) - svgRect.top,
+      gapToText: firstTextTop - Math.max(...solids.map((r) => r.bottom)),
+    };
+  });
+  expect(tall.topPad, JSON.stringify(tall)).toBeGreaterThanOrEqual(0);
+  expect(tall.gapToText, JSON.stringify(tall)).toBeGreaterThan(2);
+});
+
+test("carriage mass basis aligns flush with inputs and stays single-row in split view", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await gotoDesignApp(page);
+  await selectDesignPanel(page, "Drive & force targets");
+
+  const measureDrive = (root: Locator) => root.evaluate((el) => {
+    const vp = el.querySelector<HTMLElement>("[data-scroll-area-viewport]")!;
+    const seg = el.querySelector<HTMLElement>('[role="group"][aria-label="Carriage mass basis"]')!;
+    const btns = [...seg.querySelectorAll("button")].map((b) => {
+      const r = b.getBoundingClientRect();
+      return { top: r.top, truncated: b.scrollWidth > b.clientWidth + 1 };
+    });
+    let numBox = el.querySelector<HTMLElement>('input[type="number"]')!;
+    while (parseFloat(getComputedStyle(numBox).borderTopWidth) === 0 && numBox.parentElement) numBox = numBox.parentElement;
+    return {
+      overflowX: vp.scrollWidth - vp.clientWidth,
+      diffRight: Math.abs(seg.getBoundingClientRect().right - numBox.getBoundingClientRect().right),
+      wrapped: Math.abs(btns[0].top - btns[1].top) > 1,
+      truncated: btns.some((b) => b.truncated),
+    };
+  });
+
+  const single = await measureDrive(coilWorkspace(page).locator("#design-settings-scroll"));
+  expect(single, JSON.stringify(single)).toEqual({ overflowX: 0, diffRight: expect.any(Number), wrapped: false, truncated: false });
+  expect(single.diffRight).toBeLessThanOrEqual(1);
+
+  const tab = page.getByRole("navigation", { name: "Open files", exact: true }).getByRole("tab").first();
+  await tab.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Right editor group", exact: true })).toBeVisible();
+  const left = page.getByRole("region", { name: "Left editor group", exact: true });
+  await left.getByRole("toolbar", { name: "Design side tools", exact: true }).getByRole("button", { name: "Drive & force targets", exact: true }).click();
+  await page.screenshot({ path: testInfo.outputPath("split-drive-1280x800.png") });
+  const split = await measureDrive(left.locator("#design-settings-scroll"));
+  expect(split, JSON.stringify(split)).toEqual({ overflowX: 0, diffRight: expect.any(Number), wrapped: false, truncated: false });
+  expect(split.diffRight).toBeLessThanOrEqual(1);
+});

@@ -32,7 +32,7 @@
   }
 </script>
 
-<div class="space-y-2">
+<div class="space-y-1.5">
   <Field label="Magnet grade" for="magnet-grade" wide>
     <SelectMenu id="magnet-grade" label="Magnet grade" items={gradeItems} value={selected} onChange={onGradeValueChange} />
   </Field>

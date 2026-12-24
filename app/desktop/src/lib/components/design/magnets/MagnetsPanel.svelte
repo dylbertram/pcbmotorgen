@@ -8,7 +8,7 @@
   let { config }: { config: ConfigStore } = $props();
 </script>
 
-<section id="magnets-heading" aria-label="Magnets" class="space-y-3">
+<section id="magnets-heading" aria-label="Magnets" class="space-y-2.5">
   <div class="settings-grid">
     <NumberSetting id="magnet-count" label="Magnet count" value={config.magnet_count} min={2} max={MAX_MAGNET_COUNT} step={1} integer
       onCommit={(value) => (config.magnet_count = value)} />

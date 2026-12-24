@@ -23,14 +23,16 @@
       </span>
     </div>
     <p class="text-[11px] text-slate-400">
-      {config.magnet_mass.source}. Excludes rest of carriage{config.carriage_mass_source === "magnets" ? " (active; updates with magnets)" : ""}.
+      {config.magnet_mass.source}. Excludes rest of carriage.{config.carriage_mass_source === "magnets" ? " Active; updates with magnets." : ""}
     </p>
   </div>
-  <Field label="Mass basis" wide
-    help="Use magnets alone to start, or enter the full moving assembly (carrier, bushings, enclosure, knob, load). Leave out the stationary rail.">
-    <Segmented label="Carriage mass basis" options={BASES} value={config.carriage_mass_source}
-      onChange={(value) => (config.carriage_mass_source = value)} />
-  </Field>
+  <div class="mass-basis-field">
+    <Field label="Mass basis" wide
+      help="Use magnets alone to start, or enter the full moving assembly (carrier, bushings, enclosure, knob, load). Leave out the stationary rail.">
+      <Segmented label="Carriage mass basis" fullWidth options={BASES} value={config.carriage_mass_source}
+        onChange={(value) => (config.carriage_mass_source = value)} />
+    </Field>
+  </div>
   {#if config.carriage_mass_source === "assembly"}
     <NumberSetting label="Full carriage mass" unit="g" help="Estimated total moving mass: count the magnets once, plus all other moving parts. Refine after prototype testing." id="carriage-mass" value={config.carriage_mass_kg * 1000} min={0.001} step={0.1} ariaLabel="Full carriage mass (g)" onCommit={(v) => (config.carriage_mass_kg = v / 1000)} />
   {/if}
@@ -44,3 +46,11 @@
     <p class="text-slate-400">Other sizes use volume × 7.6 g/cm³ (approximate NdFeB density, not a grade-specific measurement).</p>
   </Disclosure>
 </PanelSection>
+
+<style>
+  @container (max-width: 355px) {
+    .mass-basis-field :global(.field) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
