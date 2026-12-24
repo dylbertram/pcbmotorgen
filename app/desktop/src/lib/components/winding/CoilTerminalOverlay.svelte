@@ -4,7 +4,7 @@
   import type { CoilTerminalTool } from "../../cad/coilTerminalTool.svelte";
   import { terminalDescription } from "../../cad/cadTerminals";
   import { layoutTerminalMarkers } from "../../visualization/terminalMarkerLayout";
-  let { geometry, tool, transform, panX, panY, width, height, isVisible, worldScale = 1e-3, showMarkers = true, rightInset = 0 }: {
+  let { geometry, tool, transform, panX, panY, width, height, isVisible, worldScale = 1e-3, showMarkers = true, leftInset = 0, rightInset = 0 }: {
     geometry: CadGeometry;
     tool?: CoilTerminalTool;
     transform: WorldTransform;
@@ -15,6 +15,7 @@
     isVisible: (coil: string, layer: number) => boolean;
     worldScale?: number;
     showMarkers?: boolean;
+    leftInset?: number;
     rightInset?: number;
   } = $props();
   function location(point: CadTerminal): string {
@@ -45,7 +46,7 @@
   let callouts = $derived(layoutTerminalMarkers(labels.map(({ point }) => ({
     x: (point.position.x * worldScale * transform.s + transform.tx + panX) / width * renderedWidth,
     y: (-point.position.y * worldScale * transform.s + transform.ty + panY) / height * renderedHeight,
-  })), Math.max(140, renderedWidth - rightInset), renderedHeight));
+  })), Math.max(140, renderedWidth - rightInset), renderedHeight, leftInset));
   const downs = new Map<number, { x: number; y: number; moved: boolean }>();
   let suppressClick = false;
   function pointerDown(event: PointerEvent): void {

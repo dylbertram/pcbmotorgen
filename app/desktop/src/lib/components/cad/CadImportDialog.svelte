@@ -59,8 +59,10 @@
   const coilType = untrack(() => initialCoilType);
   let existingGeometry = $derived(coilType === "sensor" ? sensor.cadGeometry : projects.cadGeometry);
   const DXF_UNITS = [
-    { value: "auto", label: "Auto (detect)" }, { value: "1", label: "Millimetres" }, { value: "25.4", label: "Inches" },
+    { value: "auto", label: "Auto" }, { value: "1", label: "Millimeters" }, { value: "25.4", label: "Inches" },
   ];
+  const plural = (n: number, singular: string, pluralWord = `${singular}s`) =>
+    `${n} ${n === 1 ? singular : pluralWord}`;
   let unitsToMm = $state("auto");
   // (kata chgg) "auto" reads the DXF $INSUNITS header, falling back to mm; the
   // explicit Millimetres/Inches entries override it.
@@ -307,7 +309,7 @@
 
   async function refreshPreview(): Promise<void> {
     if (busy || !selectedPath || !importSettingsValid) return;
-    if (edited && !await confirm("Reimporting replaces your segment assignments. Reimport with the new settings?", { title: "Replace preview edits", okLabel: "Reimport", cancelLabel: "Keep edits", kind: "warning" })) return;
+    if (edited && !await confirm("Reimporting replaces your segment edits. Reimport with the new settings?", { title: "Replace preview edits", okLabel: "Reimport", cancelLabel: "Keep edits", kind: "warning" })) return;
     busy = true;
     try {
       await readPreview(selectedPath);
@@ -347,7 +349,7 @@
     if (!imported || !previewIsCurrent || !viaSizingValid || busy) return;
     if (existingGeometry) {
       const replace = await confirm(
-        `Replace the currently imported ${coilType === "sensor" ? "sensor" : "motor coil"} CAD geometry? The project copy is preserved only if you save it first.`,
+        `Replace the current imported ${coilType === "sensor" ? "sensor" : "motor"} geometry? Save the project first to keep the previous copy.`,
         { title: "Replace custom geometry", kind: "warning", okLabel: "Replace", cancelLabel: "Keep current" },
       );
       if (!replace) return;
@@ -362,14 +364,15 @@
       projects.cadGeometry = imported.geometry;
     }
     if (imported.warnings.length > 0) {
-      projects.notice = `Imported ${baseName(selectedPath ?? "CAD file")} with ${imported.warnings.length} warning(s): ${imported.warnings.slice(0, 3).join(" ")}`;
+      const more = imported.warnings.length > 3 ? ` (+${imported.warnings.length - 3} more)` : "";
+      projects.notice = `Imported ${baseName(selectedPath ?? "CAD file")} with ${plural(imported.warnings.length, "warning")}: ${imported.warnings.slice(0, 3).join(" ")}${more}`;
     }
     onComplete(coilType);
   }
 
   async function useGeneratedGeometry(): Promise<void> {
     const useGenerated = await confirm(
-      "Discard the active imported geometry and return to geometry generated from the design settings?",
+      "Discard imported geometry and switch back to generated routing?",
       { title: "Use generated geometry", kind: "warning", okLabel: "Use generated", cancelLabel: "Keep import" },
     );
     if (!useGenerated) return;
@@ -389,7 +392,7 @@
 >
   <div
     bind:this={dialogRef}
-    class="flex h-[calc(100dvh-2rem)] max-h-[900px] w-full max-w-7xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50"
+    class="flex h-[calc(100dvh-2rem)] max-h-[900px] w-full max-w-7xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 focus:outline-none"
     role="dialog"
     aria-modal="true"
     aria-labelledby="cad-import-title"
@@ -406,26 +409,32 @@
   >
     <header class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
       <h2 id="cad-import-title" class="text-sm font-semibold text-slate-100">Import CAD</h2>
-      <span class="truncate text-xs text-slate-400">{selectedPath ? baseName(selectedPath) : "Choose a DXF file"}</span>
+      {#if selectedPath}
+        <span class="truncate text-xs text-slate-400">{baseName(selectedPath)}</span>
+      {/if}
     </header>
 
     <div class="import-layout min-h-0 flex-1">
       <aside class="import-settings space-y-3 overflow-y-auto overscroll-contain border-r border-slate-700 p-3" aria-label="Import settings">
       <section aria-label="CAD import options">
         <div class="space-y-2">
-          <Field label="Coil type" for="cad-coil-type">
-            <span title="Create another file to import a different coil type.">
-              <Select id="cad-coil-type" value={coilType} disabled onChange={() => {}}
-                options={[{ value: "motor", label: "Motor coil" }, { value: "sensor", label: "Sensor coil" }]} />
-            </span>
+          <Field label="Coil type" for="cad-coil-type" helpLabel="About coil type"
+            help="To import a different coil type, create a new file.">
+            <Select id="cad-coil-type" value={coilType} disabled onChange={() => {}}
+              options={[{ value: "motor", label: "Motor coil" }, { value: "sensor", label: "Sensor coil" }]} />
+          </Field>
+          <Field label="DXF units" for="cad-units" helpLabel="About DXF units"
+            help="Auto reads DXF $INSUNITS and defaults to millimeters. Geometry is stored in millimeters.">
+            <Select id="cad-units" ariaLabel="DXF units" value={unitsToMm} disabled={busy} options={DXF_UNITS}
+              onChange={(value) => { unitsToMm = value; schedulePreviewRefresh(); }} />
           </Field>
           <Field label="Z tolerance" for="cad-z-tolerance" helpLabel="About Z tolerance"
-            help="Groups nearby Z heights into copper layers and matches via endpoints. Lower it if separate layers merge.">
+            help="Groups nearby Z heights into copper layers and matches via ends. Lower if layers merge.">
             <TextField id="cad-z-tolerance" aria-label="Z tolerance (mm)" inputmode="decimal" unit="mm" mono
               value={zToleranceDraft} oninput={updateZTolerance} invalid={!zToleranceValid} disabled={busy} />
           </Field>
           <Field label="Trace width" for="cad-trace-width" helpLabel="About trace width"
-            help="Leave blank to keep each DXF's own trace width; enter a value to override it for all imported traces.">
+            help="Leave blank to use widths from the DXF, or enter a value to override all traces.">
             <TextField id="cad-trace-width" aria-label="Trace width (mm)" inputmode="decimal" unit="mm" mono placeholder="Auto"
               value={traceWidthText} oninput={updateTraceWidth} invalid={!traceWidthValid} disabled={busy} />
           </Field>
@@ -434,20 +443,23 @@
             onChange={(on) => { simplifyLines = on; schedulePreviewRefresh(); }} />
           <Disclosure title="Via sizes">
             <Field label="Via hole size" for="cad-via-drill" helpLabel="About via hole size"
-              help="The diameter of the drilled hole, excluding the surrounding copper ring. This is not the outer via diameter.">
+              help="Drilled hole diameter, excluding the surrounding copper ring.">
               <TextField id="cad-via-drill" aria-label="Via hole size (mm)" inputmode="decimal" unit="mm" mono
                 value={viaDrillText} oninput={updateViaDrill} disabled={busy} />
             </Field>
             <Field label="Annular ring width" for="cad-via-annular-ring" helpLabel="About annular ring width"
-              help="Copper width on one side of the hole. A 0.075 mm ring adds 0.15 mm to the via diameter, because it surrounds both sides.">
+              help="Copper width on one side of the hole (a 0.075 mm ring adds 0.15 mm to outer via diameter).">
               <TextField id="cad-via-annular-ring" aria-label="Annular ring width (mm)" inputmode="decimal" unit="mm" mono
                 value={viaAnnularRingText} oninput={updateViaAnnularRing} disabled={busy} />
             </Field>
+            {#if !viaSizingValid}
+              <Notice level="error">Via hole size and annular ring width must be positive.</Notice>
+            {/if}
             <ViaSizingGuide holeMm={viaDrill} ringMm={viaAnnularRing} />
           </Disclosure>
         </div>
         {#if !importSettingsValid}
-          <p role="alert" class="mt-3 text-xs text-rose-200">Enter a positive trace width and a non-negative Z tolerance to import.</p>
+          <Notice level="error" class="mt-3">Trace width must be positive and Z tolerance must be 0 or greater.</Notice>
         {/if}
       </section>
 
@@ -456,7 +468,7 @@
       {/if}
 
       {#if selectedPath && importFailed && error}
-        <Field label="Copper layers for retry" for="cad-retry-layer-count">
+        <Field label="Copper layers" for="cad-retry-layer-count">
           <Select id="cad-retry-layer-count" value={selectedLayers} disabled={busy}
             options={config.layerOptions.map((layer) => ({ value: layer, label: `${layer} layers` }))}
             onChange={(layer) => { selectedLayersOverride = layer; schedulePreviewRefresh(); }} />
@@ -510,41 +522,45 @@
             />
             </div>
           </div>
-          {#if !viaSizingValid}
-            <p role="alert" class="text-xs text-rose-200">Via drill and annular ring must be positive values.</p>
-          {/if}
           {#if !previewIsCurrent}
-            <p role="status" class="text-xs text-amber-200">{edited ? "Settings changed. Reimport to replace your segment edits." : "Updating preview…"}</p>
+            <p role="status" class="text-xs text-amber-200">{edited ? "Settings changed. Reimport to apply them (replaces segment edits)." : "Updating preview…"}</p>
           {/if}
           {#if imported.warnings.length > 0}
-            <details class="max-h-24 shrink-0 overflow-y-auto rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-              <summary class="cursor-pointer">{imported.warnings.length} import warnings</summary>
-              <ul class="mt-1 list-inside list-disc text-[11px] text-amber-200/80">
-                {#each imported.warnings.slice(0, 3) as warning (warning)}<li>{warning}</li>{/each}
+            <details class="max-h-28 shrink-0 overflow-y-auto rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              <summary class="cursor-pointer font-medium">{plural(imported.warnings.length, "import warning")}</summary>
+              <ul class="mt-1 list-inside list-disc space-y-0.5 text-[11px] text-amber-200">
+                {#each imported.warnings as warning (warning)}<li>{warning}</li>{/each}
               </ul>
             </details>
           {/if}
         </section>
       {:else if !busy && !error}
-        <div class="rounded-md border border-dashed border-slate-700 bg-slate-950/30 px-5 py-10 text-center">
+        <div class="flex flex-1 flex-col items-center justify-center rounded-md border border-dashed border-slate-700 bg-slate-950/30 px-6 py-10 text-center">
           <p class="text-sm font-medium text-slate-200">Choose a DXF file to preview</p>
-          <p class="mt-1 text-xs text-slate-500">The current design geometry stays unchanged until you confirm the preview.</p>
+          <p class="mt-1 text-xs text-slate-400">Your current design stays unchanged until you import.</p>
+          <Button variant="primary" class="mt-4" onclick={chooseCadFile} disabled={busy || !importSettingsValid}>Choose DXF…</Button>
         </div>
       {:else if busy}
-        <p class="rounded-md border border-slate-700 bg-slate-950/50 px-4 py-5 text-sm text-slate-400">Importing and preparing preview…</p>
+        <div class="flex flex-1 items-center justify-center rounded-md border border-slate-700 bg-slate-950/50 px-4 py-5">
+          <p class="text-sm text-slate-400">Loading DXF preview…</p>
+        </div>
       {/if}
       </main>
     </div>
 
-    <div class="flex shrink-0 flex-wrap items-center gap-3 border-t border-slate-700 px-4 py-2 text-xs text-slate-400">
-      <div class="flex items-center gap-2" title="Auto reads the drawing's declared units and falls back to millimetres. Imported geometry is stored in millimetres.">
-        <label for="cad-units">DXF units</label>
-        <Select id="cad-units" ariaLabel="DXF units" class="w-32" value={unitsToMm} disabled={busy} options={DXF_UNITS}
-          onChange={(value) => { unitsToMm = value; schedulePreviewRefresh(); }} />
+    {#if imported}
+      <div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-slate-700 px-4 py-2 text-xs tabular-nums text-slate-400">
+        {#if imported.source_units_mm != null}
+          <span data-testid="cad-detected-units" title="Units read from the DXF $INSUNITS header.">Detected {imported.source_units_mm} mm/unit</span>
+          <span aria-hidden="true">·</span>
+        {/if}
+        <span>
+          {plural(imported.geometry.routing.segments.length, "line")}, {plural(imported.geometry.routing.curves.length, "arc")}, {plural(imported.geometry.routing.splines?.length ?? 0, "spline")}, {plural(imported.geometry.routing.vias.length, "via")}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>{plural(imported.geometry.layer_z_mm.length, "copper layer")}</span>
       </div>
-      {#if imported?.source_units_mm != null}<span data-testid="cad-detected-units" title="Units read from the DXF $INSUNITS header.">detected {imported.source_units_mm} mm/unit</span>{/if}
-      {#if imported}<span>{imported.geometry.routing.segments.length} lines, {imported.geometry.routing.curves.length} arcs, {imported.geometry.routing.splines?.length ?? 0} splines, {imported.geometry.routing.vias.length} vias</span><span>{imported.geometry.layer_z_mm.length} copper layers</span>{/if}
-    </div>
+    {/if}
     <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-4 py-3">
       <div class="flex flex-wrap gap-2">
         <Button onclick={onClose} disabled={busy}>Cancel</Button>
@@ -555,14 +571,14 @@
       <div class="flex flex-wrap justify-end gap-2">
         {#if imported && previewIsCurrent && viaSizingValid}
           <Button onclick={chooseCadFile} disabled={busy}>Choose another file…</Button>
-          <Button variant="primary" onclick={useImportedGeometry} disabled={busy}>Open with this geometry</Button>
+          <Button variant="primary" onclick={useImportedGeometry} disabled={busy}>Use this geometry</Button>
         {:else if selectedPath && importFailed && error && !refreshScheduled}
           <Button variant="primary" onclick={refreshPreview} disabled={busy || !importSettingsValid}>{busy ? "Retrying…" : "Retry import"}</Button>
           <Button onclick={chooseCadFile} disabled={busy}>Choose another file…</Button>
         {:else if selectedPath}
           {#if edited}<Button onclick={refreshPreview} disabled={busy || !importSettingsValid}>Reimport</Button>{:else}<span role="status" class="px-3 py-2 text-xs text-slate-400">Updating preview…</span>{/if}
-        {:else}
-          <Button variant="primary" onclick={chooseCadFile} disabled={busy || !importSettingsValid}>{busy ? "Preparing preview…" : "Choose DXF…"}</Button>
+        {:else if error}
+          <Button variant="primary" onclick={chooseCadFile} disabled={busy || !importSettingsValid}>Choose DXF…</Button>
         {/if}
       </div>
     </footer>

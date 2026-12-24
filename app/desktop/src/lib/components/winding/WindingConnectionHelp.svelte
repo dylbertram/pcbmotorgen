@@ -3,39 +3,41 @@
 </script>
 
 <div class="wc-help">
-  <div class="wc-help-figure">
-    <span class="wc-help-tag">Delta</span>
-    <WindingConnectionDiagram kind="delta" />
-  </div>
-  <p>Windings form a ring. Each joint connects to the driver.</p>
-
-  <div class="wc-help-figure">
+  <figure class="wc-help-item">
     <span class="wc-help-tag">Star (wye)</span>
     <WindingConnectionDiagram kind="star" />
-  </div>
-  <p>Windings share a neutral. The free ends connect to the driver.</p>
+    <figcaption>Windings share a neutral. Free ends connect to the driver.</figcaption>
+  </figure>
+
+  <figure class="wc-help-item">
+    <span class="wc-help-tag">Delta</span>
+    <WindingConnectionDiagram kind="delta" />
+    <figcaption>Windings form a ring. Each joint connects to the driver.</figcaption>
+  </figure>
 </div>
 
 <style>
   .wc-help {
     display: grid;
-    gap: 4px;
-    min-width: 178px;
-    font-size: 12px;
-    line-height: 1.5;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    font-size: 11px;
+    line-height: 1.45;
   }
-  .wc-help-figure {
-    margin-top: 6px;
+  .wc-help-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
   }
   .wc-help-tag {
     display: block;
     font-size: 12px;
     font-weight: 600;
-    color: rgb(var(--slate-200));
-    margin-bottom: 1px;
+    color: rgb(var(--slate-100));
   }
-  p {
+  figcaption {
     color: rgb(var(--slate-300));
-    margin: 1px 0 0;
+    margin: 0;
   }
 </style>

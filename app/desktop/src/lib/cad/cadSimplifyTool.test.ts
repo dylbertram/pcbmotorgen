@@ -20,7 +20,7 @@ describe("shared simplification tool", () => {
     state.tool.simplify();
     expect(state.geometry?.routing.segments).toHaveLength(1);
     expect(state.tool.canUndo).toBe(true);
-    expect(state.tool.notice).toBe("1 line(s) merged.");
+    expect(state.tool.notice).toBe("1 line merged.");
     state.tool.undo();
     expect(state.geometry).toBe(before);
     expect(state.tool.canUndo).toBe(false);

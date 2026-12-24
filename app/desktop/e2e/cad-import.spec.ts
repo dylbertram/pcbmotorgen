@@ -53,14 +53,14 @@ test("sensor CAD import keeps source assignments without motor phase controls", 
   await page.getByRole("dialog", { name: "New coil file", exact: true }).getByRole("button", { name: /^Sensor coil/ }).click();
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("test-file-action", { detail: "importCad" })));
   const dialog = page.getByRole("dialog", { name: "Import CAD", exact: true });
-  await expect(dialog.getByLabel("Coil type")).toHaveValue("sensor");
+  await expect(dialog.getByLabel("Coil type", { exact: true })).toHaveValue("sensor");
   await dialog.getByRole("button", { name: "Choose DXF…" }).click();
   await expect(dialog.getByRole("region", { name: "Source layer coil assignments" })).toBeVisible();
   await expect(dialog.getByRole("region", { name: "Motor phase assignments" })).toHaveCount(0);
   await dialog.getByLabel("Coil for source layer L0_B").fill("");
-  await expect(dialog.getByText("Enter a coil name for every source layer assignment.")).toBeVisible();
+  await expect(dialog.getByText("Enter a coil name for every DXF layer.")).toBeVisible();
   await dialog.getByLabel("Coil for source layer L0_B").fill("B");
-  await expect(dialog.getByText("Enter a coil name for every source layer assignment.")).toHaveCount(0);
+  await expect(dialog.getByText("Enter a coil name for every DXF layer.")).toHaveCount(0);
 });
 
 async function openTerminalTool(page: Page, { layered = false } = {}) {
@@ -68,19 +68,19 @@ async function openTerminalTool(page: Page, { layered = false } = {}) {
   const dialog = await openImport(page);
   await dialog.getByLabel("Coil for source layer holes").fill("A");
   await expectImportCoil(page, "holes", false);
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await openCoilPreview(page);
   const tools = page.getByRole("toolbar", { name: "Coil preview tools" });
   await page.getByRole("toolbar", { name: "Design side tools" }).getByRole("button", { name: "Set coil terminals", exact: true }).click();
   const command = page.getByRole("region", { name: "Set coil terminals", exact: true });
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
-  await command.getByRole("button", { name: "Keep current points", exact: true }).click();
+  await command.getByRole("button", { name: "Keep current", exact: true }).click();
   return { command, tools };
 }
 
 test("imported centerlines retain editable trace and via dimensions", async ({ page }) => {
   const dialog = await openImport(page);
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await selectDesignPanel(page, "Routing");
   for (const [id, value] of [
     ["motor-trace-width", "0.6"],
@@ -112,7 +112,7 @@ test("inferred ends require one acceptance and never substitute generated copper
   await expect.poll(() => page.evaluate(() => (window as any).__mappingSweepCalls?.length ?? 0)).toBeGreaterThan(0);
   expect(await page.evaluate(() => (window as any).__mappingSweepCalls.every((g: unknown) => g === null))).toBe(true);
   await page.evaluate(() => { (window as any).__mappingSweepCalls = []; });
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   const notice = page.getByRole("status", { name: "Inferred coil ends" });
   await expect(notice).toBeVisible();
   expect(await page.evaluate(() => (window as any).__mappingSweepCalls ?? [])).toEqual([]);
@@ -129,7 +129,7 @@ test("inferred ends require one acceptance and never substitute generated copper
 test("review opens coil ends and dismisses the inferred notice without requiring an edit", async ({ page }) => {
   await page.addInitScript(() => { (window as any).__mappingFixture = true; });
   const dialog = await openImport(page);
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await page.getByRole("status", { name: "Inferred coil ends" }).getByRole("button", { name: "Review", exact: true }).click();
   const workspace = page.getByRole("region", { name: "Coil design workspace", exact: true });
   await expect(workspace).toBeVisible();
@@ -140,10 +140,10 @@ test("review opens coil ends and dismisses the inferred notice without requiring
 
 test("DXF units auto-detect from the file and can be overridden", async ({ page }) => {
   const dialog = await openImport(page);
-  const units = dialog.getByLabel("DXF units");
+  const units = dialog.getByLabel("DXF units", { exact: true });
   await expect(units).toHaveValue("auto");
   // Auto reports the header unit the backend detected.
-  await expect(dialog.getByTestId("cad-detected-units")).toContainText("detected 25.4 mm/unit");
+  await expect(dialog.getByTestId("cad-detected-units")).toContainText("Detected 25.4 mm/unit");
   // An explicit choice overrides the header and drops the detection note.
   await units.selectOption("1");
   await expect(dialog.getByTestId("cad-detected-units")).toHaveCount(0);
@@ -154,7 +154,7 @@ test("phase assignment stays in import without conductor-role controls or review
   await expect(dialog.getByRole("button", { name: /^Mark (active|end-turn)$/ })).toHaveCount(0);
   await dialog.getByRole("combobox", { name: "Phase for coil A" }).selectOption("B");
   await expect(dialog.getByRole("combobox", { name: "Phase for coil A" })).toHaveValue("B");
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await expect(page.getByRole("checkbox", { name: "Imported motor mapping reviewed" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Imported coil phases" })).toHaveCount(0);
   await openCoilPreview(page);
@@ -163,7 +163,7 @@ test("phase assignment stays in import without conductor-role controls or review
 
 test("imported geometry renders in the isometric view", async ({ page }) => {
   const dialog = await openImport(page);
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await openCoilPreview(page);
   const modal = coilWorkspace(page);
   await modal.getByRole("button", { name: "Layers", exact: true }).click();
@@ -182,7 +182,7 @@ test("terminal defaults are selected automatically, overrides infer the other en
   await expect(command).toContainText("X 2 mm");
   await expect(page.getByRole("region", { name: "Configured coil terminals" })).toHaveCount(0);
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
-  const input = page.getByRole("button", { name: "Endpoint coil A, L0, X 0 mm, Y 0 mm", exact: true });
+  const input = page.getByRole("button", { name: "Endpoint coil A, L1, X 0 mm, Y 0 mm", exact: true });
   await expect(command.getByRole("status")).toContainText("Select the driver end");
   const box = (await input.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -196,36 +196,36 @@ test("terminal defaults are selected automatically, overrides infer the other en
   await expect(command.getByRole("button", { name: "Select neutral end for coil A", exact: true })).toHaveCount(0);
   await expect(command).toContainText("Automatic");
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
-  await page.getByRole("button", { name: "Endpoint coil A, L0, X 2 mm, Y 0 mm", exact: true }).click();
-  await expect(page.getByRole("img", { name: "Coil A Neutral end, L0, X 0 mm, Y 0 mm, preview", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Endpoint coil A, L1, X 2 mm, Y 0 mm", exact: true }).click();
+  await expect(page.getByRole("img", { name: "Coil A Neutral end, L1, X 0 mm, Y 0 mm, preview", exact: true })).toBeVisible();
   await expect(command.getByRole("status")).toContainText("Review A");
   await expect(page.getByRole("region", { name: "Configured coil terminals" })).toHaveCount(0);
   await expect(tools.getByRole("button", { name: "Simplify lines", exact: true })).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath("coil-terminal-review.png") });
-  await command.getByRole("button", { name: "Apply terminals", exact: true }).click();
+  await command.getByRole("button", { name: "Apply ends", exact: true }).click();
   const summary = command;
-  await expect(summary).toContainText("L0, X 0 mm");
-  await expect(summary).toContainText("L0, X 2 mm");
+  await expect(summary).toContainText("L1, X 0 mm");
+  await expect(summary).toContainText("L1, X 2 mm");
   await tools.getByRole("button", { name: "Simplify lines", exact: true }).click();
-  await expect(summary).toContainText("L0, X 2 mm");
+  await expect(summary).toContainText("L1, X 2 mm");
    await revisitWorkspace(page);
   const terminalToggle = page.getByRole("button", { name: "Set coil terminals", exact: true });
   if (await terminalToggle.getAttribute("aria-expanded") !== "true") await terminalToggle.click();
-  await expect(summary).toContainText("L0, X 0 mm");
+  await expect(summary).toContainText("L1, X 0 mm");
 });
 
 test("terminal drafts support Flip, keeping current points, Cancel, Escape and switching to Measure", async ({ page }) => {
   const { command, tools } = await openTerminalTool(page);
   await command.getByRole("button", { name: "Flip", exact: true }).click();
-  await expect(page.getByRole("img", { name: "Coil A Driver end, L0, X 2 mm, Y 0 mm, preview", exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Coil A Driver end, L1, X 2 mm, Y 0 mm, preview", exact: true })).toBeVisible();
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
-  await command.getByRole("button", { name: "Keep current points", exact: true }).click();
-  await expect(command.getByRole("button", { name: "Apply terminals", exact: true })).toBeEnabled();
+  await command.getByRole("button", { name: "Keep current", exact: true }).click();
+  await expect(command.getByRole("button", { name: "Apply ends", exact: true })).toBeEnabled();
   await command.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(command.getByRole("button", { name: "Apply terminals", exact: true })).toHaveCount(0);
+  await expect(command.getByRole("button", { name: "Apply ends", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Configured coil terminals" })).toHaveCount(0);
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
-  await command.getByRole("button", { name: "Keep current points", exact: true }).click();
+  await command.getByRole("button", { name: "Keep current", exact: true }).click();
   await command.getByRole("button", { name: "Flip", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(command).toHaveCount(0);
@@ -233,14 +233,14 @@ test("terminal drafts support Flip, keeping current points, Cancel, Escape and s
   await page.getByRole("button", { name: "Set coil terminals", exact: true }).click();
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
   await tools.getByRole("button", { name: "Toggle measure tool" }).click();
-  await expect(command.getByRole("button", { name: "Apply terminals", exact: true })).toHaveCount(0);
+  await expect(command.getByRole("button", { name: "Apply ends", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Configured coil terminals" })).toHaveCount(0);
 });
 
 test("overlapping endpoints are disambiguated by copper layer and support keyboard selection", async ({ page }, testInfo) => {
   const { command } = await openTerminalTool(page, { layered: true });
   await expect(command.getByRole("status")).toContainText("Review A");
-  await expect(page.getByRole("img", { name: "Coil A Neutral end, L1, X 0 mm, Y 0 mm, preview", exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Coil A Neutral end, L2, X 0 mm, Y 0 mm, preview", exact: true })).toBeVisible();
   const cards = await coilWorkspace(page).getByRole("group", { name: "IN/OUT direction arrows", exact: true }).locator("rect").evaluateAll((cards) => cards.map((card) => {
     const { x, y, width, height } = card.getBoundingClientRect();
     return { x, y, width, height };
@@ -253,30 +253,30 @@ test("overlapping endpoints are disambiguated by copper layer and support keyboa
   const slider = page.getByRole("slider", { name: "Preview layer", exact: true });
   await slider.focus(); await page.keyboard.press("End");
   await expect(page.getByRole("button", { name: /Endpoint coil A, L0/ })).toHaveCount(0);
-  const output = page.getByRole("button", { name: "Endpoint coil A, L1, X 0 mm, Y 0 mm", exact: true });
+  const output = page.getByRole("button", { name: "Endpoint coil A, L2, X 0 mm, Y 0 mm", exact: true });
   await output.focus(); await page.keyboard.press("Enter");
   await expect(command.getByRole("status")).toContainText("Review A");
-  await command.getByRole("button", { name: "Apply terminals", exact: true }).click();
-  await expect(command).toContainText("L0, X 0 mm");
+  await command.getByRole("button", { name: "Apply ends", exact: true }).click();
   await expect(command).toContainText("L1, X 0 mm");
+  await expect(command).toContainText("L2, X 0 mm");
 });
 
 test("ambiguous linked coils require manual picks instead of unsafe defaults", async ({ page }) => {
   await page.addInitScript(() => { (window as any).__cadAmbiguous = true; });
   const dialog = await openImport(page);
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await openCoilPreview(page);
   await page.getByRole("button", { name: "Set coil terminals", exact: true }).click();
   const command = page.getByRole("region", { name: "Set coil terminals", exact: true });
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
   await expect(command).toContainText("Not selected");
-  await expect(command.getByRole("button", { name: "Apply terminals", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Endpoint coil A, L0, X 0 mm, Y 0 mm", exact: true }).click();
-  await expect(command.getByRole("status")).toContainText("Couldn't identify the opposite end");
+  await expect(command.getByRole("button", { name: "Apply ends", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Endpoint coil A, L1, X 0 mm, Y 0 mm", exact: true }).click();
+  await expect(command.getByRole("status")).toContainText("Opposite end could not be inferred");
   await expect(command.getByRole("button", { name: "Select neutral end for coil A", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Endpoint coil A, L0, X 2 mm, Y 0 mm", exact: true }).click();
-  await command.getByRole("button", { name: "Apply terminals", exact: true }).click();
-  await expect(command).toContainText("L0, X 0 mm");
+  await page.getByRole("button", { name: "Endpoint coil A, L1, X 2 mm, Y 0 mm", exact: true }).click();
+  await command.getByRole("button", { name: "Apply ends", exact: true }).click();
+  await expect(command).toContainText("L1, X 0 mm");
 });
 
 test("terminal panel configures multiple phases, switches topology and temporarily replaces motion controls", async ({ page }, testInfo) => {
@@ -286,19 +286,19 @@ test("terminal panel configures multiple phases, switches topology and temporari
   await expect(modal.getByRole("dialog", { name: "Phase waveform", exact: true })).toHaveCount(0);
   await expect(command.getByRole("combobox", { name: "Winding connection", exact: true })).toHaveValue("star");
   await command.getByRole("combobox", { name: "Winding connection", exact: true }).selectOption("delta");
-  await expect(command).toContainText("next coil's driver end");
+  await expect(command.getByRole("combobox", { name: "Winding connection", exact: true })).toHaveValue("delta");
   await expect(command).toContainText("Delta end");
   await expect(command.getByRole("button", { name: "Select delta end for coil A", exact: true })).toHaveCount(0);
-  await command.getByRole("button", { name: "Apply terminals", exact: true }).click();
+  await command.getByRole("button", { name: "Apply ends", exact: true }).click();
   await command.getByRole("button", { name: "Select driver end for coil B", exact: true }).click();
-  await command.getByRole("button", { name: "Keep current points", exact: true }).click();
-  await command.getByRole("button", { name: "Apply terminals", exact: true }).click();
+  await command.getByRole("button", { name: "Keep current", exact: true }).click();
+  await command.getByRole("button", { name: "Apply ends", exact: true }).click();
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
   await command.getByRole("button", { name: "Flip", exact: true }).click();
-  await expect(page.getByRole("img", { name: "Coil A Driver end, L0, X 2 mm, Y 0 mm, preview", exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Coil A Driver end, L1, X 2 mm, Y 0 mm, preview", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("coil-terminal-defaults-and-flip.png") });
-  await command.getByRole("button", { name: "Apply terminals", exact: true }).click();
-  await expect(modal.getByRole("img", { name: "Coil A Driver end, L0, X 2 mm, Y 0 mm", exact: true })).toBeVisible();
+  await command.getByRole("button", { name: "Apply ends", exact: true }).click();
+  await expect(modal.getByRole("img", { name: "Coil A Driver end, L1, X 2 mm, Y 0 mm", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Close terminals panel" }).click();
   await expect(modal.getByRole("slider", { name: "Preview layer" })).toHaveCount(0);
   // The persistent workspace uses the simulation results dock, not the
@@ -310,7 +310,7 @@ test("terminal panel configures multiple phases, switches topology and temporari
   await expect(modal.getByRole("img", { name: /Coil A Driver end,/ })).toHaveCount(0);
   await setViewMenuChecked(page, "view:terminals", true);
   await revisitWorkspace(page);
-  await expect(modal.getByRole("img", { name: "Coil A Driver end, L0, X 2 mm, Y 0 mm", exact: true })).toBeVisible();
+  await expect(modal.getByRole("img", { name: "Coil A Driver end, L1, X 2 mm, Y 0 mm", exact: true })).toBeVisible();
 });
 
 test("changing a terminal keeps the inspection zoom and offers keyboard-accessible overrides on mobile", async ({ page }) => {
@@ -322,10 +322,10 @@ test("changing a terminal keeps the inspection zoom and offers keyboard-accessib
   const zoom = await zoomControl.textContent();
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
   await expect(zoomControl).toHaveText(zoom!);
-  await command.getByRole("button", { name: "Keep current points", exact: true }).click();
+  await command.getByRole("button", { name: "Keep current", exact: true }).click();
   await command.getByRole("button", { name: "Flip", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await expect(command.getByRole("button", { name: "Apply terminals", exact: true })).toBeEnabled();
+  await expect(command.getByRole("button", { name: "Apply ends", exact: true })).toBeEnabled();
   const tips = await command.locator("[title]").evaluateAll((elements) => elements.map((e) => e.getAttribute("title")!));
   expect(tips.every((tip) => tip.length <= 140)).toBe(true);
 });
@@ -333,7 +333,7 @@ test("changing a terminal keeps the inspection zoom and offers keyboard-accessib
 test("ends that cannot be inferred require manual picks and the notice clears after selection", async ({ page }) => {
   await page.addInitScript(() => { (window as any).__cadNoVias = true; (window as any).__cadAmbiguous = true; });
   const dialog = await openImport(page);
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await expect(dialog).toBeHidden();
 
   const panel = page.getByRole("region", { name: "Simulation results", exact: true });
@@ -348,17 +348,17 @@ test("ends that cannot be inferred require manual picks and the notice clears af
   const workspace = page.getByRole("region", { name: "Coil design workspace", exact: true });
   await expect(workspace).toBeVisible();
   const command = page.getByRole("region", { name: "Set coil terminals", exact: true });
-  await expect(command.getByRole("button", { name: "Apply terminals", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Endpoint coil A, L0, X 0 mm, Y 0 mm", exact: true }).click();
-  await page.getByRole("button", { name: "Endpoint coil A, L0, X 2 mm, Y 0 mm", exact: true }).click();
-  await command.getByRole("button", { name: "Apply terminals", exact: true }).click();
+  await expect(command.getByRole("button", { name: "Apply ends", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Endpoint coil A, L1, X 0 mm, Y 0 mm", exact: true }).click();
+  await page.getByRole("button", { name: "Endpoint coil A, L1, X 2 mm, Y 0 mm", exact: true }).click();
+  await command.getByRole("button", { name: "Apply ends", exact: true }).click();
   await workspace.getByRole("button", { name: "Close terminals panel" }).click();
 
   await expect(alert).toHaveCount(0);
   await expect(panel.getByRole("status", { name: "Inferred coil ends" })).toHaveCount(0);
   const activeResults = panel.locator('[role="tabpanel"]:visible');
   await expect(activeResults).toHaveCount(1);
-  await expect(activeResults.getByText("Update the imported geometry before simulating.")).toBeVisible();
+  await expect(activeResults.getByText("Fix imported geometry before running.")).toBeVisible();
   await expect(activeResults.getByText("No imported coil is assigned to phase C.")).toBeVisible();
   await expect(panel.getByText("Thrust and driver results use the imported copper.")).toHaveCount(0);
 });
@@ -450,21 +450,21 @@ test("shared editing tools measure and edit CAD drafts, then keep those edits in
   const command = dialog.getByRole("region", { name: "Set coil terminals", exact: true });
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
   await expect(tools.getByRole("button", { name: "Toggle measure tool" })).toHaveAttribute("aria-pressed", "false");
-  const endpoint = dialog.getByRole("button", { name: "Endpoint coil A, L0, X 0 mm, Y 0 mm", exact: true });
+  const endpoint = dialog.getByRole("button", { name: "Endpoint coil A, L1, X 0 mm, Y 0 mm", exact: true });
   await endpoint.focus();
   await page.keyboard.press("Enter");
   await command.getByRole("button", { name: "Flip", exact: true }).click();
-  await command.getByRole("button", { name: "Apply terminals", exact: true }).click();
-  await expect(dialog.getByRole("img", { name: "Coil A Driver end, L0, X 2 mm, Y 0 mm", exact: true })).toBeVisible();
+  await command.getByRole("button", { name: "Apply ends", exact: true }).click();
+  await expect(dialog.getByRole("img", { name: "Coil A Driver end, L1, X 2 mm, Y 0 mm", exact: true })).toBeVisible();
   await tools.getByRole("button", { name: "Simplify lines", exact: true }).click();
   await expect(summary).toContainText("2 lines");
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await openCoilPreview(page);
   const motor = coilWorkspace(page);
   const motorTools = motor.getByRole("toolbar", { name: "Coil preview tools" });
   expect(await motorTools.getByRole("button").evaluateAll(buttons => buttons.map(button => button.getAttribute("aria-label")).filter(label => label && !label.startsWith("Design rule check:")))).toEqual(toolNames);
   await expect(motor.getByRole("group", { name: "Zoom controls" }).getByRole("button", { name: "Zoom window", exact: true })).toBeVisible();
-  await expect(motor.getByRole("img", { name: "Coil A Driver end, L0, X 2 mm, Y 0 mm", exact: true })).toBeVisible();
+  await expect(motor.getByRole("img", { name: "Coil A Driver end, L1, X 2 mm, Y 0 mm", exact: true })).toBeVisible();
   await motorTools.getByRole("button", { name: "Toggle measure tool" }).click();
   for (const x of [0, 2]) {
     const point = await motor.locator('[aria-label="Segment selection preview"] svg > g').evaluate((group, x) => {
@@ -481,8 +481,8 @@ test("shared editing tools measure and edit CAD drafts, then keep those edits in
   const motorCommand = motor.getByRole("region", { name: "Set coil terminals", exact: true });
   await motorCommand.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
   await motorCommand.getByRole("button", { name: "Flip", exact: true }).click();
-  await motorCommand.getByRole("button", { name: "Apply terminals", exact: true }).click();
-  await expect(motor.getByRole("img", { name: "Coil A Driver end, L0, X 0 mm, Y 0 mm", exact: true })).toBeVisible();
+  await motorCommand.getByRole("button", { name: "Apply ends", exact: true }).click();
+  await expect(motor.getByRole("img", { name: "Coil A Driver end, L1, X 0 mm, Y 0 mm", exact: true })).toBeVisible();
   await motor.getByRole("button", { name: "Layers", exact: true }).click();
   const layers = page.getByRole("dialog", { name: "Coil preview layers", exact: true });
   await layers.getByRole("checkbox", { name: "Coil A", exact: true }).uncheck();
@@ -490,25 +490,25 @@ test("shared editing tools measure and edit CAD drafts, then keep those edits in
   await layers.getByRole("checkbox", { name: "Coil A", exact: true }).check();
   await layers.getByRole("button", { name: "Close layers panel" }).click();
   await revisitWorkspace(page);
-  await expect(motor.getByRole("img", { name: "Coil A Driver end, L0, X 0 mm, Y 0 mm", exact: true })).toBeVisible();
+  await expect(motor.getByRole("img", { name: "Coil A Driver end, L1, X 0 mm, Y 0 mm", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("shared-motor-editor.png") });
 });
 
 for (const width of [1280, 390]) test(`Routing DXF checkboxes retain flips and picked endpoints at ${width}px`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 844 });
   const { command } = await openTerminalTool(page);
-  await command.getByRole("button", { name: "Apply terminals", exact: true }).click();
+  await command.getByRole("button", { name: "Apply ends", exact: true }).click();
   const motor = coilWorkspace(page);
-  await expect(motor.getByRole("img", { name: "Coil A Driver end, L0, X 0 mm, Y 0 mm", exact: true })).toBeVisible();
+  await expect(motor.getByRole("img", { name: "Coil A Driver end, L1, X 0 mm, Y 0 mm", exact: true })).toBeVisible();
   await selectDesignPanel(page, "Routing");
   const panel = motor.getByRole("dialog", { name: "Routing", exact: true });
   const orientation = panel.getByRole("group", { name: "Routing orientation", exact: true });
   await expect(orientation.getByRole("checkbox")).toHaveCount(3);
   await expect(orientation.getByRole("button")).toHaveCount(0);
   for (const [label, marker] of [
-    ["Mirror left/right (X)", "Coil A Driver end, L0, X 2 mm, Y 0 mm"],
-    ["Mirror up/down (Y)", "Coil A Driver end, L0, X 2 mm, Y 2 mm"],
-    ["Reverse layers (Z)", "Coil A Driver end, L1, X 2 mm, Y 2 mm"],
+    ["Mirror left/right (X)", "Coil A Driver end, L1, X 2 mm, Y 0 mm"],
+    ["Mirror up/down (Y)", "Coil A Driver end, L1, X 2 mm, Y 2 mm"],
+    ["Reverse layers (Z)", "Coil A Driver end, L2, X 2 mm, Y 2 mm"],
   ]) {
     await panel.getByRole("checkbox", { name: label, exact: true }).check();
     await expect(panel.getByRole("checkbox", { name: label, exact: true })).toBeChecked();
@@ -521,12 +521,12 @@ for (const width of [1280, 390]) test(`Routing DXF checkboxes retain flips and p
   for (const label of ["Mirror left/right (X)", "Mirror up/down (Y)", "Reverse layers (Z)"]) {
     await panel.getByRole("checkbox", { name: label, exact: true }).uncheck();
   }
-  await expect(motor.getByRole("img", { name: "Coil A Driver end, L0, X 0 mm, Y 0 mm", exact: true })).toBeVisible();
+  await expect(motor.getByRole("img", { name: "Coil A Driver end, L1, X 0 mm, Y 0 mm", exact: true })).toBeVisible();
 });
 
 test("motor tool feedback stays inside the toolbar instead of behind viewport presets", async ({ page }, testInfo) => {
   const dialog = await openImport(page);
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await openCoilPreview(page);
   const motor = coilWorkspace(page);
   const toolbar = motor.getByRole("toolbar", { name: "Coil preview tools", exact: true });
@@ -566,11 +566,11 @@ test("CAD terminal editing works on mobile and changing tools cancels unapplied 
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
   await command.getByRole("button", { name: "Flip", exact: true }).click();
   await tools.getByRole("button", { name: "Select", exact: true }).click();
-  await expect(command.getByRole("button", { name: "Apply terminals", exact: true })).toHaveCount(0);
+  await expect(command.getByRole("button", { name: "Apply ends", exact: true })).toHaveCount(0);
   await command.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
-  await command.getByRole("button", { name: "Keep current points", exact: true }).click();
-  await command.getByRole("button", { name: "Apply terminals", exact: true }).click();
-  await expect(dialog.getByRole("img", { name: "Coil A Driver end, L0, X 0 mm, Y 0 mm", exact: true })).toBeVisible();
+  await command.getByRole("button", { name: "Keep current", exact: true }).click();
+  await command.getByRole("button", { name: "Apply ends", exact: true }).click();
+  await expect(dialog.getByRole("img", { name: "Coil A Driver end, L1, X 0 mm, Y 0 mm", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(command).toHaveCount(0);
   await expect(dialog).toBeVisible();
@@ -711,26 +711,26 @@ test("source-layer assignments preserve coil visibility and import simplificatio
   await expect(summary).toContainText("4 lines");
   await dialog.getByLabel("Coil for source layer L0_B").fill("");
   await expect(dialog.getByRole("alert").filter({ hasText: "coil name" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Open with this geometry" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Use this geometry" })).toHaveCount(0);
   await dialog.getByLabel("Coil for source layer L0_B").fill("B");
-  await expect(dialog.getByRole("button", { name: "Open with this geometry" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Use this geometry" })).toBeVisible();
 });
 
 test("imported motor preview simplifies saved geometry and supports undo beside Measure", async ({ page }, testInfo) => {
   const dialog = await openImport(page);
   await dialog.getByLabel("Coil for source layer holes").fill("A");
   await expectImportCoil(page, "holes", false);
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await expect(dialog).toBeHidden();
   await openCoilPreview(page);
   const tools = page.getByRole("toolbar", { name: "Coil preview tools" });
   await tools.getByRole("button", { name: "Simplify lines", exact: true }).click();
-  await expect(tools.getByRole("status").filter({ hasText: "merged" })).toContainText("2 line(s) merged");
+  await expect(tools.getByRole("status").filter({ hasText: "merged" })).toContainText("2 lines merged.");
   await page.screenshot({ path: testInfo.outputPath("cad-simplify-toolbar.png") });
   await tools.getByRole("button", { name: "Undo simplify" }).click();
   await expect(tools.getByRole("status").filter({ hasText: "undone" })).toBeVisible();
   await tools.getByRole("button", { name: "Simplify lines", exact: true }).click();
-  await expect(tools.getByRole("status").filter({ hasText: "merged" })).toContainText("2 line(s) merged");
+  await expect(tools.getByRole("status").filter({ hasText: "merged" })).toContainText("2 lines merged.");
   // Ctrl+Z reaches the same undo as the toolbar button in the motor modal.
   await page.keyboard.press("Control+z");
   await expect(tools.getByRole("status").filter({ hasText: "undone" })).toBeVisible();
@@ -759,9 +759,9 @@ async function dragBox(page: Page, a: [number, number], b: [number, number]) {
 
 async function newCoil(page: Page, name: string) {
   await page.getByRole("button", { name: "Selection actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Change to coil…", exact: true }).hover();
+  await page.getByRole("menuitem", { name: "Move to coil…", exact: true }).hover();
   await page.getByRole("menuitem", { name: "New coil…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Change to a new coil", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Move to new coil", exact: true });
   await dialog.getByLabel("Coil name").fill(name);
   await dialog.getByRole("button", { name: "Move selection", exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -769,7 +769,7 @@ async function newCoil(page: Page, name: string) {
 
 async function changeLayer(page: Page, layer: number) {
   await page.getByRole("button", { name: "Selection actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Change to layer…", exact: true }).hover();
+  await page.getByRole("menuitem", { name: "Move to layer…", exact: true }).hover();
   await page.getByRole("menuitem", { name: `Layer ${layer}`, exact: true }).click();
 }
 
@@ -781,29 +781,29 @@ test("selection context menu changes coil or layer separately and preserves sele
   await clickTrace(page, .5, 0);
   const point = await tracePoint(page, .5, 0);
   await page.mouse.click(point.x, point.y, { button: "right" });
-  await expect(page.getByRole("menuitem", { name: "Change to coil…", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Move to coil…", exact: true })).toBeVisible();
   await expect(page.getByRole("menu", { name: "Selection actions", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(tools).toContainText("1 selected");
   await expect(dialog).toBeVisible();
   await page.mouse.click(point.x, point.y, { button: "right" });
-  await page.getByRole("menuitem", { name: "Change to coil…", exact: true }).hover();
+  await page.getByRole("menuitem", { name: "Move to coil…", exact: true }).hover();
   await page.getByRole("menuitem", { name: "B", exact: true }).click();
-  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 0/ })).toHaveCount(1);
+  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 1/ })).toHaveCount(1);
   await expect(tools).toContainText("1 selected");
   await page.mouse.click(point.x, point.y, { button: "right" });
-  await page.getByRole("menuitem", { name: "Change to layer…", exact: true }).hover();
+  await page.getByRole("menuitem", { name: "Move to layer…", exact: true }).hover();
   await page.getByRole("menuitem", { name: "Layer 2", exact: true }).click();
-  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 1/ })).toHaveCount(1);
+  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 2/ })).toHaveCount(1);
   await tools.getByRole("button", { name: "Undo assignment" }).click();
-  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 0/ })).toHaveCount(1);
+  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 1/ })).toHaveCount(1);
 });
 
 test("outside clicks dismiss context menus and submenus while selecting in CAD and motor viewers", async ({ page }) => {
   const cad = await openImport(page);
   for (const viewer of ["cad", "motor"]) {
     if (viewer === "motor") {
-      await cad.getByRole("button", { name: "Open with this geometry" }).click();
+      await cad.getByRole("button", { name: "Use this geometry" }).click();
       await openCoilPreview(page);
     }
     const dialog = viewer === "cad" ? cad : coilWorkspace(page);
@@ -823,13 +823,13 @@ test("outside clicks dismiss context menus and submenus while selecting in CAD a
     await expect(dialog).toBeVisible();
     await expect(tools).toContainText("1 selected");
     await openMenu();
-    await page.getByRole("menuitem", { name: "Change to coil…", exact: true }).hover();
-    const submenu = page.getByRole("menu", { name: "Change to coil", exact: true });
+    await page.getByRole("menuitem", { name: "Move to coil…", exact: true }).hover();
+    const submenu = page.getByRole("menu", { name: "Move to coil", exact: true });
     await expect(submenu).toBeVisible();
     await clickTrace(page, 1.5, 0);
     await expect(menu).toBeHidden();
     await expect(submenu).toBeHidden();
-    await expect(dialog.getByRole("option", { name: /Segment 2, coil A, layer 0/ })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("option", { name: /Segment 2, coil A, layer 1/ })).toHaveAttribute("aria-selected", "true");
     await openMenu();
     await dragBox(page, [-.1, -.1], [2.1, .1]);
     await expect(menu).toBeHidden();
@@ -854,17 +854,17 @@ test(`nested destinations sorted by ${sort} support Move to, direct clicks, and 
   await page.getByRole("menuitem", { name: "Move to", exact: true }).click();
   await expect(panel).toBeVisible();
   await expect(tools).toContainText("1 selected");
-  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 1/ })).toHaveCount(1);
+  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 2/ })).toHaveCount(1);
   await destination.getByRole("checkbox", { name: "Show B, layer 2", exact: true }).uncheck();
-  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 1/ })).toHaveCount(0);
-  await expect(dialog.getByRole("option", { name: /coil A, layer 0/ })).toHaveCount(1);
+  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 2/ })).toHaveCount(0);
+  await expect(dialog.getByRole("option", { name: /coil A, layer 1/ })).toHaveCount(1);
   await destination.getByRole("button", { name: "Move selection to B, layer 2", exact: true }).click();
   await expect(destination.getByRole("checkbox", { name: "Show B, layer 2", exact: true })).toBeChecked();
   await panel.getByRole("radio", { name: sort === "Coils" ? "Layers" : "Coils", exact: true }).check();
   await expect(panel.getByRole("checkbox", { name: "Show B, layer 2", exact: true })).toBeChecked();
   await panel.getByRole("radio", { name: "Coils", exact: true }).check();
   await panel.getByRole("button", { name: "Move selection to Phase A", exact: true }).click();
-  await expect(dialog.getByRole("option", { name: /Segment 1, coil A, layer 1/ })).toHaveCount(1);
+  await expect(dialog.getByRole("option", { name: /Segment 1, coil A, layer 2/ })).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath("nested-coil-layers.png") });
 });
 }
@@ -882,28 +882,28 @@ test("outside clicks dismiss destination and toolbar menus without consuming the
   await expect(destinationMenu).toBeHidden();
   await expect(visibility).not.toBeChecked();
   await expect(panel).toBeVisible();
-  await expect(dialog.getByRole("option", { name: /Segment 1, coil A, layer 0/ })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("option", { name: /Segment 1, coil A, layer 1/ })).toHaveAttribute("aria-selected", "true");
   await panel.getByRole("button", { name: "Close layers panel" }).click();
   await dialog.getByRole("button", { name: "Selection actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Change to layer…", exact: true }).hover();
-  await expect(page.getByRole("menu", { name: "Change to layer", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Move to layer…", exact: true }).hover();
+  await expect(page.getByRole("menu", { name: "Move to layer", exact: true })).toBeVisible();
   await clickTrace(page, 1.5, 0);
   await expect(page.getByRole("menu", { name: "Selection actions", exact: true })).toBeHidden();
-  await expect(page.getByRole("menu", { name: "Change to layer", exact: true })).toBeHidden();
-  await expect(dialog.getByRole("option", { name: /Segment 2, coil A, layer 0/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("menu", { name: "Move to layer", exact: true })).toBeHidden();
+  await expect(dialog.getByRole("option", { name: /Segment 2, coil A, layer 1/ })).toHaveAttribute("aria-selected", "true");
 });
 
 test("nested motor layers move selections on mobile and toggle only their own coil/layer", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const dialog = await openImport(page);
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await openCoilPreview(page);
   const motor = coilWorkspace(page);
   await clickTrace(page, .5, 0);
   await motor.getByRole("button", { name: "Layers", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Coil preview layers", exact: true });
   await panel.getByRole("button", { name: "Move selection to B, layer 2", exact: true }).click();
-  await expect(motor.getByRole("option", { name: /Segment 1, coil B, layer 1/ })).toHaveCount(1);
+  await expect(motor.getByRole("option", { name: /Segment 1, coil B, layer 2/ })).toHaveCount(1);
   const canvas = motor.getByTestId("coil-annotations");
   const overlay = motor.getByRole("listbox", { name: "Segment selection preview" }).locator("svg > g");
   const camera = (await overlay.getAttribute("transform"))!;
@@ -911,10 +911,10 @@ test("nested motor layers move selections on mobile and toggle only their own co
   await panel.getByRole("checkbox", { name: "Show B, layer 2", exact: true }).uncheck();
   await expect.poll(async () => Number(await canvas.getAttribute("data-segments"))).toBeLessThan(before);
   await expect(overlay).toHaveAttribute("transform", camera);
-  await expect(motor.getByRole("option", { name: /coil A, layer 0/ })).toHaveCount(1);
+  await expect(motor.getByRole("option", { name: /coil A, layer 1/ })).toHaveCount(1);
   await panel.getByRole("button", { name: "Close layers panel" }).click();
   await motor.getByRole("button", { name: "Undo assignment" }).click();
-  await expect(motor.getByRole("option", { name: /Segment 1, coil A, layer 0/ })).toHaveCount(1);
+  await expect(motor.getByRole("option", { name: /Segment 1, coil A, layer 1/ })).toHaveCount(1);
 });
 
 test("assignment menus are keyboard accessible and cancelling a new coil preserves geometry", async ({ page }) => {
@@ -924,7 +924,7 @@ test("assignment menus are keyboard accessible and cancelling a new coil preserv
   for (const cancel of [true, false]) {
     await tools.getByRole("button", { name: "Selection actions" }).focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("menuitem", { name: "Change to coil…", exact: true })).toBeFocused();
+    await expect(page.getByRole("menuitem", { name: "Move to coil…", exact: true })).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("menuitem", { name: "A", exact: true })).toBeFocused();
     // Stay in keyboard navigation. Moving the mouse across the parent menu
@@ -932,14 +932,14 @@ test("assignment menus are keyboard accessible and cancelling a new coil preserv
     await page.keyboard.press("End");
     await expect(page.getByRole("menuitem", { name: "New coil…", exact: true })).toBeFocused();
     await page.keyboard.press("Enter");
-    const nameDialog = page.getByRole("dialog", { name: "Change to a new coil", exact: true });
+    const nameDialog = page.getByRole("dialog", { name: "Move to new coil", exact: true });
     await expect(nameDialog.getByLabel("Coil name")).toBeFocused();
     await expect(nameDialog.getByRole("button", { name: "Move selection" })).toBeDisabled();
     await nameDialog.getByLabel("Coil name").fill("  C  ");
     await page.keyboard.press(cancel ? "Escape" : "Enter");
     await expect(nameDialog).toHaveCount(0);
     await expect(tools).toContainText("1 selected");
-    await expect(dialog.getByRole("option", { name: new RegExp(`Segment 1, coil ${cancel ? 'A' : 'C'}, layer 0`) })).toHaveCount(1);
+    await expect(dialog.getByRole("option", { name: new RegExp(`Segment 1, coil ${cancel ? 'A' : 'C'}, layer 1`) })).toHaveCount(1);
   }
   await dialog.getByRole("button", { name: "Layers", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "CAD import layers" }).getByRole("group", { name: "Phase C", exact: true }).getByRole("button", { name: "Move selection to C, layer 2", exact: true })).toBeVisible();
@@ -956,10 +956,10 @@ test("import selection toggles segments, reassigns coil and layer, and supports 
   await dialog.getByRole("button", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Move selection to B, layer 2", exact: true }).click();
   await page.getByRole("button", { name: "Close layers panel" }).click();
-  await expect(dialog.getByRole("option", { name: /Segment 2, coil B, layer 1/ })).toHaveCount(1);
+  await expect(dialog.getByRole("option", { name: /Segment 2, coil B, layer 2/ })).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath("cad-segment-selection.png") });
   await tools.getByRole("button", { name: "Undo assignment" }).click();
-  await expect(dialog.getByRole("option", { name: /Segment 2, coil A, layer 0/ })).toHaveCount(1);
+  await expect(dialog.getByRole("option", { name: /Segment 2, coil A, layer 1/ })).toHaveCount(1);
 });
 
 test("Ctrl+Z undoes the last assignment, simplify and terminal edit", async ({ page }) => {
@@ -975,9 +975,9 @@ test("Ctrl+Z undoes the last assignment, simplify and terminal edit", async ({ p
   await dialog.getByRole("button", { name: "Layers", exact: true }).click();
   await page.getByRole("button", { name: "Move selection to B, layer 2", exact: true }).click();
   await page.getByRole("button", { name: "Close layers panel" }).click();
-  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 1/ })).toHaveCount(1);
+  await expect(dialog.getByRole("option", { name: /Segment 1, coil B, layer 2/ })).toHaveCount(1);
   await page.keyboard.press("Control+z");
-  await expect(dialog.getByRole("option", { name: /Segment 1, coil A, layer 0/ })).toHaveCount(1);
+  await expect(dialog.getByRole("option", { name: /Segment 1, coil A, layer 1/ })).toHaveCount(1);
   await expect(selection.getByRole("button", { name: "Undo assignment" })).toHaveCount(0);
   // Simplify, undone with the platform modifier.
   await tools.getByRole("button", { name: "Simplify lines", exact: true }).click();
@@ -988,8 +988,8 @@ test("Ctrl+Z undoes the last assignment, simplify and terminal edit", async ({ p
   await dialog.getByRole("button", { name: "Set coil terminals", exact: true }).click();
   const terminalPanel = dialog.getByRole("region", { name: "Set coil terminals", exact: true });
   await terminalPanel.getByRole("button", { name: "Select driver end for coil A", exact: true }).click();
-  await terminalPanel.getByRole("button", { name: "Keep current points", exact: true }).click();
-  await terminalPanel.getByRole("button", { name: "Apply terminals", exact: true }).click();
+  await terminalPanel.getByRole("button", { name: "Keep current", exact: true }).click();
+  await terminalPanel.getByRole("button", { name: "Apply ends", exact: true }).click();
   await expect(markers.getByRole("img")).toHaveCount(2);
   await page.keyboard.press("Control+z");
   await expect(markers.getByRole("img")).toHaveCount(0);
@@ -1002,7 +1002,7 @@ test("chain assignments persist into the motor preview and selection tools work 
   await clickTrace(page, .5, 0); await clickTrace(page, 1.5, 0);
   await expect(tools).toContainText("2 selected");
   await newCoil(page, "D");
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await openCoilPreview(page);
   const modalTools = page.getByRole("group", { name: "Segment selection tools" });
   await modalTools.getByRole("button", { name: "Chain", exact: true }).click();
@@ -1010,11 +1010,11 @@ test("chain assignments persist into the motor preview and selection tools work 
   await expect(modalTools).toContainText("2 selected");
   await newCoil(page, "E");
   await changeLayer(page, 2);
-  await expect(page.getByRole("option", { name: /Segment 1, coil E, layer 1/ })).toHaveCount(1);
+  await expect(page.getByRole("option", { name: /Segment 1, coil E, layer 2/ })).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath("coil-segment-selection.png") });
   await revisitWorkspace(page);
   await page.getByRole("group", { name: "Segment selection tools" }).getByRole("button", { name: "Select", exact: true }).click();
-  await expect(page.getByRole("option", { name: /Segment 1, coil E, layer 1/ })).toHaveCount(1);
+  await expect(page.getByRole("option", { name: /Segment 1, coil E, layer 2/ })).toHaveCount(1);
 });
 
 test("default click and drag selection works in CAD and motor viewers without a box tool", async ({ page }) => {
@@ -1031,7 +1031,7 @@ test("default click and drag selection works in CAD and motor viewers without a 
   await tools.getByRole("button", { name: "Chain", exact: true }).click();
   await dragBox(page, [-.1, -.1], [1.1, .1]);
   await expect(tools).toContainText("1 selected");
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await openCoilPreview(page);
   const motor = coilWorkspace(page);
   const motorTools = motor.getByRole("group", { name: "Segment selection tools" });
@@ -1055,7 +1055,7 @@ test("touch drag selects, two fingers pan, and three-finger pinch zooms without 
   await expect(tools).toContainText("1 selected");
   for (const viewer of ["cad", "motor"]) {
   if (viewer === "motor") {
-    await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+    await dialog.getByRole("button", { name: "Use this geometry" }).click();
     // Keep the tiny imported trace clear of the mobile position controls.
     await page.getByRole("button", { name: "Collapse simulation panel", exact: true }).click();
     await openCoilPreview(page);
@@ -1164,7 +1164,7 @@ test("reimport waits for confirmation before discarding segment assignments", as
   await dialog.getByRole("button", { name: "Reimport", exact: true }).click();
   await expectImportCoil(page, "C", false);
   await expect(tools).toContainText("0 selected");
-  await expect(dialog.getByRole("button", { name: "Open with this geometry" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Use this geometry" })).toBeVisible();
 });
 
 test("generated motor geometry becomes editable only after confirmation", async ({ page }) => {
@@ -1184,7 +1184,7 @@ test("generated motor geometry becomes editable only after confirmation", async 
 
 test("routing source shows the imported filename in its trigger and dropdown after edits", async ({ page }) => {
   const dialog = await openImport(page);
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await selectDesignPanel(page, "Routing");
   const source = page.getByRole("button", { name: "Routing source", exact: true });
   await expect(source).toContainText("coil-leads.dxf");
@@ -1200,7 +1200,7 @@ test("routing source shows the imported filename in its trigger and dropdown aft
 
 test("reviewing coil ends keeps the simulation results dock open", async ({ page }) => {
   const imported = await openImport(page);
-  await imported.getByRole("button", { name: "Open with this geometry" }).click();
+  await imported.getByRole("button", { name: "Use this geometry" }).click();
   const dock = page.getByRole("region", { name: "Simulation results", exact: true });
   const notice = dock.getByRole("status", { name: "Inferred coil ends", exact: true });
   await notice.getByRole("button", { name: "Review", exact: true }).click();

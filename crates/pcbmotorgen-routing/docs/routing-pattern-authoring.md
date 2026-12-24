@@ -20,7 +20,7 @@ _vias_, each carrying its own `layer` and `net`.
 
 - The plugin supplies **only raw geometry**. It does **NOT** set trace width,
   via drill size, or annular ring — those are owned by the **`pcbmotorgen-dfm`
-  crate** (`DesignRules`, downstream of routing since kata 0rgs) and consumed
+  crate** (`DesignRules`, downstream of routing) and consumed
   when the KiCad adapter (`pcbmotorgen-export`) converts the generic model to
   board items.
 - The plugin does **NOT** do interference checking. The `pcbmotorgen-dfm`
@@ -37,7 +37,7 @@ calculator; it does **not** change the strict plugin output shape.
 
 ---
 
-## 2. The `RoutingResult` shape (millimetres; x = travel axis, y = across width)
+## 2. The `RoutingResult` shape (millimeters; x = travel axis, y = across width)
 
 ```
 RoutingResult {
@@ -45,7 +45,7 @@ RoutingResult {
   curves:    [ RouteCurve    { start: {x,y}, mid: {x,y}, end: {x,y}, layer, net, is_active } ],
   vias:      [ Via          { position: {x,y}, from_layer, to_layer, net } ],
   phase_bands: [ PhaseBand { layer, net, centerline_x_mm, start_x_mm, end_x_mm,
-                             y_min_mm, y_max_mm, shape } ],   // optional (kata hzs2)
+                             y_min_mm, y_max_mm, shape } ],   // optional
   io_pads:   [ IoPad        { position: {x,y}, size: {x,y}, drill_mm?, layers: [..],
                             kind: "smd"|"tht"|"board_edge", net, number? } ],   // optional
   io_traces: [ IoTrace       { start: {x,y}, end: {x,y}, layer, net, role: "fanout"|"tail" } ], // optional
@@ -60,8 +60,8 @@ RoutingResult {
 - `curves` are optional (arcs), matching KiCad's `(arc start mid end)`.
 - `io_pads` / `io_traces` are optional and additive (serde-defaulted): declare
   connector/IC pads and terminal fanout traces only when your pattern routes
-  IO to the controlling IC. In practice you usually should NOT: since kata
-  xa0f the **host** generates the IO fanout itself, pattern-agnostically,
+  IO to the controlling IC. In practice you usually should NOT: the **host**
+  generates the IO fanout itself, pattern-agnostically,
   when called through the opt-in `generate_routing_*_with_io` entry points
   (board-edge connector row strategy, `docs/API.md` §5.3.1/§13.1). Patterns
   stay motor-focused. Pad `size` comes from the DFM rules
@@ -193,7 +193,7 @@ submitted.
 
 At generate time the user's values arrive in `ctx.params.get("num_strands")`;
 the pattern calls `ctx.param("num_strands", 5.0)` to read it with a fallback.
-Any parameter representing a routing length or width is also in millimetres;
+Any parameter representing a routing length or width is also in millimeters;
 angles remain radians or degrees only where the parameter explicitly says so.
 
 ### Python
@@ -240,7 +240,7 @@ next period. Point 0 (the top vertex) is not used as the pole boundary.
 The infinity pattern extrapolates the first and last boundaries from the
 interior median spacing so edge regions remain equal in width for visualization.
 
-### Declaring phase bands (kata hzs2)
+### Declaring phase bands
 
 Patterns that have a clear phase-band layout SHOULD declare it on the result
 (`RoutingResult.phase_bands`): one `PhaseBand` record per `(layer, net)` band
@@ -261,7 +261,7 @@ Declaring is optional: when a pattern declares no bands, the host derives
 them in the dimension sidecar from the ideal phase-band pitch `τ_p/phases`
 and marks them `derived`. Declared bands pass the same strict validator as
 the geometry (finite, in-bounds, non-degenerate extents, valid layer/net)
-and are never sanitised. For the bundled infinity braid the declaration is
+and are never sanitized. For the bundled infinity braid the declaration is
 consistent with its `pole_regions` emission: the centerline is the first
 pole region's center, the extent spans all of the phase's pole regions, and
 the diamonds cover the full board width.
@@ -350,19 +350,19 @@ metadata is calculated by the host after validation.
 
 ## 8. Loading into the app
 
-In the **Routing pattern** panel:
+Open **Routing › Routing source › + Add generator…**:
 
-1. Choose **Native crate plugin** or **Python runner**.
-2. Click **Browse…** to pick the `.dylib`/`.so`/`.dll`/`.py` file.
-3. Optionally set a **Pattern name** (registry id).
-4. Click **Load generator**. The plugin is probed against the current config;
+1. Click **Browse…** to pick the `.dylib`, `.so`, `.dll`, or `.py` file (the
+   file type is detected automatically).
+2. Optionally enter a **Generator name** (registry ID).
+3. Click **Load generator**. The plugin is validated against the current layout;
    if it passes, it is **persisted** into the app's data directory
-   (`app_data/plugins/`) and added to the installed list. If it fails, the
+   (`app_data/plugins/`) and added to the pattern library. If it fails, the
    rejection error is shown.
 
-Installed generators are re-loaded automatically on the next app start
-(`load_installed_plugins`), and can be removed from the **Installed generators**
-list.
+Installed generators reload automatically on the next app start
+(`load_installed_plugins`), and can be removed from **Settings › Pattern
+library**.
 
 ### Directory layout (macOS example)
 

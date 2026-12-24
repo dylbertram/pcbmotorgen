@@ -108,7 +108,7 @@ test("coil pattern library lists bundled generators and the installed set", asyn
   await expect(library).toContainText("Routing › Routing source");
   await expect(library).toContainText("Infinity Braid");
   await expect(library).toContainText("Built-in");
-  await expect(library).toContainText("No user-installed generators.");
+  await expect(library).toContainText("No installed generators.");
   await expect(library.getByRole("button", { name: /^Remove / })).toHaveCount(0);
 });
 

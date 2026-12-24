@@ -19,7 +19,7 @@ export class CadSimplifyTool {
     if (!geometry) return;
     const simplified = simplifyCadLines(geometry);
     const removed = geometry.routing.segments.length - simplified.routing.segments.length;
-    this.notice = removed ? `${removed} line(s) merged.` : "No collinear lines to merge.";
+    this.notice = removed ? `${removed === 1 ? "1 line" : `${removed} lines`} merged.` : "No collinear lines to merge.";
     if (!removed) return;
     this.#before = geometry;
     this.#after = simplified;

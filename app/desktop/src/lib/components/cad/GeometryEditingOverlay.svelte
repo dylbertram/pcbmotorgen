@@ -7,7 +7,7 @@
   import CoilTerminalOverlay from "../winding/CoilTerminalOverlay.svelte";
 
   let { geometry, selection, terminalTool, transform, panX, panY, width, height,
-    worldScale = 1, isVisible, disabled = false, showTerminals = true, markerRightInset = 0, renderTerminals = true }: {
+    worldScale = 1, isVisible, disabled = false, showTerminals = true, markerLeftInset = 0, markerRightInset = 0, renderTerminals = true }: {
     geometry: CadGeometry;
     selection: CadSelectionTool;
     terminalTool?: CoilTerminalTool;
@@ -17,10 +17,11 @@
     isVisible: (coil: string, layer: number) => boolean;
     disabled?: boolean;
     showTerminals?: boolean;
+    markerLeftInset?: number;
     markerRightInset?: number;
     renderTerminals?: boolean;
   } = $props();
 </script>
 
-{#if renderTerminals}<CoilTerminalOverlay {geometry} tool={terminalTool} {transform} {panX} {panY} {width} {height} {worldScale} {isVisible} showMarkers={showTerminals} rightInset={markerRightInset} />{/if}
+{#if renderTerminals}<CoilTerminalOverlay {geometry} tool={terminalTool} {transform} {panX} {panY} {width} {height} {worldScale} {isVisible} showMarkers={showTerminals} leftInset={markerLeftInset} rightInset={markerRightInset} />{/if}
 <CadSelectionOverlay {geometry} tool={selection} {transform} {panX} {panY} {width} {height} {worldScale} {isVisible} disabled={disabled || terminalTool?.active} />

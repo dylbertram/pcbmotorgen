@@ -197,5 +197,5 @@ export function assignCadTerminals(geometry: CadGeometry, coil: string, terminal
 }
 
 export function terminalDescription(terminal: CadTerminal): string {
-  return `L${terminal.layer}, X ${Number(terminal.position.x.toFixed(6))} mm, Y ${Number(terminal.position.y.toFixed(6))} mm`;
+  return `L${terminal.layer + 1}, X ${Number(terminal.position.x.toFixed(6))} mm, Y ${Number(terminal.position.y.toFixed(6))} mm`;
 }

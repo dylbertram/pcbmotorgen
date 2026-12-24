@@ -56,5 +56,5 @@ test("CAD import shares the same via sizing guide and help", async ({ page }) =>
   // The drawing sits under the fields instead of squeezing them.
   expect(graphicBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
   await dialog.getByRole("button", { name: "About via hole size", exact: true }).focus();
-  await expect(page.getByText("The diameter of the drilled hole, excluding", { exact: false })).toBeVisible();
+  await expect(page.getByText("Drilled hole diameter, excluding", { exact: false })).toBeVisible();
 });

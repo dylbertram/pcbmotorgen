@@ -19,6 +19,15 @@ describe("renderInline", () => {
     );
   });
 
+  it("renders bold and italic wrapping inline code without leaking markers", () => {
+    expect(renderInline("a **Rust `cdylib` crate plugin** into **`RoutingResult`**")).toBe(
+      "a <strong>Rust <code>cdylib</code> crate plugin</strong> into <strong><code>RoutingResult</code></strong>",
+    );
+    expect(renderInline("use *the `x` axis* and **`a` + `b`**")).toBe(
+      "use <em>the <code>x</code> axis</em> and <strong><code>a</code> + <code>b</code></strong>",
+    );
+  });
+
   it("never mangles snake_case outside code spans", () => {
     expect(renderInline("the y_min_mm and y_max_mm bounds")).toBe(
       "the y_min_mm and y_max_mm bounds",

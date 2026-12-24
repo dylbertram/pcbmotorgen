@@ -6,8 +6,6 @@
 
   let open = $state(true);
   let activeTabId = $state(GUIDE_TABS[0]?.id ?? "authoring");
-  // Bits parts bind `ref` with a `null` fallback — the binding variables
-  // must not be `undefined` or Svelte rejects it (props_invalid_value).
 
   const activeTab = $derived(
     GUIDE_TABS.find((tab) => tab.id === activeTabId) ?? GUIDE_TABS[0],
@@ -16,8 +14,6 @@
   function selectTab(id: string): void {
     activeTabId = id;
   }
-
-  // The guide panel can scroll while both dialogs keep the page locked.
 </script>
 
 <!-- Escape closes only this topmost dialog: Bits UI tracks dialog layers
@@ -27,7 +23,7 @@
   <div
     role="tablist"
     aria-label="Guide sections"
-    class="flex gap-1 overflow-x-auto border-b border-slate-700 px-3 pt-2"
+    class="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-700 px-3 pt-2"
   >
     {#each GUIDE_TABS as tab (tab.id)}
       <button
@@ -58,32 +54,23 @@
   </div>
   {#snippet footer()}
     <p class="mr-auto text-[11px] text-slate-400" role="note">
-      Bundled at build time from <code>crates/pcbmotorgen-routing/docs</code>, the same documents that define the plugin contract.
+      Matches the app's plugin contract (API version 3).
     </p>
   {/snippet}
 </ModalDialog>
 
 <style>
-  /*
-   * Colors below are the default-Tailwind palette values (the tokens the
-   * rest of the app uses via utility classes), inlined as hex so this block
-   * does not depend on theme() resolution inside a Svelte <style> block.
-   *
-   * Typography for the markdown rendered from the crate docs. The content
-   * is injected with {@html}, so the element selectors are :global — the
-   * container itself stays scoped.
-   */
   .guide-body {
     font-size: 0.8125rem;
     line-height: 1.55;
-    color: #cbd5e1;
+    color: rgb(var(--slate-200));
   }
 
   .guide-body :global(h1),
   .guide-body :global(h2),
   .guide-body :global(h3),
   .guide-body :global(h4) {
-    color: #f1f5f9;
+    color: rgb(var(--slate-100));
     font-weight: 600;
     margin: 1.25rem 0 0.5rem;
     line-height: 1.3;
@@ -97,7 +84,7 @@
   .guide-body :global(h2) {
     font-size: 0.95rem;
     padding-bottom: 0.25rem;
-    border-bottom: 1px solid #334155;
+    border-bottom: 1px solid rgb(var(--slate-700));
   }
 
   .guide-body :global(h3) {
@@ -115,6 +102,10 @@
   .guide-body :global(a) {
     color: #34d399;
     text-decoration: underline;
+  }
+
+  :global([data-theme="light"]) .guide-body :global(a) {
+    color: #047857;
   }
 
   .guide-body :global(ul),
@@ -143,20 +134,21 @@
   .guide-body :global(code) {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
     font-size: 0.75rem;
-    background: #0f172a;
-    border: 1px solid #334155;
+    background: rgb(var(--slate-800));
+    border: 1px solid rgb(var(--slate-700));
     border-radius: 0.25rem;
     padding: 0.05rem 0.3rem;
-    color: #e2e8f0;
+    color: rgb(var(--slate-100));
   }
 
   .guide-body :global(pre) {
     margin: 0.75rem 0;
     padding: 0.75rem 0.9rem;
-    background: #0f172a;
-    border: 1px solid #334155;
+    background: rgb(var(--slate-800) / 0.55);
+    border: 1px solid rgb(var(--slate-700));
     border-radius: 0.375rem;
     overflow-x: auto;
+    color: rgb(var(--slate-100));
   }
 
   .guide-body :global(pre code) {
@@ -165,10 +157,11 @@
     padding: 0;
     font-size: 0.72rem;
     line-height: 1.5;
+    color: inherit;
   }
 
   .guide-body :global(.md-link-ref) {
-    color: #94a3b8;
+    color: rgb(var(--slate-300));
   }
 
   .guide-body :global(blockquote) {
@@ -184,6 +177,10 @@
     color: #fde68a;
   }
 
+  :global([data-theme="light"]) .guide-body :global(blockquote p) {
+    color: #92400e;
+  }
+
   .guide-body :global(table) {
     width: 100%;
     margin: 0.75rem 0;
@@ -195,21 +192,21 @@
 
   .guide-body :global(th),
   .guide-body :global(td) {
-    border: 1px solid #334155;
+    border: 1px solid rgb(var(--slate-700));
     padding: 0.3rem 0.55rem;
     text-align: left;
     vertical-align: top;
   }
 
   .guide-body :global(th) {
-    background: #0f172a;
-    color: #f1f5f9;
+    background: rgb(var(--slate-800));
+    color: rgb(var(--slate-100));
     font-weight: 600;
   }
 
   .guide-body :global(hr) {
     margin: 1rem 0;
     border: none;
-    border-top: 1px solid #334155;
+    border-top: 1px solid rgb(var(--slate-700));
   }
 </style>

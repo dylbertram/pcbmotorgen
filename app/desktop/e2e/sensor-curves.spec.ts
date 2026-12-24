@@ -113,7 +113,7 @@ test(`CAD import retains spline-only geometry in its preview and the ${kind} des
   const dialog = page.getByRole("dialog", { name: "Import CAD", exact: true });
   await dialog.getByRole("button", { name: "Choose DXF…" }).click();
   await expect(dialog.locator('path[d*=" C "]')).toHaveCount(1);
-  await dialog.getByRole("button", { name: "Open with this geometry" }).click();
+  await dialog.getByRole("button", { name: "Use this geometry" }).click();
   await expect(dialog).toBeHidden();
   if (kind === "sensor") {
     await expect(page.getByTestId("coil-top")).toHaveAttribute("data-segments", "1");

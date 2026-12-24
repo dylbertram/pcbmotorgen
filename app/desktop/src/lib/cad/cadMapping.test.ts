@@ -72,7 +72,7 @@ describe("imported motor mapping", () => {
     const problems = cadMappingProblems(g, 2, 0.127).join(" ");
     expect(problems).toContain("0.127");
     expect(problems).toContain("phase B");
-    expect(problems).toContain("Via 1 refers to missing layer 3");
+    expect(problems).toContain("Via 1 refers to missing layer 4");
   });
   it.each([[0, 3], [3, 0], [1, 3], [0, 2]])("accepts a barrel spanning %i to %i with two inner landings", (from, to) => {
     const g = innerLayerConnection();

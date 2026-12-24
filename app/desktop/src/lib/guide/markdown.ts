@@ -74,21 +74,15 @@ function formatEscaped(escaped: string): string {
 /**
  * Render the inline markdown subset of `text` to HTML.
  *
- * Single left-to-right scan: whichever inline token (code span or link)
- * starts earliest wins. That ordering makes `` [`f.md`](./f.md) `` a link
- * whose label renders its own code span, and `` `[x](y)` `` a pure code
- * span — both appear in the bundled docs.
+ * Inline tokens (links and code spans) are first replaced with opaque
+ * placeholders so bold/italic spans can wrap across inline code (for example
+ * `**Rust \`cdylib\` crate plugin**` or `**\`RoutingResult\`**`) without
+ * leaking raw `**` markers.
  */
 export function renderInline(text: string): string {
-  let out = "";
-  let plainStart = 0;
+  const tokens: string[] = [];
+  let tokenized = "";
   let i = 0;
-
-  const pushPlain = (end: number): void => {
-    if (end > plainStart) {
-      out += formatEscaped(escapeText(text.slice(plainStart, end)));
-    }
-  };
 
   while (i < text.length) {
     LINK_RE.lastIndex = i;
@@ -100,34 +94,37 @@ export function renderInline(text: string): string {
     const codeHere = codeMatch !== null && codeMatch.index === i ? codeMatch : null;
 
     if (linkHere === null && codeHere === null) {
-      i += 1; // plain character; the run is flushed at the next token
+      tokenized += text[i];
+      i += 1;
       continue;
     }
 
-    pushPlain(i);
+    let html = "";
     if (linkHere !== null) {
       const href = linkHere[2];
       const label = linkHere[1];
       if (SAFE_HREF_RE.test(href)) {
-        out +=
+        html =
           `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">` +
           `${renderInline(label)}</a>`;
       } else {
         // Relative repo link (e.g. `./routing-pattern-handoff.md`): inert.
         // Strip the label's code-span backticks for a clean path display.
         const bare = label.replace(/^`([\s\S]*)`$/, "$1");
-        out += `<code class="md-link-ref">${escapeText(bare)}</code>`;
+        html = `<code class="md-link-ref">${escapeText(bare)}</code>`;
       }
       i += linkHere[0].length;
     } else if (codeHere !== null) {
-      out += `<code>${escapeText(codeHere[1])}</code>`;
+      html = `<code>${escapeText(codeHere[1])}</code>`;
       i += codeHere[0].length;
     }
-    plainStart = i;
+    const slot = tokens.length;
+    tokens.push(html);
+    tokenized += `\u0000${slot}\u0000`;
   }
 
-  pushPlain(text.length);
-  return out;
+  const formatted = formatEscaped(escapeText(tokenized));
+  return formatted.replace(/\u0000(\d+)\u0000/g, (_m, idx: string) => tokens[Number(idx)] ?? "");
 }
 
 // ---------------------------------------------------------------------------

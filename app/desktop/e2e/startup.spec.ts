@@ -40,8 +40,8 @@ test("CAD import is tied to the active file type and cancel preserves settings",
   await page.getByRole("button", { name: "Routing source", exact: true }).click();
   await page.getByRole("option", { name: "Import DXF…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import CAD", exact: true });
-  await expect(dialog.getByLabel("Coil type")).toHaveValue("motor");
-  await expect(dialog.getByLabel("Coil type")).toBeDisabled();
+  await expect(dialog.getByLabel("Coil type", { exact: true })).toHaveValue("motor");
+  await expect(dialog.getByLabel("Coil type", { exact: true })).toBeDisabled();
   const traceWidth = dialog.getByLabel("Trace width (mm)");
   const originalWidth = await traceWidth.inputValue();
   await traceWidth.fill("0.321");

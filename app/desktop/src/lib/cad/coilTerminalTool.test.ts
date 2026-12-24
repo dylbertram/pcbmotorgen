@@ -28,7 +28,7 @@ describe("CoilTerminalTool", () => {
     tool.autoSelect();
     expect(tool.step).toBe("review");
     expect(tool.input).toEqual(manual.output);
-    expect(tool.notice).toContain("Automatic ends found");
+    expect(tool.notice).toContain("Inferred ends for");
     expect(onChange).not.toHaveBeenCalled();
     tool.cancel();
     expect(getGeometry()).toBe(saved);

@@ -69,7 +69,7 @@
     if (e.key === "Enter" && traces[focusedIndex]) { e.preventDefault(); tool.pickTrace(traces[focusedIndex].id, traces, e.shiftKey); }
   }}>
   <span id={`${uid}-help`} class="sr-only">Click a segment or drag a box to select. Drag right for contained selection, left for crossing selection. Two fingers pan and three-finger pinch zooms. Use arrow keys and Enter for keyboard selection. Shift adds. Escape clears selection.</span>
-  {#each traces as trace, i (trace.id)}<span role="option" id={`${uid}-${i}`} aria-selected={selectedIds.has(trace.id)} class="sr-only">Segment {i + 1}, coil {trace.net}, layer {trace.layer}</span>{/each}
+  {#each traces as trace, i (trace.id)}<span role="option" id={`${uid}-${i}`} aria-selected={selectedIds.has(trace.id)} class="sr-only">Segment {i + 1}, coil {trace.net}, layer {trace.layer + 1}</span>{/each}
   <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" class="pointer-events-none block h-full w-full" aria-hidden="true">
   <g transform={`matrix(${scale} 0 0 ${-scale} ${transform.tx + panX} ${transform.ty + panY})`}>
     {#each traces.filter((t) => selectedIds.has(t.id)) as trace (trace.id)}

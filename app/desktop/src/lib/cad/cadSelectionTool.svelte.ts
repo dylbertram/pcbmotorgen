@@ -51,7 +51,7 @@ export class CadSelectionTool {
     this.before = geometry;
     this.after = reassignTraces(geometry, this.selected, net.trim() || undefined, layerIndex);
     this.#options.onChange(this.after);
-    this.notice = "Assignment updated. Check coil terminals before export.";
+    this.notice = "Assignment updated. Recheck coil ends before export.";
   }
   undo = () => {
     if (!this.before || this.#options.getGeometry() !== this.after) return;

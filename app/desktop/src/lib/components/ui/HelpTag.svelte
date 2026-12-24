@@ -18,6 +18,8 @@
     imageAlt?: string;
     label?: string;
     equation?: string;
+    /** Wider popover for side-by-side diagrams. */
+    wide?: boolean;
     /** Rich tooltip body, e.g. symbols like τ<sub>p</sub>. */
     children?: Snippet;
   }
@@ -29,6 +31,7 @@
     label = "More information",
     children,
     equation,
+    wide = false,
   }: HelpTagProps = $props();
   let open = $state(false);
 </script>
@@ -60,7 +63,7 @@
         side="top"
         sideOffset={6}
         collisionPadding={8}
-        class="z-[100] w-72 max-w-[calc(100vw-1rem)] rounded-md border border-slate-600 bg-slate-900 px-3 py-2.5 text-left text-xs font-normal leading-relaxed text-slate-200 shadow-lg shadow-black/40"
+        class={["z-[100] max-w-[calc(100vw-1rem)] rounded-md border border-slate-600 bg-slate-900 px-3 py-2.5 text-left text-xs font-normal leading-relaxed text-slate-200 shadow-lg shadow-black/40", wide ? "w-96" : "w-72"]}
       >
         {#if children}
           {@render children()}

@@ -30,11 +30,8 @@ function workedExampleHtml(): string {
   const md = [
     "# Worked example — reference Python runner",
     "",
-    "The reference runner below is bundled verbatim from",
-    "`crates/pcbmotorgen-export/scripts/pattern_runners/example_runner.py`.",
-    "It is a fully valid, minimal plugin: copy it and grow your generator",
-    "from there. Note the two modes — the strict stdin → stdout",
-    "`RoutingResult` contract, and the optional `--metadata` block.",
+    "Minimal working Python plugin. Copy it as a starting point. It implements",
+    "both modes: stdin → stdout `RoutingResult` JSON and optional `--metadata` JSON.",
     "",
     "```python",
     exampleRunnerPy.replace(/\s+$/, ""),

@@ -96,7 +96,7 @@
     ? "Delta: the three windings join end to end in a ring round the magnet, and each joint takes one lead."
     : "Star: one end of each winding meets at a neutral, and the free ends take the leads."}
 >
-  <rect width={W} height={H} rx="6" fill="#fff" />
+  <rect x="0.5" y="0.5" width={W - 1} height={H - 1} rx="6" fill="#fff" stroke="#cbd5e1" stroke-width="1" />
 
   <!-- rail -->
   <path d={`M ${RAIL_X} 8 V ${H - 6}`} stroke={INK} stroke-width="1.2" fill="none" />

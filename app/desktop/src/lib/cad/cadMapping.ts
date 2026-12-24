@@ -18,7 +18,7 @@ export function cadMappingProblems(g: CadGeometry, phases: number, minimumWidth:
   const missingEnds = new Set(coilsMissingEnds(g));
   if (!coils.length) problems.push("Imported geometry has no copper.");
   for (const coil of coils) {
-    if (!labels.includes(phaseOf(g, coil) ?? "")) problems.push(`Assign a configured motor phase to coil '${coil}'.`);
+    if (!labels.includes(phaseOf(g, coil) ?? "")) problems.push(`Assign a motor phase to coil '${coil}'.`);
     if (!g.coil_terminals?.[coil] || missingEnds.has(coil)) problems.push(`Select driver and opposite ends for coil '${coil}'.`);
   }
   for (const label of labels) {
@@ -31,7 +31,7 @@ export function cadMappingProblems(g: CadGeometry, phases: number, minimumWidth:
   ];
   for (const s of endpoints) {
     if (!Number.isInteger(s.layer) || s.layer < 0 || s.layer >= g.layer_z_mm.length)
-      problems.push(`Coil '${s.net}' refers to missing layer ${s.layer}.`);
+      problems.push(`Coil '${s.net}' refers to missing layer ${s.layer + 1}.`);
   }
   const traceEnds = new PointIndex<{ x: number; y: number; layer: number }>(VIA_REACH_MM);
   for (const { net, layer, points } of endpoints) {
@@ -41,7 +41,7 @@ export function cadMappingProblems(g: CadGeometry, phases: number, minimumWidth:
     if (v.from_layer === v.to_layer) problems.push(`Via ${i + 1} must connect distinct copper layers.`);
     for (const layer of [v.from_layer, v.to_layer]) {
       if (!Number.isInteger(layer) || layer < 0 || layer >= g.layer_z_mm.length)
-        problems.push(`Via ${i + 1} refers to missing layer ${layer}.`);
+        problems.push(`Via ${i + 1} refers to missing layer ${layer + 1}.`);
     }
     // A through-hole barrel may join inner layers with unused outer stubs.
     const lo = Math.min(v.from_layer, v.to_layer);

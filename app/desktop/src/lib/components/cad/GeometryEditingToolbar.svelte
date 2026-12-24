@@ -39,7 +39,7 @@
   let status = $derived(
     error
       || (selection.mode === "chain" || selection.selected.length
-        ? selection.notice || (selection.mode === "chain" ? "Choose the first segment." : "Right-click to change coil or layer, or choose a destination in Layers.")
+        ? selection.notice || (selection.mode === "chain" ? "Choose the first segment." : "Right-click or use Actions to change coil or layer.")
         : "")
       || simplifyNotice
       || terminalTool?.notice
@@ -86,8 +86,9 @@
   <div class="flex flex-wrap items-center gap-2 border-b border-slate-700 {borderless ? 'bg-slate-900 px-3 py-1.5' : 'border-t p-2'}">
   {#if geometry}
     <CadSelectionToolbar tool={selection} {geometry} disabled={disabled || !!spatialMeasure} onActivate={activateSelection} />
+    <span class="h-4 w-px bg-slate-700" aria-hidden="true"></span>
   {:else if onPrepareGeometry}
-    <Button class="h-8" onclick={prepare} disabled={disabled || preparing || !!spatialMeasure} title={spatialMeasure ? "Switch to Top-down to edit segments" : "Create editable geometry to select and reassign segments. Edits stop following the routing settings."}>{preparing ? "Preparing segments…" : "Edit segments"}</Button>
+    <Button class="h-8" onclick={prepare} disabled={disabled || preparing || !!spatialMeasure} title={spatialMeasure ? "Switch to Top-down to edit segments" : "Convert to editable segments. Edited geometry no longer updates from Routing settings."}>{preparing ? "Preparing segments…" : "Edit segments"}</Button>
   {/if}
   {#if spatialMeasure}
     <PreviewMeasureToolbar measure={spatialMeasure} {disabled} spatial distanceMm={spatialMeasure.distanceMm} onToggle={() => { if (zoomWindow) onToggleZoomWindow?.(); selection.setMode("pan"); terminalTool?.cancel(); measure.mode = false; spatialMeasure?.toggleMode(); }} />
@@ -95,7 +96,7 @@
     <PreviewMeasureToolbar {measure} {disabled} onToggle={() => { if (zoomWindow) onToggleZoomWindow?.(); selection.setMode("pan"); terminalTool?.cancel(); measure.toggleMode(); }} />
   {/if}
   {#if onSimplify}
-    <IconButton size="lg" outlined label="Simplify lines" onclick={() => { selection.clear(); selection.setMode("pan"); onSimplify?.(); }} disabled={disabled || terminalTool?.active || !!spatialMeasure} title="Simplify lines: merge collinear lines in saved and exported geometry."><GitMerge size={16} aria-hidden="true" /></IconButton>
+    <IconButton size="lg" outlined label="Simplify lines" onclick={() => { selection.clear(); selection.setMode("pan"); onSimplify?.(); }} disabled={disabled || terminalTool?.active || !!spatialMeasure} title="Merge touching collinear lines (updates saved and exported geometry)."><GitMerge size={16} aria-hidden="true" /></IconButton>
     {#if onUndoSimplify}<IconButton size="lg" outlined label="Undo simplify" onclick={() => { selection.clear(); onUndoSimplify?.(); }} disabled={disabled || terminalTool?.active || !!spatialMeasure} title="Undo line simplification."><Undo2 size={16} aria-hidden="true" /></IconButton>{/if}
   {/if}
   {#if borderless}

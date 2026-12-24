@@ -113,8 +113,12 @@ test.describe("plugin authoring guide @interaction @desktop", () => {
 
     // Verbatim headings from routing-pattern-authoring.md — proves the body
     // is the bundled doc, not a stub (and that no runtime fetch is needed).
+    const tablist = guide.getByRole("tablist", { name: "Guide sections" });
+    const tablistBox = (await tablist.boundingBox())!;
+    expect(tablistBox.height).toBeGreaterThanOrEqual(28);
     await expect(guide).toContainText("The contract in one paragraph");
     await expect(guide).toContainText("Authoring a Rust cdylib plugin");
+    await expect(guide.getByRole("tabpanel")).not.toContainText("**");
 
     // Landed features must be documented (we8r layer ranges + multiple_of,
     // hzs2 phase bands, htcq IO elements) — no "coming soon" placeholders.

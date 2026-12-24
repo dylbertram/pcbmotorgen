@@ -53,8 +53,8 @@ for (const mobile of [false, true]) {
     await expect(position).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("slider", { name: "Preview layer", exact: true })).toHaveCount(0);
     await panel.getByRole("button", { name: "Auto-select ends", exact: true }).click();
-    await expect(panel.getByRole("button", { name: "Apply terminals", exact: true })).toBeEnabled();
-    await expect(panel).toContainText("Automatic ends found for A");
+    await expect(panel.getByRole("button", { name: "Apply ends", exact: true })).toBeEnabled();
+    await expect(panel).toContainText("Inferred ends for A");
     await expect(position).toHaveAttribute("aria-pressed", "true");
     await expect(panel.getByLabel("Generator winding connection")).toHaveText("Star (wye)");
     await layers.click();
@@ -83,7 +83,7 @@ test("frozen copper retains its editable winding selector", async ({ page }) => 
   await page.getByRole("button", { name: "Set coil terminals", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Coil terminals", exact: true });
   await panel.getByRole("button", { name: "Auto-select ends", exact: true }).click();
-  await panel.getByRole("button", { name: "Apply terminals", exact: true }).click();
+  await panel.getByRole("button", { name: "Apply ends", exact: true }).click();
   const connection = panel.getByRole("combobox", { name: "Winding connection", exact: true });
   await expect(connection).toHaveValue("star");
   await connection.selectOption("delta");
@@ -113,7 +113,7 @@ test("opening the calculator leaves an uploaded winding's connection editable in
   await page.getByRole("button", { name: "Set coil terminals", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Coil terminals", exact: true });
   await panel.getByRole("button", { name: "Auto-select ends", exact: true }).click();
-  await panel.getByRole("button", { name: "Apply terminals", exact: true }).click();
+  await panel.getByRole("button", { name: "Apply ends", exact: true }).click();
   await panel.getByRole("combobox", { name: "Winding connection", exact: true }).selectOption("delta");
   await panel.getByRole("button", { name: "Close terminals panel", exact: true }).click();
   const dock = page.getByRole("region", { name: "Simulation results", exact: true });
@@ -133,7 +133,7 @@ test("failed automatic inference leaves generated copper live and offers manual 
   // The browser's ordinary mock is disconnected, unlike the native fixtures.
   await panel.getByRole("button", { name: "Auto-select ends", exact: true }).click();
   await expect(panel.getByRole("alert")).toContainText("Select them manually");
-  await expect(panel.getByRole("button", { name: "Apply terminals", exact: true })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Apply ends", exact: true })).toBeDisabled();
   await expect(panel.getByLabel("Generator winding connection")).toHaveText("Star (wye)");
   await expect(panel.getByRole("button", { name: "Select driver end for coil A", exact: true })).toBeEnabled();
 });

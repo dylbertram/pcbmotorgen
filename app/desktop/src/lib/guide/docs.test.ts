@@ -32,7 +32,7 @@ describe("bundled guide docs (single source of truth)", () => {
   });
 
   it("authoring guide covers the contract & units (mm, x = travel, y = width)", () => {
-    expect(GUIDE_SOURCES.authoringGuideMd).toContain("millimetres");
+    expect(GUIDE_SOURCES.authoringGuideMd).toContain("millimeters");
     expect(GUIDE_SOURCES.authoringGuideMd).toContain("x = travel axis, y = across width");
     expect(GUIDE_SOURCES.authoringGuideMd).toContain("`0 .. num_layers-1`");
   });
