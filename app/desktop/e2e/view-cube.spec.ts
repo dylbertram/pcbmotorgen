@@ -127,16 +127,47 @@ test("keyboard navigation reaches all 7 views with real buttons, focus and aria-
     ["3D", "iso", "view:3d"],
   ];
 
-  // Focus & activate every view via keyboard (including occluded opposite faces).
+  // Focus & activate every view via keyboard (including chevrons & occluded opposite faces):
+  // focus must remain on the activated button (never drop to BODY), and face buttons must show
+  // the unclipped SVG focus ring.
   for (const [label, mode, menuId] of views) {
     const btn = cube.getByRole("button", { name: label, exact: true });
     await btn.focus();
     await expect(btn).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(btn).toHaveAttribute("aria-pressed", "true");
+    await expect(btn).toBeFocused();
     await expect(workspace.getByTestId(`coil-${mode}`)).toBeVisible();
     await expect.poll(() => viewMenuChecked(page, menuId)).toBe(true);
+    if (mode !== "iso") {
+      await expect(cube.locator(`[data-focused-face="${mode}"]`)).toHaveCount(1);
+    }
   }
+
+  // Tabbing onto a 3D angled face renders the unclipped SVG focus ring above adjacent faces.
+  await cube.getByRole("button", { name: "3D", exact: true }).focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(cube.getByRole("button", { name: "Right", exact: true })).toBeFocused();
+  await expect(cube.locator('[data-focused-face="right"]')).toHaveCount(1);
+
+  // From Top-down, Tab through a chevron (Front) and occluded opposite face (Bottom), press Enter,
+  // and verify focus remains on the activated button with the SVG focus ring visible.
+  await cube.getByRole("button", { name: "Top-down", exact: true }).click();
+  await cube.getByRole("button", { name: "Top-down", exact: true }).focus();
+  await page.keyboard.press("Tab"); // Bottom (occluded in Top-down)
+  const bottomBtn = cube.getByRole("button", { name: "Bottom", exact: true });
+  await expect(bottomBtn).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(bottomBtn).toBeFocused();
+  await expect(bottomBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(cube.locator('[data-focused-face="bottom"]')).toHaveCount(1);
+  await page.keyboard.press("Tab"); // Front (chevron in Bottom)
+  const frontBtn = cube.getByRole("button", { name: "Front", exact: true });
+  await expect(frontBtn).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(frontBtn).toBeFocused();
+  await expect(frontBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(cube.locator('[data-focused-face="front"]')).toHaveCount(1);
 
   // Native View menu actions update the cube back cleanly.
   await nativeViewAction(page, "view:bottom");

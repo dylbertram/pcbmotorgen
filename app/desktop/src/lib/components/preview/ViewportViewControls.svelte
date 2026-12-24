@@ -3,6 +3,7 @@
   import type { CoilPreviewViewState } from "../../preview/coilPreviewViewState.svelte";
   import {
     DEFAULT_ISO_DIRECTION,
+    VIEW_FACES,
     projectViewCube,
     type AxisCamera,
     type OrthoView,
@@ -23,8 +24,11 @@
 
   const cubeSize = $derived(compact ? 72 : 88);
   const projection = $derived(projectViewCube(view.viewMode, camera, cubeSize));
+  const faceById = $derived(new Map(projection.faces.map((face) => [face.id, face])));
+  const chevronById = $derived(new Map(projection.chevrons.map((chevron) => [chevron.id, chevron])));
 
   let hoveredFace = $state<OrthoView | null>(null);
+  let focusedFace = $state<OrthoView | null>(null);
   let hoveredCorner = $state<string | null>(null);
   let dragging = $state(false);
   let suppressClick = false;
@@ -77,6 +81,7 @@
       suppressClick = true;
       dragging = true;
       hoveredFace = null;
+      focusedFace = null;
       hoveredCorner = null;
       if (view.viewMode !== "iso") view.startOrbitFromCurrent();
     }
@@ -96,6 +101,24 @@
     endDrag();
     if (clearSuppressTimer) clearTimeout(clearSuppressTimer);
   });
+
+  function handleFaceFocus(id: OrthoView, event: FocusEvent & { currentTarget: HTMLButtonElement }): void {
+    hoveredFace = id;
+    if (event.currentTarget.matches(":focus-visible")) {
+      focusedFace = id;
+    }
+  }
+
+  function handleFaceBlur(id: OrthoView): void {
+    if (hoveredFace === id) hoveredFace = null;
+    if (focusedFace === id) focusedFace = null;
+  }
+
+  function handleFaceKeyDown(id: OrthoView, event: KeyboardEvent & { currentTarget: HTMLButtonElement }): void {
+    if (event.currentTarget.matches(":focus-visible")) {
+      focusedFace = id;
+    }
+  }
 
   function chooseFace(id: OrthoView): void {
     if (suppressClick) return;
@@ -188,43 +211,39 @@
           rx="1.5"
         />
       {/each}
+
+      {#if focusedFace}
+        {@const focused = faceById.get(focusedFace)}
+        {#if focused}
+          <g class="cube-focus-ring" data-focused-face={focused.id}>
+            <polygon class="cube-focus-halo" points={focused.points} />
+            <polygon class="cube-focus-stroke" points={focused.points} />
+          </g>
+        {/if}
+      {/if}
     </svg>
 
-    {#each projection.faces as face (face.id)}
+    {#each VIEW_FACES as meta (meta.id)}
+      {@const face = faceById.get(meta.id)}
+      {@const chevron = !face ? chevronById.get(meta.id) : undefined}
       <button
         type="button"
-        class="hit-face"
-        aria-label={face.label}
-        aria-pressed={view.viewMode === face.id}
-        title={`${face.label} view`}
-        style:left={`${face.box.left}px`}
-        style:top={`${face.box.top}px`}
-        style:width={`${face.box.width}px`}
-        style:height={`${face.box.height}px`}
-        style:clip-path={face.clipPath}
-        onmouseenter={() => (hoveredFace = face.id)}
-        onmouseleave={() => { if (hoveredFace === face.id) hoveredFace = null; }}
-        onfocus={() => (hoveredFace = face.id)}
-        onblur={() => { if (hoveredFace === face.id) hoveredFace = null; }}
-        onclick={() => chooseFace(face.id)}
-      ></button>
-    {/each}
-
-    {#each projection.chevrons as chevron (chevron.id)}
-      <button
-        type="button"
-        class="hit-chevron"
-        aria-label={chevron.label}
-        aria-pressed={view.viewMode === chevron.id}
-        title={`${chevron.label} view`}
-        style:left={`${chevron.x - 9}px`}
-        style:top={`${chevron.y - 9}px`}
-        onmouseenter={() => (hoveredFace = chevron.id)}
-        onmouseleave={() => { if (hoveredFace === chevron.id) hoveredFace = null; }}
-        onfocus={() => (hoveredFace = chevron.id)}
-        onblur={() => { if (hoveredFace === chevron.id) hoveredFace = null; }}
-        onclick={() => chooseFace(chevron.id)}
-      ></button>
+        class={face ? "hit-face" : chevron ? "hit-chevron" : "occluded-chip"}
+        aria-label={meta.label}
+        aria-pressed={view.viewMode === meta.id}
+        title={`${meta.label} view`}
+        style:left={face ? `${face.box.left}px` : chevron ? `${chevron.x - 9}px` : undefined}
+        style:top={face ? `${face.box.top}px` : chevron ? `${chevron.y - 9}px` : undefined}
+        style:width={face ? `${face.box.width}px` : undefined}
+        style:height={face ? `${face.box.height}px` : undefined}
+        style:clip-path={face ? face.clipPath : undefined}
+        onmouseenter={() => { if (face || chevron) hoveredFace = meta.id; }}
+        onmouseleave={() => { if (hoveredFace === meta.id) hoveredFace = null; }}
+        onfocus={(event) => handleFaceFocus(meta.id, event)}
+        onblur={() => handleFaceBlur(meta.id)}
+        onkeydown={(event) => handleFaceKeyDown(meta.id, event)}
+        onclick={() => chooseFace(meta.id)}
+      >{!face && !chevron ? meta.shortLabel : ""}</button>
     {/each}
 
     {#each projection.corners as corner (corner.id)}
@@ -251,20 +270,6 @@
     title={view.viewMode === "iso" ? "Reset angled 3D view" : "Switch to angled 3D view"}
     onclick={choose3d}
   >3D</button>
-
-  {#if projection.occludedFaces.length > 0}
-    <div class="occluded-views">
-      {#each projection.occludedFaces as face (face.id)}
-        <button
-          type="button"
-          class="occluded-chip"
-          aria-label={face.label}
-          aria-pressed={view.viewMode === face.id}
-          onclick={() => chooseFace(face.id)}
-        >{face.shortLabel}</button>
-      {/each}
-    </div>
-  {/if}
 </div>
 
 <style>
@@ -285,6 +290,8 @@
     --cube-chevron-hover: #34d399;
     --cube-corner: rgb(var(--slate-500) / 0.75);
     --cube-corner-hover: #34d399;
+    --cube-focus-halo: rgb(2 6 23 / 0.95);
+    --cube-focus-stroke: #34d399;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -312,6 +319,8 @@
     --cube-chevron-hover: #047857;
     --cube-corner: rgb(100 116 139 / 0.7);
     --cube-corner-hover: #047857;
+    --cube-focus-halo: rgb(255 255 255 / 0.96);
+    --cube-focus-stroke: #059669;
   }
 
   .cube-stage {
@@ -381,6 +390,22 @@
     fill: var(--cube-corner-hover);
   }
 
+  .cube-focus-ring {
+    pointer-events: none;
+  }
+  .cube-focus-halo {
+    fill: none;
+    stroke: var(--cube-focus-halo);
+    stroke-width: 5;
+    stroke-linejoin: round;
+  }
+  .cube-focus-stroke {
+    fill: none;
+    stroke: var(--cube-focus-stroke);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+  }
+
   .axis-group {
     fill: currentColor;
     stroke: currentColor;
@@ -426,7 +451,9 @@
     height: 14px;
     border-radius: 9999px;
   }
-  .hit-face:focus-visible,
+  .hit-face:focus-visible {
+    outline: none;
+  }
   .hit-chevron:focus-visible,
   .hit-corner:focus-visible {
     outline: 2px solid #10b981;
@@ -465,13 +492,6 @@
     outline-offset: 1px;
   }
 
-  .occluded-views {
-    position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 2px;
-  }
   .occluded-chip {
     pointer-events: auto;
     position: absolute;
@@ -485,7 +505,10 @@
     border: 0;
   }
   .occluded-chip:focus-visible {
-    position: static;
+    position: absolute;
+    top: calc(var(--cube-size) + 28px);
+    left: 50%;
+    transform: translateX(-50%);
     width: auto;
     height: auto;
     margin: 0;
@@ -494,7 +517,7 @@
     clip: auto;
     border-radius: 4px;
     border: 1px solid var(--cube-stroke-active);
-    background: rgb(var(--slate-900) / 0.96);
+    background: var(--cube-face-0);
     color: var(--cube-text);
     font: 600 10.5px/1.3 var(--font-sans, sans-serif);
     outline: 2px solid #10b981;
