@@ -515,7 +515,9 @@ for (const source of ["pm", "coils", "coils-and-pm"] as const) {
     if (source === "coils-and-pm") await magnets.check();
     if (source === "coils") await magnets.uncheck();
     await expect(viewer).toHaveAttribute("data-field-samples", /^[1-9]\d*$/);
-    const frame = () => viewer.getAttribute("data-camera");
+    // Nanometre precision: the last floating-point digit is rounding, not motion.
+    const frame = async () => JSON.stringify(JSON.parse((await viewer.getAttribute("data-camera"))!),
+      (_, value) => typeof value === "number" ? Number(value.toFixed(9)) : value);
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
     await page.waitForTimeout(500);
     const camera = await frame(), calls = await page.evaluate(() => (window as any).vizCalls.length);
