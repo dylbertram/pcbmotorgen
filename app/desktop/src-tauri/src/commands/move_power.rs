@@ -109,7 +109,7 @@ fn calculate(
         return Err("Move power calculation cancelled".into());
     }
     validate_star(&config, cad_geometry.as_ref())?;
-    let core = config.to_core();
+    let core = config.to_core_for(cad_geometry.as_ref());
     core.validate_for_move().map_err(|e| e.to_string())?;
     let (routing, sim, hints) = if let Some(cad) = &cad_geometry {
         let board = super::cad_source::CadBoard::new(cad, &core)?;

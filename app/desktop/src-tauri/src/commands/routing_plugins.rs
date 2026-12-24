@@ -273,7 +273,7 @@ pub async fn check_coil_interference(
     config: LinearMotorConfigIpc,
     cad_geometry: Option<pcbmotorgen_export::cad_dxf::CadGeometry>,
 ) -> Result<Vec<InterferenceViolationIpc>, String> {
-    let core = config.to_core();
+    let core = config.to_core_for(cad_geometry.as_ref());
     tauri::async_runtime::spawn_blocking(move || {
         let (result, rules) = match cad_geometry.as_ref() {
             // Imported copper is checked as drawn. Before every coil has a

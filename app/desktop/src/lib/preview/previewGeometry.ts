@@ -109,21 +109,24 @@ export function traceExtentMetres(coils: CoilPathDto | null): [number, number] |
 export interface TraceMeasure {
   /** First→last X span of the routed traces. */
   traceLengthMm: number;
+  /** Y span of all copper, leads included. */
+  traceWidthMm: number;
   /** Domain-frame X where the traces begin. */
   traceStartMm: number;
 }
 
 /**
  * Measure what the routing backend ACTUALLY returned: the trace X extent.
- * The braid floors whole periods, so the measured span is intentionally
- * shorter than the nominal domain (the active area, which IS the routing
- * domain) by up to one period — previews and readouts must use THIS, not
- * the configured numbers. Null when no payload exists.
+ * The braid adds whole periods until it covers the requested length, so the
+ * measured span can be longer than requested — previews and readouts must
+ * use THIS, not the configured numbers. Null when no payload exists.
  */
 export function measureTrace(coils: CoilPathDto | null): TraceMeasure | null {
   const span = traceExtentMetres(coils);
   if (!span) return null;
+  const box = computeFootprintBox(coils);
   return {
+    traceWidthMm: (box.maxY - box.minY) * 1000,
     traceLengthMm: (span[1] - span[0]) * 1000,
     traceStartMm: span[0] * 1000,
   };

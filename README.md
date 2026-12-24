@@ -61,7 +61,9 @@ plugins and the optional DC solver worker need a Python environment.
 
 1. Choose **New coil file → Motor coil**. Start with **Infinity Braid** or
    pick another routing pattern.
-2. Set the copper layer count, travel and active area. Drag the position
+2. Set the copper layer count and the travel you need. The board length and
+   width are results: the winding grows until it covers that travel, and the
+   traces are 1.5 × the magnet width unless you set a width. Drag the position
    slider from one end of travel to the other. Check where the magnets sit
    relative to the winding at both ends.
 3. In **Move & power**, enter the start and end positions in millimetres and

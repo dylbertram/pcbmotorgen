@@ -136,7 +136,14 @@ pub struct ProjectConfigStateIpc {
 
     // --- Active area (mm) ---
     pub desired_travel_mm: f64,
+    /// Width of the active traces. The calculated value while
+    /// `active_area_width_auto` is set, so older app versions can read it.
+    #[serde(default = "legacy_active_area_width_mm")]
     pub active_area_width_mm: f64,
+    /// Calculate the width from the magnets. Files saved before it existed
+    /// keep the width that was typed in.
+    #[serde(default)]
+    pub active_area_width_auto: bool,
 
     // --- Multi-strand ---
     pub strands_per_phase: u32,
@@ -217,6 +224,11 @@ pub struct ProjectConfigStateIpc {
     pub backplane: Option<pcbmotorgen_simulation::backplane::BackplaneStack>,
 }
 
+/// Width of files that carry none.
+fn legacy_active_area_width_mm() -> f64 {
+    20.0
+}
+
 /// Deserialization defaults preserve legacy inputs. New frontend designs use
 /// automatic magnet mass; legacy artifacts without a mass basis keep their
 /// saved carriage mass, with 15 g retained only as the missing-field fallback.
@@ -226,7 +238,8 @@ impl Default for ProjectConfigStateIpc {
         Self {
             topology: "linear".to_string(),
             desired_travel_mm: 75.0,
-            active_area_width_mm: 20.0,
+            active_area_width_mm: 15.0,
+            active_area_width_auto: true,
             strands_per_phase: 2,
             magnet_count: 12,
             magnet_width_mm: 4.5,
@@ -418,16 +431,15 @@ pub fn design_validation(state: &ProjectStateIpc) -> ProjectValidationIpc {
     }
     // Travel sanity mirror of `validate_config` (the loaded design may be
     // work-in-progress; surface the same message the UI would compute).
-    let travel = core.travel_m();
+    let travel = state.config.desired_travel_mm * 1e-3;
     if travel <= 0.0 {
         errors.push(format!(
-            "Travel is zero or negative ({:.1} mm) — active area must exceed \
-             the magnet array span",
+            "Travel is zero or negative ({:.1} mm)",
             travel * 1e3
         ));
     } else if travel < 5e-3 {
         warnings.push(format!(
-            "Travel is very small ({:.1} mm) — consider a longer active area",
+            "Travel is very small ({:.1} mm)",
             travel * 1e3
         ));
     }

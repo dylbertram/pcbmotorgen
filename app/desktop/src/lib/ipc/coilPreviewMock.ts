@@ -30,12 +30,25 @@ const REF_SLOT_PITCH_M = 6.1538e-4;
 const REF_INTERLEAVE_STEP_M = 8.0e-4;
 const REF_SLOT_WIDTH_M = 1.1662e-4;
 
+/** The native braid adds whole periods until it covers the requested length,
+ *  skipping counts that share a factor with the strand count. */
+function mockCoveringLengthM(c: LinearMotorConfig): number {
+  const pitch = c.magnet_pitch_m;
+  if (c.routing_pattern !== "infinity-braid" || !(pitch > 0) || !(c.active_area_length_m > 0)) return c.active_area_length_m;
+  const strands = Math.max(2, Math.trunc(c.routing_params.num_strands ?? 5));
+  const tail = pitch * (1 - 1 / (Math.max(1, c.phases) * strands));
+  const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
+  let periods = Math.max(1, Math.ceil((c.active_area_length_m - tail) / pitch - 1e-9));
+  while (gcd(periods, strands) !== 1) periods += 1;
+  return periods * pitch + tail;
+}
+
 export function mockCoils(c: LinearMotorConfig): CoilPathDto {
   // Decorative serpentine geometry gives each phase and layer a preview.
   const phases: PhaseCoilDto[] = [];
   // Span the active area so the preview covers the mover's travel.
   const moverSpan = (c.magnet_count - 1) * c.magnet_pitch_m + c.magnet_width_m;
-  const domain = c.active_area_length_m;
+  const domain = mockCoveringLengthM(c);
   const width = c.board_width_m;
   const nLayers = Math.max(1, c.num_layers);
   const nConductors = Math.max(2, c.magnet_count * 2);
@@ -145,8 +158,8 @@ export function mockCoils(c: LinearMotorConfig): CoilPathDto {
     }
   }
   const routing_dimensions: RoutingDimensionsDto = {
-    active_area_length_m: c.active_area_length_m,
-    total_routing_length_m: c.active_area_length_m,
+    active_area_length_m: domain,
+    total_routing_length_m: domain,
     board_width_m: c.board_width_m,
     phases: Math.max(1, c.phases),
     magnet_array_span_m: moverSpan,
@@ -154,7 +167,7 @@ export function mockCoils(c: LinearMotorConfig): CoilPathDto {
     period_pitch_m: c.routing_pattern === "infinity-braid" ? pole_pitch_m : null,
     period_count:
       c.routing_pattern === "infinity-braid"
-        ? Math.max(1, Math.floor(c.active_area_length_m / pole_pitch_m))
+        ? Math.max(1, Math.floor(domain / pole_pitch_m))
         : null,
     phase_band_pitch_m,
     phase_clearance_m,

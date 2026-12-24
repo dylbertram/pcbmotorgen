@@ -150,7 +150,7 @@ pub async fn write_coils_to_board(
     dry_run: bool,
     cad_geometry: Option<pcbmotorgen_export::cad_dxf::CadGeometry>,
 ) -> Result<KicadWriteResult, String> {
-    let core = config.to_core();
+    let core = config.to_core_for(cad_geometry.as_ref());
     tauri::async_runtime::spawn_blocking(move || {
         let (source, num_layers, rules, length_mm) = board_source(&core, cad_geometry.as_ref())?;
 
@@ -230,7 +230,7 @@ mod motor_spacing_limits {
     use super::*;
 
     #[test]
-    fn board_source_rejects_bad_magnet_pitch_and_unfittable_openings_without_ipc() {
+    fn board_source_rejects_bad_magnet_pitch_and_centres_the_whole_braid() {
         let mut config = crate::ipc::ProjectConfigStateIpc::default().to_linear_motor_ipc();
         config.magnet_pitch_m = config.magnet_width_m - 1e-12;
         assert!(board_source(&config.to_core(), None)
@@ -240,9 +240,11 @@ mod motor_spacing_limits {
         config.magnet_count = 2;
         config.num_layers = 8;
         config.active_area_length_m = 0.025;
-        assert!(board_source(&config.to_core(), None)
-            .unwrap_err()
-            .contains("8 braid periods"));
+        let (source, _, _, length_mm) = board_source(&config.to_core(), None).unwrap();
+        let BoardSource::Star(routing, _) = source else { panic!("a star keeps its neutral bus") };
+        let (lo, hi) = routing.segments.iter().filter(|s| s.is_active).flat_map(|s| [s.start.x, s.end.x])
+            .fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
+        assert!(lo.abs() < 1e-6 && (hi - length_mm).abs() < 1e-6, "{lo} {hi} {length_mm}");
     }
 }
 
@@ -328,7 +330,7 @@ pub async fn validate_write_preconditions(
     cad_geometry: Option<pcbmotorgen_export::cad_dxf::CadGeometry>,
 ) -> Result<Vec<PreconditionWarningIpc>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let core = config.to_core();
+        let core = config.to_core_for(cad_geometry.as_ref());
         let (rules, num_layers, length_m, width_m) = match cad_geometry.as_ref() {
             Some(cad) => {
                 let board = super::cad_source::CadBoard::new(cad, &core)?;

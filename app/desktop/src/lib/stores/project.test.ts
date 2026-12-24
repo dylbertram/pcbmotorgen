@@ -199,7 +199,7 @@ function makeRecents() {
 /** Apply a realistic set of edits across all persisted groups. */
 function editDesign(config: ConfigStore, motion: MotionStore): void {
   config.desired_travel_mm = 60;
-  config.active_area_width_mm = 25;
+  config.active_area_width_override_mm = 25;
   config.strands_per_phase = 1;
   config.magnet_count = 16;
   config.magnet_width_mm = 5.0;
@@ -234,6 +234,46 @@ function editDesign(config: ConfigStore, motion: MotionStore): void {
   config.max_temperature_rise_c = 30;
   motion.positionMm = 42.5;
 }
+
+describe("ProjectStore active trace width", () => {
+  it("saves the calculated width and keeps calculating it after a reload", () => {
+    const { projects } = makeStores();
+    const saved = projects.snapshotIpc();
+    expect(saved.config.active_area_width_mm).toBe(15);
+    expect(saved.config.active_area_width_auto).toBe(true);
+    const restored = makeStores();
+    restored.projects.applyToState(saved);
+    restored.config.magnet_cross_width_mm = 20;
+    expect(restored.config.active_area_width_mm).toBe(30);
+  });
+
+  it("keeps the width of a file saved before it could be calculated", () => {
+    const { projects } = makeStores();
+    const old = projects.snapshotIpc();
+    old.config.active_area_width_mm = 20;
+    delete old.config.active_area_width_auto;
+    const { config, projects: restored } = makeStores();
+    restored.applyToState(old);
+    config.magnet_cross_width_mm = 12;
+    expect(config.active_area_width_mm).toBe(20);
+    config.active_area_width_override_mm = null;
+    expect(config.active_area_width_mm).toBe(18);
+  });
+
+  it("centers the magnets on imported copper unless a width is set", () => {
+    const { config, projects } = makeStores();
+    projects.cadGeometry = {
+      routing: { format_version: 1, segments: [{ start: { x: 0, y: 4 }, end: { x: 0, y: 24 }, layer: 0, net: "A", is_active: true }], curves: [], vias: [] },
+      layer_z_mm: [-0.8, 0.8], trace_width_mm: 0.2,
+    };
+    expect(config.active_area_width_mm).toBe(28);
+    config.active_area_width_override_mm = 10;
+    expect(config.active_area_width_mm).toBe(10);
+    config.active_area_width_override_mm = null;
+    projects.cadGeometry = null;
+    expect(config.active_area_width_mm).toBe(15);
+  });
+});
 
 describe("ProjectStore snapshot mapping", () => {
   it("persists sensor CAD separately and clears it when loading older projects", () => {

@@ -11,6 +11,7 @@ fn generated_preview_flips_cover_closed_delta_and_star_reference_settings() {
             state.routing_params.insert("connection".into(), connection);
             state.routing_params.insert("num_strands".into(), strands);
             let base = state.to_linear_motor_ipc();
+            let length_m = base.to_core().active_area_length_m;
             let original = tauri::async_runtime::block_on(super::physics::generate_coils(base.clone())).unwrap();
             for mask in 0..8 {
                 let mut input = base.clone();
@@ -23,7 +24,7 @@ fn generated_preview_flips_cover_closed_delta_and_star_reference_settings() {
                     let actual = preview.phases.iter().find(|phase| phase.layer_idx == layer && phase.phase_idx == old.phase_idx).unwrap();
                     for (a, b) in old.segments.iter().zip(&actual.segments) {
                         for (before, after) in [(a.start, b.start), (a.end, b.end)] {
-                            let x = if flip.mirror_x { input.active_area_length_m - before[0] } else { before[0] };
+                            let x = if flip.mirror_x { length_m - before[0] } else { before[0] };
                             let y = if flip.mirror_y { input.board_width_m - before[1] } else { before[1] };
                             assert!((after[0] - x).abs() < 1e-12 && (after[1] - y).abs() < 1e-12);
                         }

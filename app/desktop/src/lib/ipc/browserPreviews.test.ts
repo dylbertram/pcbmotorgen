@@ -134,13 +134,13 @@ describe("mockCoils", () => {
       magnet_width_m: 0.0045,
       magnet_gap_m: 0.0015,
       active_area_length_m: 0.147,
+      routing_params: { num_strands: 4 },
     });
     const coils = mockCoils(c);
     const footprint = computeFootprintBox(coils);
-    // Traces (and the board panel) span the routing domain, which EQUALS the
-    // active area (no end padding) — the mover must have coils beneath it at
-    // every travel position, exactly like the real infinity braid.
-    expect(footprint.maxX).toBeCloseTo(0.147, 9);
+    // Whole periods cover the 147 mm asked for: 24 shares a factor with the
+    // 4 strands, so 25, plus the last strand's offset of 11/12 of a period.
+    expect(footprint.maxX).toBeCloseTo(0.1555, 9);
 
     const magnets = computeMagnets(
       { magnet_count: 12, magnet_width_mm: 4.5, magnet_gap_mm: 1.5 },
@@ -149,10 +149,10 @@ describe("mockCoils", () => {
     const travelM = 0.075;
     const restMin = magnets[0].x;
     const restMax = magnets[magnets.length - 1].x + 4.5 / 1000;
-    // The painted bars span eleven pitches plus one magnet width, leaving
-    // one gap of slack relative to twelve full pitch cells plus travel.
+    // The painted bars span eleven pitches plus one magnet width, so the
+    // copper has room left over at the requested travel.
     expect(restMax - restMin + travelM).toBeCloseTo(0.1455, 9);
-    expect(footprint.maxX - (restMax - restMin + travelM)).toBeCloseTo(0.0015, 9);
+    expect(footprint.maxX - (restMax - restMin + travelM)).toBeCloseTo(0.01, 9);
     // The drawn (pattern-anchored) rest strip starts on the board.
     expect(restMin).toBeGreaterThanOrEqual(-1e-12);
     // The mock travel envelope keeps the swept strip inside the domain.
@@ -266,11 +266,11 @@ describe("browser travel envelope", () => {
     expect(isPlaceholderEnvelope(a)).toBe(true);
   });
 
-  it("placeholder values stay the default design: 35.25 → 108.25 mm, φ = 1.75 mm, P_e = 12 mm", async () => {
+  it("placeholder values stay the default design: 35.25 → 120.25 mm, φ = 1.75 mm, P_e = 12 mm", async () => {
     const env = await fetchTravelEnvelope(makeConfig());
     expect(env.electrical_period_m).toBeCloseTo(0.012, 12);
     expect(env.min_position_m).toBeCloseTo(0.03525, 12);
-    expect(env.max_position_m).toBeCloseTo(0.10825, 12);
+    expect(env.max_position_m).toBeCloseTo(0.12025, 12);
     expect(env.rest_phase_m).toBeCloseTo(0.00175, 12);
   });
 });

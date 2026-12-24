@@ -483,7 +483,7 @@
     renderer.draw(frame, canvas, {
       annotationsOnly: !webglUnavailable,
       coils,
-      activeAreaLengthMm: config.active_area_length_mm,
+      activeAreaLengthMm: coils?.routing_dimensions ? coils.routing_dimensions.active_area_length_m * 1000 : config.active_area_length_mm,
       geometry: g,
       worldTransform,
       panX: gestures.panX,

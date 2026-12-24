@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ConfigStore } from "../../../stores/config.svelte";
   import type { RoutingDimensionsDto } from "../../../types";
+  import type { TraceMeasure } from "../../../preview/previewGeometry";
   import {
     phaseBandPitchMm as phaseBandPitchMmFor,
     phaseBandPitchDifferenceMm as phaseBandPitchDifferenceMmFor,
@@ -16,13 +17,13 @@
 
   let {
     config,
-    measuredTraceLengthMm = null,
+    measuredTrace = null,
     routingDimensions = null,
   }: {
     config: ConfigStore;
-    /** Trace X-span MEASURED from the returned coil payload (mm); falls back
-     *  to the configured routing domain until a payload arrives. */
-    measuredTraceLengthMm?: number | null;
+    /** Copper extent MEASURED from the returned coil payload; the board size
+     *  is unknown until one arrives. */
+    measuredTrace?: TraceMeasure | null;
     /** `routing_dimensions` sidecar of the last coil payload (metres at the
      *  IPC boundary). Null until a payload arrives; the per-slot metrics
      *  inside are additionally pattern-dependent and stay null when the
@@ -76,13 +77,13 @@
 
 <div class="mt-3 space-y-3 border-t border-slate-700 pt-3" aria-label="Derived constraint dimensions">
   <StatGrid>
-    <Stat label="PCB trace total (X)" helpLabel="About trace extent"
-      help="First-to-last trace span. Whole routing periods can make it shorter than the active region."
-      value={`${(measuredTraceLengthMm ?? config.trace_total_length_mm).toFixed(1)} mm`}
-      note={measuredTraceLengthMm !== null ? "meas." : undefined} />
-    <Stat label="Active copper region" helpLabel="About active copper length"
-      help="Copper length needed to cover the mover throughout its travel." equation={String.raw`L_{\mathrm{active}} = L_{\mathrm{mover}} + d`}
-      value={`${config.active_area_length_mm.toFixed(1)} mm`} />
+    <Stat label="Board length" help="Length of the copper along travel, measured between trace centerlines. Add your edge margin for the board outline."
+      value={measuredTrace ? `${measuredTrace.traceLengthMm.toFixed(1)} mm` : "—"} />
+    <Stat label="Board width" help="Width of the copper across travel, including the leads, measured between trace centerlines. Add your edge margin for the board outline."
+      value={measuredTrace ? `${measuredTrace.traceWidthMm.toFixed(1)} mm` : "—"} />
+    <Stat label="Available travel" help="Travel that keeps every magnet over copper. Whole braid periods can make it longer than the travel you ask for."
+      equation={String.raw`d_{\mathrm{max}} = L_{\mathrm{board}} - L_{\mathrm{mover}}`}
+      value={measuredTrace ? `${Math.max(0, measuredTrace.traceLengthMm - config.mover_span_mm).toFixed(1)} mm` : "—"} />
     <Stat label="Mover span" value={`${config.mover_span_mm.toFixed(1)} mm`} />
     <Stat label="Pole pitch" value={`${config.pole_pitch_mm.toFixed(2)} mm`} />
     <Stat label="Magnet gap (auto)" helpLabel="About magnet gap"

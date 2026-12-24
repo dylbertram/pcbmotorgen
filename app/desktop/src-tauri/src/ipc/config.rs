@@ -40,6 +40,8 @@ fn default_trace_width_m() -> f64 {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct LinearMotorConfigIpc {
+    /// Length the copper must cover [m]: mover span plus travel. The board
+    /// can come out longer, see [`LinearMotorConfigIpc::to_core`].
     pub active_area_length_m: f64,
     pub board_width_m: f64,
     pub pcb_thickness_m: f64,
@@ -116,7 +118,19 @@ pub struct LinearMotorConfigIpc {
 }
 
 impl LinearMotorConfigIpc {
-    /// Convert to the core SI representation.
+    /// Convert to the core SI representation, with the board long enough for
+    /// the generated copper to cover the whole requested travel.
+    pub fn to_core(&self) -> CoreConfig {
+        self.requested_core().sized_for_travel()
+    }
+
+    /// [`Self::to_core`] for generated copper. Imported copper has its own
+    /// size, so it keeps the requested length.
+    pub fn to_core_for(&self, imported: Option<&pcbmotorgen_export::cad_dxf::CadGeometry>) -> CoreConfig {
+        if imported.is_some() { self.requested_core() } else { self.to_core() }
+    }
+
+    /// Convert to the core SI representation at the requested length.
     ///
     /// Maps the IPC fields onto the core representation:
     /// - `magnet_dims_m = [magnet_width, magnet_cross_width, magnet_height]`
@@ -124,7 +138,7 @@ impl LinearMotorConfigIpc {
     /// - Fields used by individual handlers but not by the core config,
     ///   such as `commutation`, `n_positions` and `meshing`, remain on the
     ///   IPC value.
-    pub fn to_core(&self) -> CoreConfig {
+    fn requested_core(&self) -> CoreConfig {
         CoreConfig {
             magnet_dims_m: [
                 self.magnet_width_m,

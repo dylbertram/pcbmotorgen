@@ -198,13 +198,11 @@ interface ImportedCopper {
 }
 
 /**
- * Warn when imported copper is not centred under the magnets, which sit at half
- * the active area width. Only copper running across the travel axis makes
- * thrust, so its centre is weighted by its extent in Y.
+ * Centre of imported copper across travel (mm), or null without any copper
+ * that makes thrust. Only copper running across the travel axis does, so the
+ * centre is weighted by its extent in Y.
  */
-export function importedCopperOffset(
-  copper: ImportedCopper, areaWidthMm: number, magnetWidthMm: number,
-): Finding | null {
+export function importedCopperCenterMm(copper: ImportedCopper): number | null {
   let weight = 0;
   let moment = 0;
   for (const { start, end } of [...copper.segments, ...copper.curves]) {
@@ -212,15 +210,26 @@ export function importedCopperOffset(
     weight += across;
     moment += across * (start.y + end.y) / 2;
   }
-  if (!(weight > 0)) return null;
+  return weight > 0 ? moment / weight : null;
+}
+
+/**
+ * Warn when imported copper is not centred under the magnets, which sit at half
+ * the active trace width.
+ */
+export function importedCopperOffset(
+  copper: ImportedCopper, areaWidthMm: number, magnetWidthMm: number,
+): Finding | null {
+  const copperCentre = importedCopperCenterMm(copper);
+  if (copperCentre === null) return null;
   const magnetCentre = areaWidthMm / 2;
-  const offset = Math.abs(moment / weight - magnetCentre);
+  const offset = Math.abs(copperCentre - magnetCentre);
   if (offset <= magnetWidthMm * 0.1) return null;
   return {
     id: "imported-copper-offset",
     level: "warning",
     message: `The imported copper is centred ${offset.toFixed(1)} mm away from the magnets, which lowers thrust. ` +
-      `Move its centre to Y = ${magnetCentre.toFixed(1)} mm, or change the active area width.`,
+      `Move its centre to Y = ${magnetCentre.toFixed(1)} mm${copperCentre > 0 ? `, or set the active trace width to ${(2 * copperCentre).toFixed(1)} mm` : ""}.`,
   };
 }
 

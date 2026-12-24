@@ -56,6 +56,8 @@ fn travel_limits_are_the_force_sweep_limits_on_the_routed_copper() {
         let routed = Routed::new(&ipc);
         let (first, last) = routed.evaluator.sweep_center_limits_m(&routed.sim).unwrap();
         let env = tauri::async_runtime::block_on(super::physics::travel_envelope(ipc)).unwrap();
+        assert!((env.max_position_m - env.min_position_m) * 1e3 >= travel_mm - 1e-9,
+            "N={magnets}: {} m of travel for {travel_mm} mm", env.max_position_m - env.min_position_m);
         assert!((env.min_position_m - first - routed.to_centre_m).abs() < 1e-12);
         assert!((env.max_position_m - last - routed.to_centre_m).abs() < 1e-12,
             "N={magnets}: slider {} vs copper {}", env.max_position_m, last + routed.to_centre_m);
@@ -113,9 +115,66 @@ fn a_winding_without_a_solved_current_path_has_limits_but_no_rest_positions() {
         let mut design = state(12, 12.0, 4.5, 75.0);
         design.routing_params.insert("connection".into(), connection);
         let ipc = design.to_linear_motor_ipc();
-        let copper = ipc.active_area_length_m;
+        let copper = ipc.to_core().active_area_length_m;
         let env = tauri::async_runtime::block_on(super::physics::travel_envelope(ipc)).unwrap();
         assert!(env.rest_phase_m.is_none(), "connection {connection}");
         assert!(env.min_position_m < env.max_position_m && env.max_position_m + 0.03525 <= copper + 1e-12);
+    }
+}
+
+/// The interface shows these numbers until the backend answers
+/// (travelEnvelopePlaceholder.ts), so update both together.
+#[test]
+fn default_travel_limits_match_the_interface_placeholder() {
+    let env = tauri::async_runtime::block_on(super::physics::travel_envelope(config())).unwrap();
+    let got = [env.min_position_m, env.max_position_m, env.rest_phase_m.unwrap(), env.electrical_period_m];
+    let placeholder = [0.035_25, 0.120_25, 0.001_75, 0.012];
+    assert!(got.iter().zip(placeholder).all(|(a, b)| (a - b).abs() < 5e-6), "{got:?}");
+}
+
+#[derive(serde::Deserialize)]
+struct WidthCase {
+    electrical_pitch_mm: f64,
+    magnet_width_mm: f64,
+    magnet_cross_width_mm: f64,
+    num_strands: f64,
+    connection: f64,
+    pole_matched: f64,
+    num_layers: u32,
+    trace_width_mm: f64,
+    min_space_mm: f64,
+    via_drill_mm: f64,
+    width_mm: f64,
+    widened: bool,
+}
+
+/// The interface calculates the automatic trace width. Its unit test checks
+/// the same file, so this ties that formula to the real clearance checks.
+#[test]
+fn automatic_trace_widths_keep_the_braid_clear() {
+    let cases: Vec<WidthCase> = serde_json::from_str(include_str!("../../../src/lib/testFixtures/automaticTraceWidths.json")).unwrap();
+    assert!(cases.iter().any(|c| c.widened) && cases.iter().any(|c| !c.widened));
+    for case in cases {
+        let violations = |width_mm: f64| {
+            let design = ProjectConfigStateIpc {
+                magnet_count: 4, desired_travel_mm: 60.0,
+                electrical_pitch_mm: case.electrical_pitch_mm, magnet_width_mm: case.magnet_width_mm,
+                magnet_cross_width_mm: case.magnet_cross_width_mm, active_area_width_mm: width_mm,
+                num_layers: case.num_layers, trace_width_mm: Some(case.trace_width_mm),
+                min_space_mm: case.min_space_mm, min_via_drill_mm: case.via_drill_mm,
+                routing_params: [("num_strands".into(), case.num_strands), ("connection".into(), case.connection),
+                    ("pole_matched".into(), case.pole_matched)].into(),
+                ..Default::default()
+            };
+            tauri::async_runtime::block_on(super::routing_plugins::check_coil_interference(
+                design.to_linear_motor_ipc(), None)).unwrap().len()
+        };
+        let label = format!("pitch {} strands {} layers {}", case.electrical_pitch_mm, case.num_strands, case.num_layers);
+        assert_eq!(violations(case.width_mm), 0, "{label}");
+        if case.widened {
+            assert!(violations(case.width_mm - 0.5) > 0, "{label}: wider than it needs to be");
+        } else {
+            assert!((case.width_mm - 1.5 * case.magnet_cross_width_mm).abs() < 0.05 + 1e-9, "{label}");
+        }
     }
 }

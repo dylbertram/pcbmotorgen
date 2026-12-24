@@ -34,6 +34,7 @@ import type { MotionStore } from "./motion.svelte";
 import type { RecentFilesStore } from "./recentFiles.svelte";
 import type { SensorStore } from "../sensor/sensor.svelte";
 import { baseName, parentDirectory } from "../utils/paths";
+import { importedCopperCenterMm } from "../constraints/validation";
 import { errorMessage } from "../utils/errorMessage";
 
 export class ProjectStore {
@@ -54,7 +55,13 @@ export class ProjectStore {
    */
   savedSnapshot = $state<string | null>(null);
   /** Imported CAD geometry is authoritative until the user explicitly replaces it. */
-  cadGeometry = $state.raw<CadGeometry | null>(null);
+  private importedGeometry = $state.raw<CadGeometry | null>(null);
+  get cadGeometry(): CadGeometry | null { return this.importedGeometry; }
+  set cadGeometry(geometry: CadGeometry | null) {
+    this.importedGeometry = geometry;
+    const center = geometry ? importedCopperCenterMm(geometry.routing) : null;
+    this.config.imported_copper_center_mm = center !== null && center > 0 ? center : null;
+  }
   versions = $state.raw<ProjectVersionInfo[]>([]);
   activeVersionId = $state<number | null>(null);
   activeVersion = $derived(this.versions.find((v) => v.id === this.activeVersionId) ?? null);
@@ -120,6 +127,7 @@ export class ProjectStore {
         topology: this.config.topology,
         desired_travel_mm: this.config.desired_travel_mm,
         active_area_width_mm: this.config.active_area_width_mm,
+        active_area_width_auto: this.config.active_area_width_override_mm === null,
         strands_per_phase: this.config.strands_per_phase,
         magnet_count: this.config.magnet_count,
         magnet_width_mm: this.config.magnet_width_mm,
@@ -179,7 +187,7 @@ export class ProjectStore {
     // only mode the backend implements (PRODUCT_GOALS §7.A).
     this.config.topology = c.topology === "radial" ? "radial" : "linear";
     this.config.desired_travel_mm = c.desired_travel_mm;
-    this.config.active_area_width_mm = c.active_area_width_mm;
+    this.config.active_area_width_override_mm = c.active_area_width_auto ? null : c.active_area_width_mm;
     this.config.strands_per_phase = c.strands_per_phase;
     this.config.magnet_count = c.magnet_count;
     this.config.magnet_width_mm = c.magnet_width_mm;

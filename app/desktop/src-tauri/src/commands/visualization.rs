@@ -29,7 +29,7 @@ pub async fn sample_simulation_visualization(
     request: VisualizationRequest,
 ) -> Result<VisualizationReport, String> {
     request.validate()?;
-    let core = config.to_core();
+    let core = config.to_core_for(cad_geometry.as_ref());
     core.validate_for_simulation().map_err(|e| e.to_string())?;
     let input_sha256 = format!(
         "{:x}",

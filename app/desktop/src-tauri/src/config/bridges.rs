@@ -5,6 +5,16 @@
 use super::LinearMotorConfig;
 
 impl LinearMotorConfig {
+    /// Extend the board until the generated copper covers the whole requested
+    /// length. A length without any travel is left for validation to report.
+    pub fn sized_for_travel(mut self) -> Self {
+        if self.active_area_length_m > self.magnet_array_span_m() {
+            self.active_area_length_m = pcbmotorgen_routing::covering_length_mm(
+                &self.routing_context(), &self.routing_pattern_id()) * 1e-3;
+        }
+        self
+    }
+
     /// Build a `RoutingContext` snapshot for the current config.
     ///
     /// The parent config remains SI/metres; the routing crate's public

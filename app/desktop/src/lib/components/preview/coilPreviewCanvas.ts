@@ -56,7 +56,7 @@ export interface CoilPreviewDrawInput {
    * screen-space diagnostics, or full copper only for explicit WebGL fallback. */
   annotationsOnly?: boolean;
   coils: CoilPathDto | null;
-  /** Active-copper band length, in mm (config.active_area_length_mm). */
+  /** Active-copper band length (mm): the generated copper, else the requested length. */
   activeAreaLengthMm: number;
   /** Layout constants (board rect, magnet top, …) from previewGeometry. */
   geometry: PreviewGeometry;

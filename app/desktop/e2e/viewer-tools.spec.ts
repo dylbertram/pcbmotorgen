@@ -34,10 +34,11 @@ test("3D picks physical spatial distances and keeps the result through orbiting"
   await expect(viewer).toHaveAttribute("data-camera", /position/);
   await page.getByRole("button", { name: "Toggle measure tool", exact: true }).click();
   const rect = (await canvas.boundingBox())!;
-  // The body provides a continuous, physical picking surface through the center.
-  await page.mouse.click(rect.x + rect.width * .45, rect.y + rect.height * .5);
+  // The body provides a continuous, physical picking surface along its axis,
+  // which runs down to the right in this view.
+  await page.mouse.click(rect.x + rect.width * .45, rect.y + rect.height * .45);
   await expect(viewer).toHaveAttribute("data-measure-points", "1");
-  await page.mouse.click(rect.x + rect.width * .55, rect.y + rect.height * .5);
+  await page.mouse.click(rect.x + rect.width * .55, rect.y + rect.height * .56);
   await expect(viewer).toHaveAttribute("data-measure-points", "2");
   const distance = await viewer.getAttribute("data-measure-mm");
   expect(Number(distance)).toBeGreaterThan(0);

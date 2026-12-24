@@ -35,7 +35,10 @@ export interface ProjectConfigState {
 
   // --- Active area (mm) ---
   desired_travel_mm: number;
+  /** Width in use; the calculated one while `active_area_width_auto` is set. */
   active_area_width_mm: number;
+  /** Absent in older files, which keep the width that was typed in. */
+  active_area_width_auto?: boolean;
 
   // --- Multi-strand ---
   strands_per_phase: number;

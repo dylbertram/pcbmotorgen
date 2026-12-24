@@ -730,9 +730,11 @@ pub fn routed_travel(config, routing, settings, hints) -> RoutedTravel;
 The desktop slider and holding-force chart use this, through the
 `travel_envelope` command (`TravelEnvelopeIpc`). The limits are those of the
 force sweep: the physical array, `(N − 1)·τ_p + magnet width` long, stays over
-the copper that carries current. A pattern repeats whole pole pitches, so this
-can be less than `SimulationInput::travel_m()`. The default design has 145.5 mm
-of active length and copper to 143.5 mm, so its limits are **35.25 → 108.25 mm**.
+the copper that carries current. The desktop app sizes the braid with
+`covering_length_mm` first, so whole pole pitches cover at least the requested
+travel. The default design needs 145.5 mm for 75 mm of travel and gets 155.5 mm
+of copper, so its limits are **35.25 → 120.25 mm**. A pattern given a fixed
+length can still end short of `SimulationInput::travel_m()`.
 
 `rest_phase_m` is the stable zero of the routed force `k_A − k_C`, fitted over
 one electrical period. It is `None` when the winding has no solved

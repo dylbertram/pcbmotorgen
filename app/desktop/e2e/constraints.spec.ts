@@ -2,8 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   designConstraintsPanel,
   numberField,
-  activeLengthReadout,
-  traceTotalReadout,
+  constraintReadout,
   viewportBox,
   eventually,
   gotoDesignApp,
@@ -54,31 +53,16 @@ test.describe("Design constraints restructure", () => {
       page.locator("section[aria-labelledby='driving-parameters-heading']"),
     ).toHaveCount(0);
 
-    // Editing desired travel drives the active-area length output.
-    const initialLength = (await activeLengthReadout(page).textContent())!.trim();
+    // The board is a result: whole braid periods cover the mover (70.5 mm)
+    // plus the travel, so it changes in steps and never falls short.
+    await expect(constraintReadout(page, "Board length")).toHaveText("155.5 mm");
+    await expect(constraintReadout(page, "Available travel")).toHaveText("85.0 mm");
     await travelInput.fill("100");
-    await eventually(async () => {
-      await expect(activeLengthReadout(page)).toHaveText(/170\.5/);
-    });
-    // Active area length = mover magnet span (70.5 mm default) + desired travel.
-    expect(initialLength).not.toMatch(/170\.5/);
-
-    // The PCB trace total (the traces' first-to-last X span, drawn by the
-    // coil preview AND the design reflection) follows the travel edit. Since
-    // kata hrd8 the routing domain EQUALS the active area — the braid's end
-    // turns are part of the pattern and there is no 2 × 30 mm end padding
-    // (the old "172 + 2 × 30 = 232.0" total was a pre-hrd8 expectation this
-    // spec missed; padding is gone from the store, the IPC and the routing
-    // crate) — so the mock braid measures 170.5 mm here. The "meas." suffix
-    // pins the MEASURED payload, not the config fallback (which also reads
-    // 170.5 right after the edit): it appears only once the debounced
-    // generate → measure cycle lands a payload for the NEW travel.
-    await eventually(async () => {
-      await expect(traceTotalReadout(page)).toHaveText(/170\.5 mm meas\./);
-    });
+    await expect(constraintReadout(page, "Board length")).toHaveText("179.5 mm");
+    await expect(constraintReadout(page, "Available travel")).toHaveText("109.0 mm");
   }, { tag: ["@constraints", "@desktop"] });
 
-  test("active area width, PCB thickness and air gap remain editable", async ({
+  test("trace width can be overridden; PCB thickness and air gap live in Stackup", async ({
     page,
   }) => {
     await gotoDesignApp(page);
@@ -88,10 +72,20 @@ test.describe("Design constraints restructure", () => {
 
     const driver = designConstraintsPanel(page);
     await expect(driver).toBeVisible();
-    await expect(numberField(page, "Active area width (mm)")).toBeVisible();
+    const width = numberField(page, "Active trace width (mm)");
+    const automatic = driver.getByRole("button", { name: "Use automatic width" });
+    await expect(width).toHaveValue("15");
+    await expect(driver.getByText("Automatic: 1.5 × magnet width")).toBeVisible();
+    await expect(automatic).toHaveCount(0);
+    await width.fill("22");
+    await width.blur();
+    await expect(driver.getByText("Set by you")).toBeVisible();
+    await automatic.click();
+    await expect(width).toHaveValue("15");
+    await expect(automatic).toHaveCount(0);
     await expect(numberField(page, "PCB thickness (mm)")).toHaveCount(0);
     await expect(numberField(page, "Air gap (mm)")).toHaveCount(0);
-    await expect(driver.getByLabel("Active area width (mm)")).toBeVisible();
+    await expect(driver.getByLabel("Active trace width (mm)")).toBeVisible();
     await expect(driver.getByLabel("PCB thickness (mm)")).toHaveCount(0);
     await expect(driver.getByLabel("Air gap (mm)")).toHaveCount(0);
     await selectDesignPanel(page, "Stackup");
@@ -109,7 +103,7 @@ test.describe("Design constraints restructure", () => {
       await traces.locator("input, select").evaluateAll(
         (els) => els.filter((el) => {
           const label = (el as HTMLInputElement).ariaLabel ?? "";
-          return label.toLowerCase().includes("active area");
+          return label.toLowerCase().includes("active trace width");
         }).length,
       ),
     ).toBe(1);
@@ -129,7 +123,7 @@ test.describe("Design constraints restructure", () => {
     await openCoilPreview(page);
     await expect(coilWorkspace(page).getByRole("slider", { name: "Mover position slider (mm)" })).toBeVisible();
     await selectDesignPanel(page, "Routing");
-    await expect(numberField(page, "Active area width (mm)")).toBeEnabled();
+    await expect(numberField(page, "Active trace width (mm)")).toBeEnabled();
   }, { tag: ["@constraints", "@desktop"] });
 
   test("routing source shares an unboxed heading row with its dropdown", async ({

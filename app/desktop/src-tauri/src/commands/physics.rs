@@ -92,7 +92,7 @@ pub async fn prepare_dc_winding_geometry(
     drive_settings: pcbmotorgen_simulation::drive::DriveSettings,
     cad_geometry: Option<pcbmotorgen_export::cad_dxf::CadGeometry>,
 ) -> Result<serde_json::Value, String> {
-    let core = config.to_core();
+    let core = config.to_core_for(cad_geometry.as_ref());
     core.validate_for_simulation().map_err(|error| error.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         let (routing, sim, hints) = winding_input(&core, cad_geometry.as_ref())?;
@@ -109,7 +109,7 @@ pub async fn analyze_housing_motion(
     speed: f64,
     cad_geometry: Option<pcbmotorgen_export::cad_dxf::CadGeometry>,
 ) -> Result<pcbmotorgen_simulation::backplane::HousingMotionAnalysis, String> {
-    let core = config.to_core();
+    let core = config.to_core_for(cad_geometry.as_ref());
     core.validate_for_simulation().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         let sim = if let Some(cad) = cad_geometry.as_ref() {
@@ -213,7 +213,7 @@ pub async fn evaluate_force_sweep(
     cad_geometry: Option<pcbmotorgen_export::cad_dxf::CadGeometry>,
     drive: Option<pcbmotorgen_simulation::drive::DriveSettings>,
 ) -> Result<ForceSweepResultIpc, String> {
-    let core = config.to_core();
+    let core = config.to_core_for(cad_geometry.as_ref());
     if is_delta(&core, cad_geometry.as_ref()) {
         return Err("Delta force analysis is not available. Select Star (wye) coil terminals.".into());
     }
@@ -322,7 +322,7 @@ pub async fn analyze_drive(
     thrust_constant_n_per_a: Option<f64>,
     cad_geometry: Option<pcbmotorgen_export::cad_dxf::CadGeometry>,
 ) -> Result<pcbmotorgen_simulation::drive::DriveAnalysis, String> {
-    let core = config.to_core();
+    let core = config.to_core_for(cad_geometry.as_ref());
     core.validate_for_simulation().map_err(|e| e.to_string())?;
     // Pattern-owned contract from motor-coil-generator-add-inputs:
     // 0 = closed, 1 = delta, 2 = star/wye. Imported copper is independent.
@@ -396,17 +396,18 @@ mod coreless_envelope_tests {
     }
 
     #[test]
-    fn unfittable_pole_matched_openings_cannot_be_frozen_or_exported_as_empty_copper() {
+    fn a_short_travel_still_gets_room_for_every_star_opening() {
         let mut config = crate::ipc::ProjectConfigStateIpc::default().to_linear_motor_ipc();
         config.num_layers = 8;
         config.magnet_count = 2;
         config.active_area_length_m = 0.025;
-        let errors = [
-            tauri::async_runtime::block_on(generate_coils(config.clone())).unwrap_err(),
-            tauri::async_runtime::block_on(super::super::dxf::editable_coil_geometry(config.clone())).unwrap_err(),
-            tauri::async_runtime::block_on(super::super::dxf::export_coils_dxf(config)).unwrap_err(),
-        ];
-        assert!(errors.iter().all(|e| e.contains("8 braid periods")), "{errors:?}");
+        // Eight layers open over 8 periods, more than the requested 25 mm.
+        let coils = tauri::async_runtime::block_on(generate_coils(config.clone())).unwrap();
+        assert!(coils.routing_dimensions.active_area_length_m > 8.0 * config.magnet_pitch_m);
+        let cad = tauri::async_runtime::block_on(super::super::dxf::editable_coil_geometry(config.clone())).unwrap();
+        assert!(!cad.routing.segments.is_empty());
+        let drive = tauri::async_runtime::block_on(analyze_drive(config.clone(), Default::default(), None, None)).unwrap();
+        assert!(drive.phases.iter().all(|phase| phase.connected));
     }
 
     #[test]
@@ -730,6 +731,8 @@ mod analyze_drive_tests {
             let mut ipc = crate::ipc::ProjectConfigStateIpc::default().to_linear_motor_ipc();
             ipc.routing_params.insert("connection".into(), 2.0);
             ipc.routing_params.insert("pole_matched".into(), 0.0); // Historical geometry reference.
+            ipc.active_area_length_m = 0.1436;
+            ipc.board_width_m = 0.02;
             ipc.routing_params.insert("num_strands".into(), 5.0);
             ipc.min_trace_m = width_mm * 1e-3;
             ipc.trace_width_m = width_mm * 1e-3;

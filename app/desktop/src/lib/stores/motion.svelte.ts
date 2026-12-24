@@ -37,7 +37,7 @@ const ENVELOPE_PLACEHOLDER_WARNING: Finding = {
   level: "warning",
   message:
     "Travel envelope unavailable — backend required. Showing the fixed " +
-    "placeholder envelope (default design, 35.25–108.25 mm), which is not " +
+    "placeholder envelope (default design, 35.25–120.25 mm), which is not " +
     "derived from this configuration.",
 };
 
@@ -131,8 +131,9 @@ export class MotionStore {
    * Install a fetched backend envelope (SI metres → internal mm).
    *
    * Sanity-gated: positions must be plausible coordinates ON this board
-   * (finite, ordered, non-negative, and no farther than the routing domain
-   * plus 1% slack). A backend unit slip — e.g. millimetre geometry reported
+   * (finite, ordered, non-negative, and within ten times the requested
+   * length; whole periods and star openings make short boards longer than
+   * requested). A backend unit slip — e.g. millimetre geometry reported
    * as metres — would otherwise blow the slider up to ~200 000 mm and shrink
    * the CoilPreview camera to a speck. On rejection the envelope is NOT
    * installed: the placeholder stays active and `envelopeWarning` remains
@@ -148,7 +149,7 @@ export class MotionStore {
       Number.isFinite(maxMm) &&
       minMm >= 0 &&
       maxMm >= minMm &&
-      maxMm <= domainMm * 1.01;
+      maxMm <= domainMm * 10;
     if (!plausible) return;
     this.envelope = dto;
   }

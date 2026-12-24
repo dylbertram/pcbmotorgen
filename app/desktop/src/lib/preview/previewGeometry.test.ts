@@ -248,9 +248,9 @@ describe("traceExtentMetres", () => {
     const coils = mockCoils(config.toIpc());
     const span = traceExtentMetres(coils);
     expect(span).not.toBeNull();
-    // Traces tile the routing domain, which equals the active area (no end
-    // padding: 147 mm) — exactly config.trace_total_length_mm.
-    expect((span![1] - span![0]) * 1000).toBeCloseTo(config.trace_total_length_mm, 3);
+    // 145.5 mm is needed; 25 whole periods is the first count that covers it.
+    expect(config.trace_total_length_mm).toBeCloseTo(145.5, 6);
+    expect((span![1] - span![0]) * 1000).toBeCloseTo(155.5, 3);
   });
 
   it("returns null without a coil payload", () => {
@@ -265,7 +265,7 @@ describe("measureTrace", () => {
     const config = new ConfigStore();
     const m = measureTrace(mockCoils(config.toIpc()));
     expect(m).not.toBeNull();
-    expect(m!.traceLengthMm).toBeCloseTo(145.5, 3);
+    expect(m!.traceLengthMm).toBeCloseTo(155.5, 3);
     expect(m!.traceStartMm).toBeCloseTo(0, 6);
   });
 

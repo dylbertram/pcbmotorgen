@@ -25,6 +25,7 @@ import {
 import { listRoutingPatterns, routingPatternParameters, loadInstalledPlugins, fetchMagnetGrades } from "../ipc";
 import { readPreferences } from "../preferences";
 import { generatorConnection } from "../routing/routingSources";
+import { automaticTraceWidth } from "../constraints/activeTraceWidth";
 import { MAX_PCB_LAYERS } from "../types/simulationLimits";
 import type { RoutedMoveRequest } from "../types/movePower";
 import { magnetMass } from "../move/carriageMass";
@@ -56,10 +57,14 @@ export class ConfigStore {
   // --- Active area (mm) --------------------------------------------------
   // The travel-axis length of the copper active area is DERIVED from the
   // desired center-to-center travel (set in the overview constraints) plus
-  // the mover's magnet-array span. Only the cross-axis width is a free general
-  // input.
+  // the mover's magnet-array span. The board is an output: the backend adds
+  // whole braid periods until the copper covers this length, and the trace
+  // width follows the magnets unless it is overridden.
   desired_travel_mm = $state(75);
-  active_area_width_mm = $state(20);
+  /** Trace width across travel set by the user, or null to calculate it. */
+  active_area_width_override_mm = $state<number | null>(null);
+  /** Centre of imported copper across travel; null for generated copper. */
+  imported_copper_center_mm = $state<number | null>(null);
 
   // --- Multi-strand (default matches the Rust core) ---
   strands_per_phase = $state(2);
@@ -182,14 +187,15 @@ export class ConfigStore {
   );
   /** Physical outer-edge span, excluding the extra trailing pitch-cell gap. */
   mover_span_mm = $derived((this.magnet_count - 1) * this.pole_pitch_mm + this.magnet_width_mm);
-  /** Active-area length along the travel axis: mover span + desired travel. */
+  automatic_trace_width = $derived(automaticTraceWidth(this));
+  /** Trace width across travel in use (mm). The magnets sit at its middle, so
+   *  imported copper sets it to twice the height of the copper's centre. */
+  active_area_width_mm = $derived(this.active_area_width_override_mm
+    ?? (this.imported_copper_center_mm !== null ? 2 * this.imported_copper_center_mm : this.automatic_trace_width.widthMm));
+  /** Length the copper must cover: mover span + desired travel. The board can
+   *  come out longer; its real length is measured from the coil payload. */
   active_area_length_mm = $derived(this.mover_span_mm + this.desired_travel_mm);
-  /**
-   * Total X extent of the routed PCB traces: the first-to-last segment-point
-   * span returned by the routing backend. The braid routes across the active
-   * area (its end turns are part of the pattern), so this is the dimension
-   * the coil preview draws — keep every preview sized by THIS.
-   */
+  /** Stand-in for the measured trace length until a coil payload arrives. */
   trace_total_length_mm = $derived(this.active_area_length_mm);
   travel_mm = $derived(this.active_area_length_mm - this.mover_span_mm);
   /** Vernier slot-pitch ratio. No longer user-adjustable in the UI — pinned

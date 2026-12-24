@@ -31,10 +31,9 @@
   //
   // Everything is drawn in the ROUTING/DOMAIN frame — the same frame the
   // coil canvas uses: x = 0 is the left edge of the routed traces and of
-  // the copper active region — the routing domain equals the active area.
+  // the copper.
   // The board length is the MEASURED trace span when a payload exists
-  // (the braid floors whole periods, so it is shorter than the nominal
-  // domain).
+  // (the braid adds whole periods, so it can be longer than requested).
   // ====================================================================
   const ISO_W = 360;
   const ISO_H = 152;
@@ -50,7 +49,7 @@
 
   const scene = $derived({
     minX: Math.min(boardStartMm, 0, stripStartMm),
-    maxX: Math.max(boardStartMm + boardLengthMm, config.active_area_length_mm, stripEndMm),
+    maxX: Math.max(boardStartMm + boardLengthMm, stripEndMm),
     width: config.active_area_width_mm,
     height: config.pcb_thickness_mm + config.air_gap_mm + config.magnet_height_mm,
   });
@@ -84,8 +83,8 @@
       boardX0: boardStartMm,
       boardL: boardLengthMm,
       // Copper active region (domain frame).
-      activeX0: 0,
-      activeL: config.active_area_length_mm,
+      activeX0: boardStartMm,
+      activeL: boardLengthMm,
       W: config.active_area_width_mm,
       pcbT,
       ag,

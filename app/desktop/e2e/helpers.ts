@@ -57,17 +57,10 @@ export async function viewportBox(locator: Locator) {
   return { x: b.x, y: b.y, w: b.width, h: b.height };
 }
 
-/** Active-area length readout in Design constraints. */
-export function activeLengthReadout(page: Page) {
+/** A read-only result in Design constraints, such as "Board length". */
+export function constraintReadout(page: Page, label: string) {
   return page.locator(
-    `#design-constraints-heading dt:has(> span:text-is("Active copper region")) + dd`,
-  );
-}
-
-/** The "PCB trace total (X)" live output (traces' first-to-last X span). */
-export function traceTotalReadout(page: Page) {
-  return page.locator(
-    `#design-constraints-heading dt:has(> span:text-is("PCB trace total (X)")) + dd`,
+    `#design-constraints-heading dt:has(> span:text-is("${label}")) + dd`,
   );
 }
 
