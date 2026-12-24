@@ -30,7 +30,12 @@ describe("shared View menu", () => {
     const view = new CoilPreviewViewState();
     const checked = () => viewMenuItems(view, capabilities).filter((item) => item.checked).map((item) => item.id);
     expect(checked()).toContain("view:top");
-    applyViewMenuAction(view, "view:3d");
+    for (const [id, mode] of [["view:bottom", "bottom"], ["view:front", "front"], ["view:back", "back"], ["view:left", "left"], ["view:right", "right"], ["view:3d", "iso"]] as const) {
+      applyViewMenuAction(view, id);
+      expect(view.viewMode).toBe(mode);
+      expect(checked()).toContain(id);
+      expect(checked().filter((item) => ["view:top", "view:bottom", "view:front", "view:back", "view:left", "view:right", "view:3d"].includes(item))).toEqual([id]);
+    }
     applyViewMenuAction(view, "view:centerlines");
     expect(checked()).toContain("view:3d");
     expect(checked()).not.toContain("view:top");

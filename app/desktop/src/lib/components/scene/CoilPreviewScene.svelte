@@ -2,9 +2,10 @@
   import { T, useThrelte } from "@threlte/core";
   import { OrbitControls } from "@threlte/extras";
   import { untrack, tick } from "svelte";
-  import { Box3, Vector3, MOUSE, TOUCH, type Group, type OrthographicCamera } from "three";
+  import { Box3, Spherical, Vector3, MOUSE, TOUCH, type Group, type OrthographicCamera } from "three";
   import type { OrbitControls as OrbitController } from "three/examples/jsm/controls/OrbitControls.js";
   import { fitCoilCamera, fitCoilWindow, coilWindowFocus, stopCoilCameraMotion, alignTopCamera, type TopCameraTransform } from "../../visualization/fitCoilCamera";
+  import { defaultCameraDirection, defaultCameraUp, type ViewMode } from "../../visualization/viewCube";
   import type { CoilScene, CopperPath } from "../../visualization/coilScene";
   import { PHASE_COLORS } from "../../preview/previewStyle";
   import CoilCopperBatch from "./CoilCopperBatch.svelte";
@@ -20,7 +21,7 @@
   import CoilTerminalMarkers from "./CoilTerminalMarkers.svelte";
   import type { CopperPad } from "../../visualization/viaCopperMesh";
 
-  let { scene, paths, vias, pads = [], viaSize = {diameter:.04,drill:.02}, terminals, traceMode, reset, fit = 0, command, windowCommand = {id:0,a:[0,0],b:[1,1]}, onCamera, viewMode = "iso", topCamera = null, board = null, showPcb = false, measure = null, field = null, fieldShiftM = 0, heat = null, opacity = .8, fieldStyle = "lines-slice", sliceFraction = .5, sectionView = false, magnets = [] }: {
+  let { scene, paths, vias, pads = [], viaSize = {diameter:.04,drill:.02}, terminals, traceMode, reset, fit = 0, command, windowCommand = {id:0,a:[0,0],b:[1,1]}, orbitCommand = {id:0,dTheta:0,dPhi:0}, isoPreset = {id:0,direction:[12,10,14]}, orbitFromCurrent = false, onOrbitStarted, onCamera, viewMode = "iso", topCamera = null, board = null, showPcb = false, measure = null, field = null, fieldShiftM = 0, heat = null, opacity = .8, fieldStyle = "lines-slice", sliceFraction = .5, sectionView = false, magnets = [] }: {
     scene: CoilScene;
     paths: CopperPath[];
     vias: CoilScene["vias"];
@@ -32,8 +33,12 @@
     fit?: number;
     command: { id: number; zoom: number };
     windowCommand?: { id: number; a: [number, number]; b: [number, number] };
+    orbitCommand?: { id: number; dTheta: number; dPhi: number };
+    isoPreset?: { id: number; direction: [number, number, number] };
+    orbitFromCurrent?: boolean;
+    onOrbitStarted?: () => void;
     onCamera?: (snapshot: { position: number[]; target: number[]; up: number[]; zoom: number; fitZoom: number }) => void;
-    viewMode?: "top" | "front" | "left" | "iso";
+    viewMode?: ViewMode;
     topCamera?: TopCameraTransform | null;
     board?: ReturnType<typeof computePcbBody> | null;
     showPcb?: boolean;
@@ -65,6 +70,7 @@
   let lastMode = "";
   let lastReset = 0;
   let lastFit = 0;
+  let lastIsoPresetId = 0;
   let fitZoom = 1;
   let lastScene: CoilScene | null = null;
   /** Whether the current framing already includes a field. */
@@ -72,6 +78,7 @@
   let lastSectionView = false;
   // Camera snapshots are imperative navigation state, not reactive geometry.
   const cameras = new Map<string,{position:Vector3;up:Vector3;target:Vector3;zoom:number;fitZoom:number}>();
+
   function reportCamera() {
     if (camera && controls) onCamera?.({position:camera.position.toArray(),target:controls.target.toArray(),up:camera.up.toArray(),zoom:camera.zoom,fitZoom});
   }
@@ -79,12 +86,15 @@
     if (camera && controls && lastMode && lastMode !== mode && lastMode !== "top")
       cameras.set(lastMode,{position:camera.position.clone(),up:camera.up.clone(),target:controls.target.clone(),zoom:camera.zoom,fitZoom});
   }
+
   $effect(() => {
     if (!controls || !camera) return;
     const current = controls, cam = camera;
     const report = () => onCamera?.({ position: cam.position.toArray(), target: current.target.toArray(), up: cam.up.toArray(), zoom: cam.zoom, fitZoom });
     current.addEventListener("change", report);
-    return () => current.removeEventListener("change", report);
+    return () => {
+      current.removeEventListener("change", report);
+    };
   });
   $effect(() => {
     if (viewMode === "top" || !controls || !camera) return;
@@ -111,8 +121,10 @@
   $effect(() => {
     const physicalScene=scene, currentField=field, sectional=sectionView, currentReset=reset, currentFit=fit;
     const mode = viewMode;
+    const preset = isoPreset;
+    const keepOrbitStart = orbitFromCurrent;
     if (mode === "top" && topCamera) return;
-    const viewKey = `${currentReset}:${mode}:${sectional}`;
+    const viewKey = `${currentReset}:${mode}:${sectional}:${mode === "iso" ? preset.id : 0}`;
     // Track resize notifications, but measure after Svelte applies the view's
     // insets. ResizeObserver can still contain the previous view's dimensions.
     void $size.width; void $size.height;
@@ -125,16 +137,35 @@
       const physicalChanged=lastScene!==physicalScene || lastReset!==currentReset;
       if (physicalChanged) cameras.clear(); else rememberPrevious(mode);
       const modeChanged=lastMode!==mode;
+      const isoPresetChanged = mode === "iso" && preset.id !== lastIsoPresetId;
+      const startFromCurrent = mode === "iso" && modeChanged && keepOrbitStart && !physicalChanged;
       const needsFit=!lastMode || physicalChanged || lastFit!==currentFit
-        || lastSectionView!==sectional || (!modeChanged && !!currentField && !fieldFitted);
+        || lastSectionView!==sectional || isoPresetChanged || (!modeChanged && !!currentField && !fieldFitted);
       // A toolbar or dock resize changes the frustum, not the user's pan/zoom.
       // Threlte's automatic camera updates are off so nothing else overwrites it.
-      const saved = needsFit ? undefined : modeChanged ? cameras.get(mode) : {
+      const saved = startFromCurrent || needsFit ? undefined : modeChanged ? cameras.get(mode) : {
         position:camera.position.clone(),up:camera.up.clone(),target:controls.target.clone(),zoom:camera.zoom,fitZoom,
       };
-      const direction = fittedView === viewKey ? camera.position.clone().sub(controls.target)
-        : mode === "top" ? new Vector3(0,1,0) : mode === "front" || mode === "iso" && sectional ? new Vector3(0,0,1) : mode === "left" ? new Vector3(-1,0,0) : new Vector3(12,10,14);
-      camera.up.set(0,mode === "top" ? 0 : 1,mode === "top" ? -1 : 0);
+      let direction: Vector3;
+      if (startFromCurrent) {
+        const curDir = camera.position.clone().sub(controls.target).normalize();
+        // Nudge off the vertical pole so OrbitControls spherical angles stay well-conditioned.
+        if (Math.abs(curDir.y) > 0.995) {
+          direction = new Vector3(0, Math.sign(curDir.y || 1) * 0.995, 0.1).normalize();
+        } else {
+          direction = curDir;
+        }
+      } else if (fittedView === viewKey && !isoPresetChanged) {
+        direction = camera.position.clone().sub(controls.target);
+      } else if (mode === "iso" && sectional) {
+        direction = new Vector3(0, 0, 1);
+      } else if (mode === "iso") {
+        direction = new Vector3().fromArray(preset.direction);
+      } else {
+        direction = new Vector3().fromArray(defaultCameraDirection(mode));
+      }
+      const targetUp = new Vector3().fromArray(defaultCameraUp(mode));
+      camera.up.copy(targetUp);
       content.updateWorldMatrix(true, true);
       let center:Vector3 | null;
       if (saved) {
@@ -155,7 +186,8 @@
         controls.target.copy(center); controls.update(); fittedView = viewKey; invalidate();
         reportCamera();
       }
-      lastMode=mode;lastReset=currentReset;lastFit=currentFit;lastScene=physicalScene;fieldFitted=!!currentField || (fieldFitted && !physicalChanged);lastSectionView=sectional;
+      if (startFromCurrent) onOrbitStarted?.();
+      lastMode=mode;lastReset=currentReset;lastFit=currentFit;lastIsoPresetId=preset.id;lastScene=physicalScene;fieldFitted=!!currentField || (fieldFitted && !physicalChanged);lastSectionView=sectional;
     });
     return () => { cancelled = true; };
   });
@@ -199,6 +231,25 @@
       const focus = coilWindowFocus(camera, content, a, b) ?? controls.target;
       const center = fitCoilWindow(camera, controls.target, a, b, focus);
       if (center) { controls.target.copy(center); controls.update(); reportCamera(); invalidate(); }
+    });
+  });
+  $effect(() => {
+    const { id, dTheta, dPhi } = orbitCommand;
+    untrack(() => {
+      if (!id || !camera || !controls || viewMode === "top") return;
+      stopCoilCameraMotion(camera, controls);
+      const offset = camera.position.clone().sub(controls.target);
+      if (offset.lengthSq() < 1e-8) return;
+      const spherical = new Spherical().setFromVector3(offset);
+      spherical.theta -= dTheta;
+      spherical.phi = Math.max(0.05, Math.min(Math.PI - 0.05, spherical.phi - dPhi));
+      offset.setFromSpherical(spherical);
+      camera.up.set(0, 1, 0);
+      camera.position.copy(controls.target).add(offset);
+      camera.lookAt(controls.target);
+      controls.update();
+      reportCamera();
+      invalidate();
     });
   });
 </script>

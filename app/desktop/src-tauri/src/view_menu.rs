@@ -103,8 +103,10 @@ mod tests {
         assert_eq!(groups[3].iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
             ["view:pole-pitch", "view:band-widths", "view:pole-regions"]);
         let ids: Vec<_> = groups.iter().flatten().map(|item| item.id.as_str()).collect();
-        assert_eq!(ids.len(), 16);
-        assert!(ids.contains(&"view:pcb"));
+        assert_eq!(ids.len(), 19);
+        for id in ["view:top", "view:bottom", "view:front", "view:back", "view:left", "view:right", "view:3d", "view:pcb"] {
+            assert!(ids.contains(&id), "missing {id}");
+        }
         assert_eq!(groups[6].iter().map(|item| item.submenu.as_deref()).collect::<Vec<_>>(), [Some("Zoom"), Some("Zoom")]);
         assert_eq!(groups[6][0].action.as_deref(), Some("fitExtents"));
         assert_eq!(groups[6][1].action, None);

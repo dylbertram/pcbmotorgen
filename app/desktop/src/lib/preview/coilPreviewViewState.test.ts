@@ -79,4 +79,27 @@ describe("nested coil/layer visibility", () => {
     expect(view.viewMode).toBe("top");
     expect(view.overlayMode).toBe("off");
   });
+
+  it("supports all 6 orthographic faces, corner 3D presets, and cube orbit start", () => {
+    const view = new CoilPreviewViewState();
+    for (const mode of ["bottom", "front", "back", "left", "right", "top"] as const) {
+      view.chooseViewMode(mode);
+      expect(view.viewMode).toBe(mode);
+      expect(view.userChoseViewMode).toBe(true);
+    }
+    const beforeId = view.isoPreset.id;
+    view.chooseIsoView([-12, 10, 14]);
+    expect(view.viewMode).toBe("iso");
+    expect(view.isoPreset.id).toBe(beforeId + 1);
+    expect(view.isoPreset.direction).toEqual([-12, 10, 14]);
+    view.chooseViewMode("front");
+    view.startOrbitFromCurrent();
+    expect(view.viewMode).toBe("iso");
+    expect(view.orbitFromCurrent).toBe(true);
+    // Respects a manual cube choice when entering simulation tab.
+    const second = new CoilPreviewViewState();
+    second.chooseViewMode("right");
+    second.enterSimulation3D();
+    expect(second.viewMode).toBe("right");
+  });
 });

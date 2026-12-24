@@ -1,8 +1,11 @@
 [
   [
     { "id": "view:top", "label": "Top-down", "property": "viewMode", "value": "top" },
+    { "id": "view:bottom", "label": "Bottom", "property": "viewMode", "value": "bottom" },
     { "id": "view:front", "label": "Front", "property": "viewMode", "value": "front" },
+    { "id": "view:back", "label": "Back", "property": "viewMode", "value": "back" },
     { "id": "view:left", "label": "Left", "property": "viewMode", "value": "left" },
+    { "id": "view:right", "label": "Right", "property": "viewMode", "value": "right" },
     { "id": "view:3d", "label": "3D", "property": "viewMode", "value": "iso" }
   ],
   [

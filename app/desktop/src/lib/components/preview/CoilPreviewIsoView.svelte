@@ -6,10 +6,13 @@
   import type { PcbStackupMm } from "../../pcb/pcbStackup";
   import type { TopCameraTransform } from "../../visualization/fitCoilCamera";
   import type { NetSize } from "../../visualization/coilScene";
+  import type { AxisCamera } from "../../visualization/viewCube";
   import type { Snippet } from "svelte";
 
-  let { geometry, pcbThicknessMm, pcbStackup = null, copperThicknessMm = { outer: .035, inner: .035 }, viaSizeMm = {diameter:.4,drill:.2}, netSizesMm, view, isVisible = () => true, showTerminals = true, simulation = null, measure = null, topCamera = null, visibleCopperKeys = null, onRenderStatus, onFieldSettings, axisRightInset = 0 }: {
+  let { geometry, pcbThicknessMm, pcbStackup = null, copperThicknessMm = { outer: .035, inner: .035 }, viaSizeMm = {diameter:.4,drill:.2}, netSizesMm, view, isVisible = () => true, showTerminals = true, simulation = null, measure = null, topCamera = null, visibleCopperKeys = null, onRenderStatus, onFieldSettings, onCameraSnapshot, orbitCommand = { id: 0, dTheta: 0, dPhi: 0 } }: {
     onFieldSettings?: (settings: Snippet | null) => void;
+    onCameraSnapshot?: (camera: AxisCamera | null) => void;
+    orbitCommand?: { id: number; dTheta: number; dPhi: number };
     geometry: CadGeometry | null;
     pcbThicknessMm: number;
     pcbStackup?: PcbStackupMm | null;
@@ -18,7 +21,6 @@
     topCamera?: TopCameraTransform | null;
     visibleCopperKeys?: Set<string> | null;
     onRenderStatus?: (available:boolean)=>void;
-    axisRightInset?: number;
     copperThicknessMm?: { outer: number; inner: number };
     view: CoilPreviewViewState;
     isVisible?: (coil: string, layer: number) => boolean;
@@ -29,6 +31,7 @@
 
   // Load the shared renderer separately from the document-management bundle.
   const viewer = import("../scene/CoilPreview3DView.svelte").catch(error => {
+    onCameraSnapshot?.(null);
     onRenderStatus?.(false);
     throw error;
   });
@@ -37,7 +40,7 @@
 {#await viewer}
   <div class="flex h-full items-center justify-center text-sm text-slate-400" role="status">Loading viewer…</div>
 {:then { default: Viewer }}
-  <Viewer {geometry} {pcbThicknessMm} {pcbStackup} {copperThicknessMm} {viaSizeMm} {netSizesMm} {view} {topCamera} {visibleCopperKeys} {onRenderStatus} {onFieldSettings} {isVisible} {showTerminals} {simulation} {measure} {axisRightInset} />
+  <Viewer {geometry} {pcbThicknessMm} {pcbStackup} {copperThicknessMm} {viaSizeMm} {netSizesMm} {view} {topCamera} {visibleCopperKeys} {onRenderStatus} {onFieldSettings} {onCameraSnapshot} {orbitCommand} {isVisible} {showTerminals} {simulation} {measure} />
 {:catch}
   <div class="pointer-events-none absolute bottom-2 left-2 right-2 text-xs text-slate-400" role="status">3D viewer failed to load. Top-down uses the 2D fallback.</div>
 {/await}

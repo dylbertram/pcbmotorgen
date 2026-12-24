@@ -2,10 +2,13 @@
   import CoilPreview3DView from "../../src/lib/components/scene/CoilPreview3DView.svelte";
   import ViewportViewControls from "../../src/lib/components/preview/ViewportViewControls.svelte";
   import { CoilPreviewViewState } from "../../src/lib/preview/coilPreviewViewState.svelte";
+  import type { AxisCamera } from "../../src/lib/visualization/viewCube";
   import type { CadGeometry } from "../../src/lib/types";
 
   const view = new CoilPreviewViewState();
   view.viewMode = "iso";
+  let camera = $state<AxisCamera | null>(null);
+  let orbitCommand = $state({ id: 0, dTheta: 0, dPhi: 0 });
   const geometry: CadGeometry = {
     trace_width_mm: .2, layer_z_mm: [0, -.16, -.32, -.48, -.64, -.8],
     routing: { format_version: 2,
@@ -18,8 +21,8 @@
 </script>
 
 <div data-testid="connected-via-pads" style="position:fixed;inset:0;z-index:10000">
-  <CoilPreview3DView {geometry} pcbThicknessMm={.8} viaSizeMm={{ diameter: .4, drill: .2, plating: .025 }} {view} {visibleCopperKeys} />
-  <div style="position:absolute;top:8px;left:64px"><ViewportViewControls {view} /></div>
+  <CoilPreview3DView {geometry} pcbThicknessMm={.8} viaSizeMm={{ diameter: .4, drill: .2, plating: .025 }} {view} {visibleCopperKeys} {orbitCommand} onCameraSnapshot={(snapshot) => { camera = snapshot; }} />
+  <div style="position:absolute;top:8px;right:8px"><ViewportViewControls {view} {camera} onOrbit={(dTheta, dPhi) => { orbitCommand = { id: orbitCommand.id + 1, dTheta, dPhi }; }} /></div>
   <div style="position:absolute;bottom:8px;right:8px" class="bg-slate-900 p-2 text-slate-200">
     <label><input type="checkbox" bind:checked={hideBranch} />Hide branch connection</label>
     {#each geometry.layer_z_mm as _, layer (layer)}

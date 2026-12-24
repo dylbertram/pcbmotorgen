@@ -1,15 +1,12 @@
 import { Vector3 } from "three";
+import { cameraBasis, type AxisCamera, type ViewMode } from "./viewCube";
 
-export interface AxisCamera { position: number[]; target: number[]; up?: number[] }
-export type AxisView = "top" | "front" | "left" | "iso";
+export type { AxisCamera };
+export type AxisView = ViewMode;
 
 /** Board XYZ -> the renderer's X/Z-minus-Y frame -> screen directions. */
 export function viewportAxes(view: AxisView, camera: AxisCamera | null) {
-  const direction = view === "top" ? [0, 1, 0] : view === "front" ? [0, 0, 1] : view === "left" ? [-1, 0, 0] : [12, 10, 14];
-  const backward = camera ? new Vector3().fromArray(camera.position).sub(new Vector3().fromArray(camera.target)).normalize() : new Vector3().fromArray(direction).normalize();
-  const referenceUp = new Vector3().fromArray(camera?.up ?? (view === "top" ? [0, 0, -1] : [0, 1, 0]));
-  const right = referenceUp.clone().cross(backward).normalize();
-  const up = backward.clone().cross(right).normalize();
+  const { right, up, backward } = cameraBasis(view, camera);
   return [
     { name: "X", vector: new Vector3(1, 0, 0), color: "#f87171" },
     { name: "Y", vector: new Vector3(0, 0, -1), color: "#34d399" },

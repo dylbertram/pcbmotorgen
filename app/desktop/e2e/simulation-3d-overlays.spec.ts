@@ -367,9 +367,7 @@ test("mobile overlays stay inside the viewer and use scrollable explicit legends
   await expect(rail.getByRole("button", { name: "Field and loss settings", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const legend = (await viewer.getByLabel("Simulation overlay legend").boundingBox())!;
-  const axes = (await viewer.getByRole("img", { name: "Viewport axes: X travel, Y across board, Z up", exact: true }).boundingBox())!;
-  expect(axes.y).toBeCloseTo(box.y + 8, 0);
-   expect(legend.y).toBeGreaterThan(axes.y + axes.height);
+   expect(legend.y).toBeGreaterThan(viewSwitch.y + viewSwitch.height);
    const scrubber = (await page.getByRole("group", { name: "Position bar mode", exact: true }).locator("..").boundingBox())!;
    expect(legend.y + legend.height).toBeLessThanOrEqual(scrubber.y);
   const navigation = (await page.getByRole("group", { name: "Zoom controls", exact: true }).boundingBox())!;

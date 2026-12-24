@@ -8,11 +8,17 @@ describe("board XYZ orientation", () => {
     expect(axes.Y.x).toBeCloseTo(0); expect(axes.Y.y).toBeCloseTo(-1);
     expect(axes.Z).toBeUndefined();
   });
-  it("shows front XZ and left YZ planes", () => {
+  it("shows front XZ, back XZ, left YZ, right YZ, and bottom XY planes", () => {
     const front = Object.fromEntries(viewportAxes("front", null).map(a => [a.name, a]));
     expect(front.X.x).toBeCloseTo(1); expect(front.Z.y).toBeCloseTo(-1); expect(front.Y).toBeUndefined();
+    const back = Object.fromEntries(viewportAxes("back", null).map(a => [a.name, a]));
+    expect(back.X.x).toBeCloseTo(-1); expect(back.Z.y).toBeCloseTo(-1); expect(back.Y).toBeUndefined();
     const left = Object.fromEntries(viewportAxes("left", null).map(a => [a.name, a]));
     expect(left.Y.x).toBeCloseTo(-1); expect(left.Z.y).toBeCloseTo(-1); expect(left.X).toBeUndefined();
+    const right = Object.fromEntries(viewportAxes("right", null).map(a => [a.name, a]));
+    expect(right.Y.x).toBeCloseTo(1); expect(right.Z.y).toBeCloseTo(-1); expect(right.X).toBeUndefined();
+    const bottom = Object.fromEntries(viewportAxes("bottom", null).map(a => [a.name, a]));
+    expect(bottom.X.x).toBeCloseTo(1); expect(bottom.Y.y).toBeCloseTo(1); expect(bottom.Z).toBeUndefined();
   });
   for (const [axis, position, up] of [
     ["X", [1, 0, 0], [0, 1, 0]], ["X", [-1, 0, 0], [0, 1, 0]],

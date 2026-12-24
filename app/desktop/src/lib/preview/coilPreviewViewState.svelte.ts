@@ -1,9 +1,17 @@
 /** Presentation state shared by preview controls and the editor view. */
 import type { VisualizationMode } from "../types/simulationVisualization";
+import { DEFAULT_ISO_DIRECTION, type ViewMode } from "../visualization/viewCube";
 
 export class CoilPreviewViewState {
   /** Shared copper renderer with orthographic presets and an orbitable 3D view. */
-  viewMode = $state<"top" | "front" | "left" | "iso">("top");
+  viewMode = $state<ViewMode>("top");
+  /** Explicit angled 3D preset requested by a cube corner or 3D reset. */
+  isoPreset = $state<{ id: number; direction: [number, number, number] }>({
+    id: 0,
+    direction: [...DEFAULT_ISO_DIRECTION],
+  });
+  /** When true, transitioning from an ortho face into iso keeps the current angle so cube dragging orbits smoothly. */
+  orbitFromCurrent = $state(false);
   /** True once the user picks a view mode manually; stops auto-switching on simulation tab clicks. */
   userChoseViewMode = $state(false);
   /** 3D simulation overlay mode ("fields" by default). */
@@ -43,9 +51,27 @@ export class CoilPreviewViewState {
   positionBarHeight = $state(0);
 
   /** Record an explicit user view-mode choice so later simulation tabs respect it. */
-  chooseViewMode(mode: "top" | "front" | "left" | "iso"): void {
+  chooseViewMode(mode: ViewMode): void {
     this.userChoseViewMode = true;
+    this.orbitFromCurrent = false;
     this.viewMode = mode;
+  }
+
+  /** Switch to angled 3D from a specific camera direction (e.g. a view-cube corner). */
+  chooseIsoView(direction: [number, number, number] = DEFAULT_ISO_DIRECTION): void {
+    this.userChoseViewMode = true;
+    this.orbitFromCurrent = false;
+    this.isoPreset = { id: this.isoPreset.id + 1, direction: [direction[0], direction[1], direction[2]] };
+    this.viewMode = "iso";
+  }
+
+  /** Enter 3D from the current orthographic orientation when starting a cube drag. */
+  startOrbitFromCurrent(): void {
+    this.userChoseViewMode = true;
+    if (this.viewMode !== "iso") {
+      this.orbitFromCurrent = true;
+      this.viewMode = "iso";
+    }
   }
 
   /** Record an explicit user 3D overlay choice so later simulation tabs respect it. */

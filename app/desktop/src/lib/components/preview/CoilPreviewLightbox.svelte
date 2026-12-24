@@ -46,6 +46,7 @@
   import { SpatialMeasure } from "../../measure/spatialMeasure.svelte";
   import ZoomWindowOverlay from "./ZoomWindowOverlay.svelte";
   import type { SensorScene } from "../../sensor/sensorCadPreview";
+  import type { AxisCamera } from "../../visualization/viewCube";
 
   let {
     expanded = $bindable(false),
@@ -170,7 +171,12 @@
   let modalPanelRef: HTMLDivElement | null = $state(null);
   let toolbarHeight = $state(0);
   let viewDockHeight = $state(0);
-  let viewPresetHeight = $state(32);
+  let viewCubeHeight = $state(114);
+  let cameraSnapshot = $state<AxisCamera | null>(null);
+  let orbitCommand = $state({ id: 0, dTheta: 0, dPhi: 0 });
+  function orbitCamera(dTheta: number, dPhi: number) {
+    orbitCommand = { id: orbitCommand.id + 1, dTheta, dPhi };
+  }
   let terminalPanelOpen = $derived(view.terminalPanelOpen);
   const wideViewport = new MediaQuery("(min-width: 1024px)");
   const positionBarVisible = $derived(wideViewport.current || !sidePanel || terminalPanelOpen);
@@ -179,6 +185,7 @@
   const dockWidth = $derived(sidePanel && !isLeftPanel(sidePanel) ? sideDrawerWidth(sidePanel, frameWidth) : 0);
   const leftDockWidth = $derived(designSettings ? 44 + (isLeftPanel(sidePanel) ? sideDrawerWidth(sidePanel, frameWidth) : 0) : 0);
   const drawingWidth = $derived(frameWidth - leftDockWidth - dockWidth - 44);
+  const compactCube = $derived(drawingWidth < 340);
 
   $effect(() => {
     if (expanded && !embedded && backdropRef) {
@@ -249,8 +256,7 @@
             <!-- Controls reserve overlay space, never a full-width drawing gap. -->
             {#if !sensorError || sensor?.geometry}
             <div class="absolute bottom-0" style:--coil-overlay-inset={`${view.viewMode === "top" ? 0 : Math.max(viewDockHeight + 12, view.positionBarHeight + (frameWidth < 1024 ? 64 : 12))}px`}
-              style:--coil-preset-inset={`${viewPresetHeight + 16}px`}
-              style:--coil-axis-top={`${(view.viewMode === "top" ? toolbarHeight : 0) + (frameWidth - leftDockWidth - dockWidth - 44 < 300 ? viewPresetHeight + 16 : 8)}px`}
+              style:--coil-cube-inset={`${viewCubeHeight + 16}px`}
               style:top={`${view.viewMode === "top" ? 0 : toolbarHeight}px`}
               style:left={`${view.viewMode === "top" ? 0 : leftDockWidth}px`} style:right={`${view.viewMode === "top" ? 0 : dockWidth + 44}px`}>
               <CoilPreviewIsoView geometry={sensor ? sensor.geometry : terminalGeometry ?? importedGeometry}
@@ -258,7 +264,7 @@
                 copperThicknessMm={sensor ? undefined : { outer: config.drive.outer_copper_oz * .035, inner: config.drive.inner_copper_oz * .035 }}
                 netSizesMm={sensor?.sizes}
                 viaSizeMm={sensor ? sensor.sizes.values().next().value : {diameter:config.min_via_drill_mm + 2 * config.min_via_annular_ring_mm,drill:config.min_via_drill_mm,plating:config.drive.via_plating_m * 1000}} {view} {visibleCopperKeys} {onRenderStatus}
-                onFieldSettings={setFieldSettings} axisRightInset={view.viewMode === "top" ? dockWidth + 44 : 0}
+                onFieldSettings={setFieldSettings} onCameraSnapshot={(snapshot) => { cameraSnapshot = snapshot; }} {orbitCommand}
                 topCamera={{transform:worldTransform,panX:gestures.panX,panY:gestures.panY,width:W,height:H}} isVisible={isTerminalVisible} showTerminals={view.viewMode !== "top"} {simulation} measure={view.viewMode === "top" ? null : measure3d} />
             </div>
             {/if}
@@ -302,12 +308,12 @@
           {/if}
         </div>
 
-        <!-- View presets float inside the drawing, below the editing toolbar. -->
-        {#if !sensor || drawingWidth >= 120}
-        <div class="pointer-events-none absolute z-20 flex justify-start" style:top={`${toolbarHeight + 8}px`}
-          style:left={`${leftDockWidth + 8}px`} style:right={`${dockWidth + 56}px`}>
-          <div class="pointer-events-auto max-w-full" bind:clientHeight={viewPresetHeight}>
-            <ViewportViewControls {view} fields={!sensor} />
+        <!-- Interactive XYZ view cube floats at top-right inside the drawing, clear of side rails and open drawers. -->
+        {#if !sensor || drawingWidth >= 88}
+        <div class="pointer-events-none absolute z-20 flex justify-end" style:top={`${toolbarHeight + 8}px`}
+          style:right={`${Math.min(dockWidth + 52, Math.max(52, frameWidth - (compactCube ? 72 : 88) - 8))}px`}>
+          <div bind:clientHeight={viewCubeHeight}>
+            <ViewportViewControls {view} camera={cameraSnapshot} compact={compactCube} onOrbit={orbitCamera} />
           </div>
         </div>
         {/if}

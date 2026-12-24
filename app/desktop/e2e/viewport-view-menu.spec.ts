@@ -62,7 +62,7 @@ test("View Zoom submenu owns extents while window stays synchronized with its vi
   }
 });
 
-test("view choices live at the viewport top-left and survive both views", async ({ page }, testInfo) => {
+test("view choices live at the viewport top-right and survive both views", async ({ page }, testInfo) => {
   await gotoDesignApp(page);
   const workspace = page.getByRole("region", { name: "Coil design workspace", exact: true });
   const modes = workspace.getByRole("group", { name: "Viewport view", exact: true });
@@ -73,7 +73,9 @@ test("view choices live at the viewport top-left and survive both views", async 
   await expect(toolbar.getByRole("group", { name: "Viewport view", exact: true })).toHaveCount(0);
   const box = (await modes.boundingBox())!;
   const routing = (await workspace.getByRole("dialog", { name: "Routing", exact: true }).boundingBox())!;
-  expect(box.x).toBeCloseTo(routing.x + routing.width + 8, 0);
+  const rail = (await workspace.getByRole("toolbar", { name: "Preview side tools", exact: true }).boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(routing.x + routing.width);
+  expect(box.x + box.width).toBeCloseTo(rail.x - 8, 0);
   expect(box.y).toBeCloseTo(tools.y + tools.height + 8, 0);
   await workspace.getByRole("button", { name: "Layers", exact: true }).click();
   const display = workspace.getByRole("dialog", { name: "Coil preview layers", exact: true });
@@ -84,7 +86,7 @@ test("view choices live at the viewport top-left and survive both views", async 
   await expect(workspace.getByTestId("coil-iso")).toBeVisible();
   const viewer = (await workspace.getByTestId("coil-iso").boundingBox())!;
   const viewSwitch = (await modes.boundingBox())!;
-  expect(viewSwitch.x).toBeCloseTo(viewer.x + 8, 0);
+  expect(viewSwitch.x + viewSwitch.width).toBeCloseTo(viewer.x + viewer.width - 8, 0);
   expect(viewSwitch.y).toBeCloseTo(viewer.y + 8, 0);
   await expect.poll(() => checked(page, "view:3d")).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("viewport-3d-switch.png") });

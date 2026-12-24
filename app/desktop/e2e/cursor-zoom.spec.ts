@@ -122,8 +122,8 @@ test.describe("touch pinch", () => {
       await expect(viewer).toHaveAttribute("data-camera", /position/);
       const rect = await drawingRect(viewer);
       const snapshot = async () => JSON.parse((await viewer.getAttribute("data-camera"))!) as Snapshot;
-      const x = .68, y = .25, before = await snapshot(), world = worldAt(before, rect, id, x, y);
-      await page.mouse.move(rect.x + rect.width * .3, rect.y + rect.height * .7);
+      const x = .32, y = .25, before = await snapshot(), world = worldAt(before, rect, id, x, y);
+      await page.mouse.move(rect.x + rect.width * .7, rect.y + rect.height * .7);
       // Top keeps its CAD convention: two-finger pan, three-finger zoom.
       const offsets = id === "top" ? [[-18, -9], [18, -9], [0, 18]] : [[-18, 0], [18, 0]];
       const points = (scale: number) => offsets.map(([dx, dy], index) => ({ id: index, x: rect.x + rect.width * x + dx * scale, y: rect.y + rect.height * y + dy * scale }));

@@ -31,11 +31,13 @@
   import ZoomWindowOverlay from "../preview/ZoomWindowOverlay.svelte";
   import type { PcbStackupMm } from "../../pcb/pcbStackup";
   import type { TopCameraTransform } from "../../visualization/fitCoilCamera";
-  import ViewportAxes from "./ViewportAxes.svelte";
+  import type { AxisCamera } from "../../visualization/viewCube";
   import type { Snippet } from "svelte";
 
-  let { geometry: sourceGeometry, pcbThicknessMm, pcbStackup = null, copperThicknessMm = { outer: .035, inner: .035 }, viaSizeMm = {diameter:.4,drill:.2}, netSizesMm, view, isVisible = () => true, showTerminals = true, simulation = null, measure = null, topCamera = null, visibleCopperKeys = null, onRenderStatus, onFieldSettings, axisRightInset = 0 }: {
+  let { geometry: sourceGeometry, pcbThicknessMm, pcbStackup = null, copperThicknessMm = { outer: .035, inner: .035 }, viaSizeMm = {diameter:.4,drill:.2}, netSizesMm, view, isVisible = () => true, showTerminals = true, simulation = null, measure = null, topCamera = null, visibleCopperKeys = null, onRenderStatus, onFieldSettings, onCameraSnapshot, orbitCommand = { id: 0, dTheta: 0, dPhi: 0 } }: {
     onFieldSettings?: (settings: Snippet | null) => void;
+    onCameraSnapshot?: (camera: AxisCamera | null) => void;
+    orbitCommand?: { id: number; dTheta: number; dPhi: number };
     geometry: CadGeometry | null;
     pcbThicknessMm: number;
     pcbStackup?: PcbStackupMm | null;
@@ -44,7 +46,6 @@
     topCamera?: TopCameraTransform | null;
     visibleCopperKeys?: Set<string> | null;
     onRenderStatus?: (available:boolean)=>void;
-    axisRightInset?: number;
     copperThicknessMm?: { outer: number; inner: number };
     view: CoilPreviewViewState;
     isVisible?: (coil: string, layer: number) => boolean;
@@ -176,6 +177,18 @@
     return () => magnetController.invalidate();
   });
   onDestroy(() => { controller.invalidate(); magnetController.invalidate(); });
+  // Clear XZ section lock when user picks a cube corner or orbits from the cube.
+  let lastIsoPresetId = 0;
+  let lastOrbitId = 0;
+  $effect(() => {
+    const isoId = view.isoPreset.id;
+    const orbId = orbitCommand.id;
+    if (isoId !== lastIsoPresetId || orbId !== lastOrbitId) {
+      lastIsoPresetId = isoId;
+      lastOrbitId = orbId;
+      sectionView = false;
+    }
+  });
   // The right rail renders these controls against this same mounted renderer.
   // Register only the snippet identity, never sampling state or display inputs.
   $effect(() => {
@@ -240,9 +253,9 @@
   data-segments={paths.length} data-vias={vias.length} data-via-pads={vias.length ? pads.length : 0} data-terminals={terminals.length} data-trace-mode={view.traceMode} data-pcb-visible={view.showPcb} data-copper-section="rectangular" data-measure-points={measure?.p2 ? 2 : measure?.p1 ? 1 : 0} data-measure-mm={measure?.distanceMm ?? ""} data-camera={cameraSnapshot ? JSON.stringify(cameraSnapshot) : ""}
   data-field-samples={field?.samples.length ?? 0} data-field-shift-mm={(fieldShiftM * 1000).toFixed(3)} data-visible-magnets={visibleMagnets.length} data-include-magnets={includeMagnets} data-field-source={fieldSource} data-field-style={fieldStyle} data-field-slice={sliceFraction} data-heat-unit="W/m" data-legends-open={legendsOpen} data-heat-paths={heatMapping.values?.size ?? 0} data-visualization-state={visualization.phase}>
   {#if scene}
-    <svelte:boundary onerror={() => { glAvailable=false; onRenderStatus?.(false); }}>
+    <svelte:boundary onerror={() => { glAvailable=false; onCameraSnapshot?.(null); onRenderStatus?.(false); }}>
       <Canvas renderMode="on-demand">
-         <CoilPreviewScene {scene} {paths} {vias} {pads} viaSize={{diameter:viaSizeMm.diameter*scene.scale,drill:viaSizeMm.drill*scene.scale,plating:(viaSizeMm.plating ?? .025)*scene.scale}} {terminals} reset={view.cameraReset} fit={view.cameraFit} command={view.cameraCommand} {windowCommand} {board} {measure} {topCamera} viewMode={view.viewMode} onCamera={snapshot => {cameraSnapshot = snapshot; if(view.viewMode !== "top") view.spatialZoom=snapshot.zoom/snapshot.fitZoom; glAvailable=true; onRenderStatus?.(true);}} showPcb={view.showPcb} traceMode={view.traceMode}
+         <CoilPreviewScene {scene} {paths} {vias} {pads} viaSize={{diameter:viaSizeMm.diameter*scene.scale,drill:viaSizeMm.drill*scene.scale,plating:(viaSizeMm.plating ?? .025)*scene.scale}} {terminals} reset={view.cameraReset} fit={view.cameraFit} command={view.cameraCommand} {windowCommand} {orbitCommand} isoPreset={view.isoPreset} orbitFromCurrent={view.orbitFromCurrent} onOrbitStarted={() => { view.orbitFromCurrent = false; }} {board} {measure} {topCamera} viewMode={view.viewMode} onCamera={snapshot => {cameraSnapshot = snapshot; onCameraSnapshot?.(snapshot); if(view.viewMode !== "top") view.spatialZoom=snapshot.zoom/snapshot.fitZoom; glAvailable=true; onRenderStatus?.(true);}} showPcb={view.showPcb} traceMode={view.traceMode}
            {field} {fieldShiftM} heat={heatValues} {opacity} {fieldStyle} {sliceFraction} {sectionView} magnets={visibleMagnets} />
       </Canvas>
       {#snippet failed()}
@@ -251,9 +264,6 @@
         </div>
       {/snippet}
     </svelte:boundary>
-    <div class="axis-indicator pointer-events-none absolute z-10" style:right={`calc(.75rem + ${axisRightInset}px)`}>
-      <ViewportAxes view={view.viewMode} camera={glAvailable === false ? null : cameraSnapshot} />
-    </div>
     {#if view.zoomWindow && view.viewMode !== "top"}
       <ZoomWindowOverlay onCancel={() => view.zoomWindow = false} onFit={(a, b) => { windowCommand = { id: windowCommand.id + 1, a, b }; view.zoomWindow = false; }} />
     {/if}
@@ -344,9 +354,8 @@
 
 <style>
   .coil-3d { container-type: size; }
-  .axis-indicator { top: var(--coil-axis-top, .5rem); }
   .overlay-legends { bottom: calc(0.5rem + var(--coil-overlay-inset, 0px)); max-height: 40cqh; right: auto; max-width: min(26rem, calc(100% - 1rem)); }
-  .layer-depths { right: 6.25rem; }
+  .layer-depths { right: 6.75rem; }
   .control-hint { color: rgb(var(--slate-400)); font-size: 0.6875rem; line-height: 1.45; }
   .range-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.25rem 0.5rem; }
   .range-control input { grid-column: 1 / -1; width: 100%; min-width: 0; height: 1.25rem; }
@@ -355,8 +364,8 @@
   .compact-overlay-toggle { display: none; line-height: 1.4; }
   .compact-overlay-toggle button { padding: .25rem; font-size: inherit; line-height: 1.2; }
   @container (max-width: 520px) {
-    .overlay-legends { top: max(calc(var(--coil-axis-top, .5rem) + 5.5rem), var(--coil-preset-inset, 0px)); bottom: auto; left: .5rem; right: .5rem; max-width: none; max-height: 45cqh; }
-    .coil-3d[data-legends-open="true"] .overlay-legends { left: .5rem; top: max(calc(var(--coil-axis-top, .5rem) + 8.5rem), calc(var(--coil-preset-inset, 0px) + 3rem)); z-index: 30; }
+    .overlay-legends { top: var(--coil-cube-inset, 8rem); bottom: auto; left: .5rem; right: .5rem; max-width: none; max-height: 45cqh; }
+    .coil-3d[data-legends-open="true"] .overlay-legends { left: .5rem; top: calc(var(--coil-cube-inset, 8rem) + 2rem); z-index: 30; }
     .compact-overlay-toggle { display: block; }
     .compact-overlay-toggle p { display: none; }
     .compact-overlay-toggle button { width: 100%; min-height: 2rem; }
