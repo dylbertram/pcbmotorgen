@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CadGeometry } from "../../../types/dxf";
   import type { ConfigStore } from "../../../stores/config.svelte";
-  import { importedCopperOffset, validateDesign, hasErrors as hasFindingsErrors } from "../../../constraints/validation";
+  import { importedCopperOffset, validateDesign } from "../../../constraints/validation";
 
   import Notice from "../../ui/Notice.svelte";
 
@@ -14,13 +14,16 @@
   const copperOffset = $derived(cadGeometry
     ? importedCopperOffset(cadGeometry.routing, config.active_area_width_mm, config.magnet_cross_width_mm) : null);
   let findings = $derived([...validateDesign(config), ...(copperOffset ? [copperOffset] : [])]);
-  let hasErrors = $derived(hasFindingsErrors(findings));
-  let hasWarnings = $derived(findings.some((finding) => finding.level === "warning"));
-  let mixed = $derived(hasErrors && hasWarnings);
+  let errorCount = $derived(findings.filter((finding) => finding.level === "error").length);
+  let warningCount = $derived(findings.length - errorCount);
+  let hasErrors = $derived(errorCount > 0);
+  let mixed = $derived(errorCount > 0 && warningCount > 0);
   let title = $derived(
-    hasErrors
-      ? findings.length === 1 ? "Design error" : "Design errors"
-      : findings.length === 1 ? "Design warning" : "Design warnings",
+    mixed
+      ? `${errorCount === 1 ? "Design error" : "Design errors"} & ${warningCount === 1 ? "warning" : "warnings"}`
+      : hasErrors
+        ? errorCount === 1 ? "Design error" : "Design errors"
+        : warningCount === 1 ? "Design warning" : "Design warnings",
   );
 </script>
 

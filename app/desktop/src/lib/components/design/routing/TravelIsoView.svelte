@@ -36,11 +36,11 @@
   // (the braid adds whole periods, so it can be longer than requested).
   // ====================================================================
   const ISO_W = 360;
-  const ISO_H = 124;
+  const ISO_H = 132;
   const AXIS_GUTTER = 40;
-  const SCENE_TOP = 16; // room for the "Magnets" label
+  const SCENE_TOP = 20; // room for the "Magnets" label
   const SCENE_W = ISO_W - AXIS_GUTTER - 12;
-  const SCENE_H = ISO_H - SCENE_TOP - 28;
+  const SCENE_H = ISO_H - SCENE_TOP - 32;
 
   let boardLengthMm = $derived(
     measuredTrace?.traceLengthMm ?? config.trace_total_length_mm,
@@ -128,7 +128,7 @@
 </script>
 
 <div class="min-w-0">
-  <svg viewBox="0 0 {ISO_W} {ISO_H}" class="h-[7.75rem] w-full"
+  <svg viewBox="0 0 {ISO_W} {ISO_H}" class="h-[8.25rem] w-full"
        role="img" aria-label="Three-quarter isometric view of the assembly">
     <g data-assembly>
       <g data-solid="board" stroke="rgb(var(--slate-400))" stroke-width="0.8" stroke-linejoin="round">

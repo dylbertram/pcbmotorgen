@@ -15,9 +15,9 @@ test("electrical pitch commits below the magnet limit and reports an oversized m
   await pitch.press("Tab");
   await expect(pitch).toHaveValue("9");
   await expect(pitch).toHaveAttribute("aria-invalid", "false");
-  const oversized = page.getByRole("alert").filter({ hasText: "Magnet X length (5.00 mm) is too big for the 4.50 mm pole pitch" });
+  const oversized = page.getByRole("alert").filter({ hasText: "Magnet X length (5.00 mm) exceeds the 4.50 mm pole pitch" });
   await expect(oversized).toBeVisible();
-  await expect(oversized).toContainText("increase electrical pitch to 10.00 mm or more");
+  await expect(oversized).toContainText("electrical pitch ≥ 10.00 mm");
   await selectDesignPanel(page, "Magnets");
   await expect(width).toHaveValue("5");
   await expect(width).toHaveAttribute("max", "4.5");
@@ -40,7 +40,7 @@ test("a small pitch can be corrected by reducing magnet size without changing th
   const pitch = page.locator("#electrical-pitch");
   await pitch.fill("2"); await pitch.press("Tab");
   await expect(pitch).toHaveValue("2");
-  await expect(page.getByRole("alert").filter({ hasText: "is too big for the 1.00 mm pole pitch" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "exceeds the 1.00 mm pole pitch" })).toBeVisible();
   await selectDesignPanel(page, "Magnets");
   await expect(page.locator("#magnet-width")).toHaveValue("4.5");
   await page.locator("#magnet-width").fill("0.75");
