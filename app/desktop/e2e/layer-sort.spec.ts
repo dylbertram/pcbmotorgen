@@ -16,7 +16,7 @@ test("Layers replaces Display and sorting preserves filters and the camera in ev
   await expect(panel.getByText("Phases and coils", { exact: true })).toHaveCount(0);
   await expect(panel.getByRole("radiogroup", { name: "Sort by", exact: true })).toBeVisible();
   await expect(panel.getByRole("radio", { name: "Phases", exact: true })).toBeChecked();
-  for (const [label, id] of [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D fields and heat", "iso"]]) {
+  for (const [label, id] of [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D", "iso"]]) {
     await workspace.getByRole("button", { name: label, exact: true }).click();
     const viewer = workspace.getByTestId(`coil-${id}`);
     await expect(viewer).toHaveAttribute("data-camera", /position/);

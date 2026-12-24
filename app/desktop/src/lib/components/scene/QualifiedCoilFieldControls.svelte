@@ -1,8 +1,10 @@
 <script lang="ts">
   import Checkbox from "../ui/Checkbox.svelte";
   import Disclosure from "../ui/Disclosure.svelte";
+  import Notice from "../ui/Notice.svelte";
   import SelectSetting from "../ui/SelectSetting.svelte";
   import Button from "../ui/Button.svelte";
+  import { errorMessage } from "../../utils/errorMessage";
   import { onDestroy, onMount, untrack } from "svelte";
   import type { CadGeometry } from "../../types";
   import type { VisualizationInput } from "../../types/simulationVisualization";
@@ -43,7 +45,7 @@
     if (!active) return;
     let cancelled = false;
     void dcCouplingCapability().then(value => { if (!cancelled) capability = value; })
-      .catch(error => { if (!cancelled) capability = { available: false, reason: String(error) }; });
+      .catch(error => { if (!cancelled) capability = { available: false, reason: errorMessage(error) }; });
     return () => { cancelled = true; };
   });
   onMount(() => { const timer = setInterval(() => { void controller.poll(); }, 300); return () => clearInterval(timer); });
@@ -63,23 +65,29 @@
 </script>
 
 <div class="basis-full space-y-2 border-t border-slate-700 pt-2" aria-label="Qualified coil field controls">
-  <p>Coils' own field from an audited finite-copper DC source, including its declared return. No magnet or material-response field. The active design must match exactly.</p>
+  <p class="text-slate-400">Audited DC coil field (with declared return). Exact design match required; excludes magnets and material response.</p>
   {#if !capability.available || capability.winding_field_available === false}
-    <p role="status">Coil field unavailable: {capability.reason ?? "Install the qualified winding-field worker on this host."} No magnet field or wire substitute is shown.</p>
+    <Notice level="warning">Coil field unavailable: {capability.reason ?? "Install the qualified winding-field worker on this host."} No magnet or wire substitute is shown.</Notice>
   {:else}
-    <SelectSetting label="Audited source" ariaLabel="Audited coil source" stacked value={selected} disabled={busy} placeholder="Choose an exact qualified source"
+    <SelectSetting label="Audited source" ariaLabel="Audited coil source" stacked value={selected} disabled={busy} placeholder="Choose qualified source…"
       options={(capability.qualified_cases ?? []).map((value) => ({ value: value.case_id, label: value.label }))} onChange={(value) => (selected = value)} />
-    <SelectSetting label="DC loop (A)" ariaLabel="Coil DC loop current" value={current} onChange={(value) => (current = value)}
-      options={[-.5, -.1, 0, .1, .5].map((value) => ({ value, label: String(value) }))} />
+    <SelectSetting label="DC loop" ariaLabel="Coil DC loop current" value={current} onChange={(value) => (current = value)}
+      options={[-.5, -.1, 0, .1, .5].map((value) => ({ value, label: `${value} A` }))} />
     {#if entry}
-      <Disclosure title="Audited placement and finite return"><pre class="max-h-32 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(entry.declaration, null, 2)}</pre></Disclosure>
-      <Checkbox bind:checked={acknowledged} label="I acknowledge this audited placement and finite return for this exact design. No geometry is moved or repaired." />
+      <Disclosure title="Placement & return declaration"><pre class="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px]">{JSON.stringify(entry.declaration, null, 2)}</pre></Disclosure>
+      <Checkbox bind:checked={acknowledged} label="Confirm audited placement and finite return for this exact design (geometry is not moved or repaired)." />
     {/if}
-    <Disclosure title="Sampling limits"><p>Audited DC drive-loop configuration only, not independent AC phase excitation. 96 exterior observations, direct finite-cell integration, 180 s whole-job and 4 GiB memory limits. New display points are not newly qualified field-refinement results.</p></Disclosure>
+    <Disclosure title="Sampling limits">
+      <ul class="list-disc space-y-0.5 pl-4">
+        <li>Audited DC drive loop only (not independent AC phase excitation).</li>
+        <li>96 exterior points, direct finite-cell integration, 180 s / 4 GiB limits.</li>
+        <li>Display interpolation is not newly qualified refinement.</li>
+      </ul>
+    </Disclosure>
     <Button variant="primary" disabled={!entry || !acknowledged || busy || !active} onclick={sample}>Sample coil B-field</Button>
-    {#if busy}<Button onclick={() => { void controller.cancel(); }}>Cancel coil field</Button><p role="status">Sampling the finite-copper current source. Previous coil field cleared.</p>{/if}
+    {#if busy}<Button onclick={() => { void controller.cancel(); }}>Cancel</Button><p role="status" class="text-slate-400">Sampling finite-copper field…</p>{/if}
   {/if}
-  {#if view.error}<p role="alert" class="text-amber-200">Coil field unavailable: {view.error}</p>{/if}
-  {#if view.phase === "cancelled"}<p role="status">Coil field cancelled. No old winding field is displayed.</p>{/if}
-  {#if view.phase === "completed" && view.job?.winding_field}<p>{view.job.winding_field.qualified_case.label} · {view.job.winding_field.loop_current_a} A DC loop. {Object.entries(view.job.winding_field.phase_currents_a).map(([net, amps]) => `${net}: ${amps} A`).join(", ")}</p>{/if}
+  {#if view.error}<Notice level="warning" urgent>Coil field unavailable: {view.error}</Notice>{/if}
+  {#if view.phase === "cancelled"}<p role="status" class="text-slate-400">Sampling canceled.</p>{/if}
+  {#if view.phase === "completed" && view.job?.winding_field}<p class="tabular-nums">{view.job.winding_field.qualified_case.label} · {view.job.winding_field.loop_current_a} A DC loop. {Object.entries(view.job.winding_field.phase_currents_a).map(([net, amps]) => `${net}: ${amps} A`).join(", ")}</p>{/if}
 </div>

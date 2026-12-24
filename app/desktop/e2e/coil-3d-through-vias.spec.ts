@@ -20,7 +20,7 @@ for (const layers of [2, 4, 6, 8]) {
       await page.getByRole("button", { name: "Copper layer count", exact: true }).click();
       await page.getByRole("option", { name: String(layers), exact: true }).click();
       await openCoilPreview(page);
-      await page.getByRole("button", { name: "3D fields and heat", exact: true }).click();
+      await page.getByRole("button", { name: "3D", exact: true }).click();
       const viewer = page.getByTestId("coil-iso");
       await expect(viewer).toHaveAttribute("data-layers", String(layers));
       await expect(viewer.locator("canvas")).toBeVisible();
@@ -36,7 +36,7 @@ for (const layers of [2, 4, 6, 8]) {
       const padCount = Number(await viewer.getAttribute("data-via-pads"));
       expect(padCount).toBeLessThanOrEqual(spanPadCount);
       if (layers > 2) expect(padCount).toBeLessThan(spanPadCount);
-      for(const [label,id] of [["Top-down","top"],["Front","front"],["Left","left"],["3D fields and heat","iso"]]){
+      for(const [label,id] of [["Top-down","top"],["Front","front"],["Left","left"],["3D","iso"]]){
         await page.getByRole("button",{name:label,exact:true}).click();
         const shared=page.getByTestId(`coil-${id}`);
         await expect(shared).toHaveAttribute("data-renderer","shared-three");

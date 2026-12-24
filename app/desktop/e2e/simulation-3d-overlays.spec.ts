@@ -61,7 +61,7 @@ async function nativeFixture(page: Page) {
 
 async function show3D(page: Page, pm = true) {
   await openCoilPreview(page);
-  await page.getByRole("button", { name: "3D fields and heat", exact: true }).click();
+  await page.getByRole("button", { name: "3D", exact: true }).click();
   const viewer = page.getByTestId("coil-iso");
   await page.getByRole("toolbar", { name: "Preview side tools", exact: true }).getByRole("button", { name: "Field and loss settings", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Field and loss settings", exact: true })).toBeVisible();
@@ -105,19 +105,19 @@ test("active geometry coil estimate works without an audited source and can be r
   await gotoDesignApp(page); await nativeFixture(page); const viewer = await show3D(page, false);
   await expect(viewer).toHaveAttribute("data-field-source", "coils");
   await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
-  await expect(viewer).toContainText("Routed-current estimate");
+  await expect(viewer).toContainText("Routed estimate");
   await expect(page.getByRole("combobox", { name: "Audited coil source", exact: true })).toHaveCount(0);
   const first = await page.evaluate(() => (window as any).vizCalls.at(-1));
   expect(first.request.field_source).toBe("coils");
   expect(first.request.phase_angle_deg).toBe(0);
   const count = await page.evaluate(() => (window as any).vizCalls.length);
-  await page.getByRole("button", { name: "Sample active geometry", exact: true }).click();
+  await page.getByRole("button", { name: "Sample field", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).vizCalls.length)).toBe(count + 1);
   await page.getByRole("spinbutton", { name: "Coil field electrical angle", exact: true }).fill("180");
   await expect.poll(() => page.evaluate(() => (window as any).vizCalls.at(-1).request.phase_angle_deg)).toBe(180);
   await page.getByRole("spinbutton", { name: "Coil field electrical angle", exact: true }).fill("");
   await expect(viewer).toHaveAttribute("data-field-samples", "0");
-  await expect(viewer).toContainText("Enter a finite electrical angle");
+  await expect(viewer).toContainText("Enter a valid electrical angle");
   await page.getByRole("combobox", { name: "3D simulation overlay", exact: true }).selectOption("heat");
   await expect(viewer.getByLabel("Copper loss legend")).toBeVisible();
 });
@@ -146,7 +146,7 @@ test("qualified coil controls bind the DC loop, render winding-only data and cle
   await page.evaluate(() => { (window as any).vizCalls = []; });
   await page.getByRole("combobox",{name:"Audited coil source",exact:true}).selectOption("ui-only");
   await expect(page.getByRole("button",{name:"Sample coil B-field",exact:true})).toBeDisabled();
-  await page.getByRole("checkbox",{name:/I acknowledge this audited placement/}).check();
+  await page.getByRole("checkbox",{name:/Confirm audited placement/}).check();
   await page.getByRole("button",{name:"Sample coil B-field",exact:true}).click();
   await expect(viewer).toHaveAttribute("data-field-samples","96");
   const settings = page.getByRole("toolbar", { name: "Preview side tools", exact: true }).getByRole("button", { name: "Field and loss settings", exact: true });
@@ -173,7 +173,7 @@ test("qualified coil controls bind the DC loop, render winding-only data and cle
   await page.getByRole("checkbox", { name: "Include magnets in B-field", exact: true }).uncheck();
   await expect(viewer.getByLabel("Magnetic field legend")).not.toContainText("Coils + magnets");
   await expect(viewer).toHaveAttribute("data-field-samples", "96");
-  await page.getByText("Qualified coil source and DC drive",{exact:true}).click();
+  await page.getByText("Audited DC coil source",{exact:true}).click();
   await page.getByRole("combobox",{name:"Coil DC loop current",exact:true}).selectOption("-0.1");
   await expect(viewer).toHaveAttribute("data-field-samples","0");
   expect(await page.evaluate(()=>(window as any).coilStarts.length)).toBe(1);
@@ -285,7 +285,7 @@ test("late samples cannot survive viewport departure or launch queued work after
   await expect(viewer).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).vizCalls.length)).toBe(calls);
   await page.evaluate(() => { (window as any).vizMode = "failed"; });
-  await page.getByRole("button", { name: "3D fields and heat", exact: true }).click();
+  await page.getByRole("button", { name: "3D", exact: true }).click();
   await expect(viewer).toContainText("Native visualization refused"); await expect(viewer).toHaveAttribute("data-field-samples", "0");
 });
 
@@ -356,9 +356,9 @@ test("mobile overlays stay inside the viewer and use scrollable explicit legends
   await gotoDesignApp(page); await nativeFixture(page); const viewer = await show3D(page);
   await page.getByRole("combobox", { name: "3D simulation overlay", exact: true }).selectOption("both");
   await page.getByRole("toolbar", { name: "Preview side tools", exact: true }).getByRole("button", { name: "Field and loss settings", exact: true }).click();
-  await viewer.getByRole("button", { name: "Legends and model limits", exact: true }).click();
+  await viewer.getByRole("button", { name: "Legend & limits", exact: true }).click();
   await expect(viewer.getByLabel("Copper loss legend")).toBeVisible();
-  await viewer.getByRole("button", { name: "Legends and model limits", exact: true }).click();
+  await viewer.getByRole("button", { name: "Legend & limits", exact: true }).click();
   await expect(viewer.getByLabel("Copper loss legend")).toBeHidden();
   const box = (await viewer.boundingBox())!;
   const viewSwitch = (await page.getByRole("group", { name: "Viewport view", exact: true }).boundingBox())!;
@@ -400,18 +400,18 @@ test("field style, Y slice and opacity redraw native samples without requesting 
   await page.getByRole("combobox", { name: "Field rendering style", exact: true }).selectOption("lines");
   await expect(viewer).toHaveAttribute("data-field-style", "lines");
   await expect(viewer.getByLabel("Magnetic field legend")).toContainText("XZ-projected Bx/Bz");
-  await expect(viewer.getByRole("status").filter({ hasText: "3D rendering is unavailable" })).toHaveCount(0);
+  await expect(viewer.getByRole("status").filter({ hasText: "3D rendering unavailable" })).toHaveCount(0);
   await page.getByRole("combobox", { name: "Field rendering style", exact: true }).selectOption("lines-3d");
   await expect(viewer).toHaveAttribute("data-field-style", "lines-3d");
-  await expect(viewer.getByLabel("Magnetic field legend")).toContainText("3D trajectories");
+  await expect(viewer.getByLabel("Magnetic field legend")).toContainText("3D field lines");
   await expect(page.getByText("Seed plane Y", { exact: true })).toBeVisible();
   await page.getByRole("combobox", { name: "Field rendering style", exact: true }).selectOption("arrows");
   await expect(viewer).toHaveAttribute("data-field-style", "arrows");
   await expect(page.getByRole("slider", { name: "Field slice position", exact: true })).toHaveCount(0);
   await page.getByRole("combobox", { name: "Field rendering style", exact: true }).selectOption("lines-slice");
   await page.getByRole("slider", { name: "Field overlay opacity", exact: true }).fill("0.5");
-  await page.getByRole("button", { name: "XZ field section", exact: true }).click();
-  await expect(page.getByRole("button", { name: "XZ field section", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "XZ section view", exact: true }).click();
+  await expect(page.getByRole("button", { name: "XZ section view", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => (window as any).vizCalls.length)).toBe(calls);
   await page.screenshot({ path: info.outputPath("ui-fixture-field-lines-and-slice.png") });
 });
@@ -482,8 +482,8 @@ test("XZ section changes the actual camera view, not just the selected button", 
   // Settle initial Bounds/camera work before comparing canvas pixels only.
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   const isometric = await bitmap();
-  await page.getByRole("button", { name: "XZ field section", exact: true }).click();
-  await expect(page.getByRole("button", { name: "XZ field section", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "XZ section view", exact: true }).click();
+  await expect(page.getByRole("button", { name: "XZ section view", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await bitmap()).equals(isometric)).toBe(false);
   await expect.poll(async () => {
     const camera=JSON.parse((await viewer.getAttribute("data-camera"))!);

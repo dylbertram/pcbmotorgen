@@ -28,7 +28,7 @@ const CONFIG = { magnet_count: 12, magnet_width_mm: 4.5, magnet_gap_mm: 1.5 };
 
 describe("preview status summary", () => {
   it("handles geometry that has not been generated", () => {
-    expect(computePreviewSummary(null)).toBe("no coils yet");
+    expect(computePreviewSummary(null)).toBe("No coils yet");
   });
   it("counts distinct phases and layers while preserving coil group count", () => {
     expect(computePreviewSummary(braidLikeFixture())).toBe("3 phases · 2 layers · 6 coil groups");

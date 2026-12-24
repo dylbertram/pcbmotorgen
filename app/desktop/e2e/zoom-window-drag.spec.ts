@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { gotoDesignApp, openCoilPreview } from "./helpers";
 import { installViewMenu } from "./view-menu-helpers";
 
-const views = [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D fields and heat", "iso"]];
+const views = [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D", "iso"]];
 async function expectCameraUnchanged(viewer: Locator, camera: string): Promise<void> {
   const before = JSON.parse(camera);
   const after = JSON.parse((await viewer.getAttribute("data-camera"))!);
@@ -71,7 +71,7 @@ test("tiny drags and Escape during a held drag never fit or navigate", async ({ 
 
 test("captured drag can finish beyond the viewport edge", async ({ page }) => {
   await gotoDesignApp(page); await openCoilPreview(page);
-  const { viewer, camera, picker, rect } = await selectWindow(page, "3D fields and heat", "iso");
+  const { viewer, camera, picker, rect } = await selectWindow(page, "3D", "iso");
   await page.mouse.move(rect.x + rect.width * .35, rect.y + rect.height * .3); await page.mouse.down();
   await page.mouse.move(rect.x + rect.width + 20, rect.y + rect.height + 12, { steps: 10 });
   await expect(picker).toContainText("Release to zoom");
@@ -92,7 +92,7 @@ test.describe("touch selection", () => {
       await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [b] });
       await expect(picker).toContainText("Release to zoom");
       await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
-      await expect(picker).toContainText("Drag a window or click two corners");
+      await expect(picker).toContainText("Drag or click two corners");
       await expectCameraUnchanged(viewer, camera);
       await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [a] });
       await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [b] });
@@ -102,7 +102,7 @@ test.describe("touch selection", () => {
       await expect.poll(async () => JSON.parse((await viewer.getAttribute("data-camera"))!).zoom).toBeGreaterThan(JSON.parse(camera).zoom);
       await page.getByRole("button", { name: "Zoom window", exact: true }).click();
       await page.touchscreen.tap(a.x, a.y);
-      await expect(picker).toContainText("Choose the opposite corner");
+      await expect(picker).toContainText("Click opposite corner");
       await page.touchscreen.tap(b.x, b.y); await expect(picker).toHaveCount(0);
     }
     await touch.detach();

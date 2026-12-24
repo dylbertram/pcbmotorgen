@@ -16,7 +16,7 @@ test("Top, Front, Left and 3D share one canvas, retain display state and restore
   await expect.poll(async()=>Number(await top.getAttribute("data-segments"))).toBeLessThan(originalCount);
   const count=await top.getAttribute("data-segments");
   await nativeViewAction(page,"view:pcb");
-  for(const [label,id,axis] of [["Front","front",2],["Left","left",0],["3D fields and heat","iso",-1],["Top-down","top",1]] as const) {
+  for(const [label,id,axis] of [["Front","front",2],["Left","left",0],["3D","iso",-1],["Top-down","top",1]] as const) {
     await page.getByRole("button",{name:label,exact:true}).click();
     const viewer=page.getByTestId(`coil-${id}`);
     await expect(viewer.locator("canvas")).toHaveAttribute("data-shared-instance","retained");
@@ -54,7 +54,7 @@ test("each view restores its own pan and zoom after visiting every other view",a
   await gotoDesignApp(page);await openCoilPreview(page);
   type Snapshot={position:number[];target:number[];zoom:number};
   const saved=new Map<string,Snapshot>();
-  const modes=[["Top-down","top"],["Front","front"],["Left","left"],["3D fields and heat","iso"]] as const;
+  const modes=[["Top-down","top"],["Front","front"],["Left","left"],["3D","iso"]] as const;
   for(const [label,id] of modes){
     await page.getByRole("button",{name:label,exact:true}).click();
     const viewer=page.getByTestId(`coil-${id}`);

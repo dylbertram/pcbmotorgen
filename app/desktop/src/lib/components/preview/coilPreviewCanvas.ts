@@ -129,7 +129,7 @@ export class CoilPreviewRenderer {
       ctx.textBaseline = "middle";
       ctx.font = "14px sans-serif";
       ctx.fillStyle = "#64748b";
-      ctx.fillText("Awaiting coil generation…", PREVIEW_W / 2, viewportHeight / 2);
+      ctx.fillText("Generating coils…", PREVIEW_W / 2, viewportHeight / 2);
       drawnSegments = 0;
       drawnVias = 0;
       canvas.dataset.segments = "0";
@@ -523,7 +523,7 @@ export class CoilPreviewRenderer {
     ctx.moveTo(0, viewportHeight - 8);
     ctx.lineTo(20, viewportHeight - 8);
     ctx.stroke();
-    ctx.fillText("active leg", 26, viewportHeight - 4);
+    ctx.fillText("Active leg", 26, viewportHeight - 4);
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 2]);
     ctx.beginPath();
@@ -531,7 +531,7 @@ export class CoilPreviewRenderer {
     ctx.lineTo(190, viewportHeight - 8);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillText("end-turn", 196, viewportHeight - 4);
+    ctx.fillText("End-turn", 196, viewportHeight - 4);
     }
 
     drawnSegments = segments;

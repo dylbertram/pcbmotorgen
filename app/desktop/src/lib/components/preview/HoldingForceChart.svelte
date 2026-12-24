@@ -77,7 +77,7 @@
 </script>
 
 {#if restPhaseMm === null}
-<p class="p-3 pr-9 text-xs text-slate-300">Holding force is only available for three-phase star (wye) windings.</p>
+<p class="p-3 pr-9 text-xs text-slate-300">Phase waveform requires a three-phase star (wye) winding.</p>
 {:else}
 <svg bind:clientWidth={chartWidth}
   viewBox="0 0 {W} {H}"

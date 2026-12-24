@@ -43,7 +43,7 @@ test("View Zoom submenu owns extents while window stays synchronized with its vi
   expect(groups[6].map(item => item.id)).toEqual(["view:zoom-extents", "view:zoom-window"]);
   const controls = page.getByRole("group", { name: "Zoom controls", exact: true });
   await expect(controls.getByRole("button", { name: "Zoom extents", exact: true })).toHaveCount(0);
-  for (const [label, id] of [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D fields and heat", "iso"]]) {
+  for (const [label, id] of [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D", "iso"]]) {
     await page.getByRole("button", { name: label, exact: true }).click();
     const viewer = page.getByTestId(`coil-${id}`);
     await expect(viewer).toHaveAttribute("data-camera", /position/);
@@ -67,7 +67,7 @@ test("view choices live at the viewport top-left and survive both views", async 
   const workspace = page.getByRole("region", { name: "Coil design workspace", exact: true });
   const modes = workspace.getByRole("group", { name: "Viewport view", exact: true });
   const top = modes.getByRole("button", { name: "Top-down", exact: true });
-  const iso = modes.getByRole("button", { name: "3D fields and heat", exact: true });
+  const iso = modes.getByRole("button", { name: "3D", exact: true });
   const toolbar = workspace.getByRole("toolbar", { name: "Coil preview tools", exact: true });
   const tools = (await toolbar.boundingBox())!;
   await expect(toolbar.getByRole("group", { name: "Viewport view", exact: true })).toHaveCount(0);
@@ -175,8 +175,8 @@ test("mobile view switches remain accessible beside the position/layers controls
   expect(b.y + b.height).toBeLessThan(a.y);
   expect(b.x).toBeGreaterThanOrEqual(0);
   expect(b.x + b.width).toBeLessThanOrEqual(346);
-  await modes.getByRole("button", { name: "3D fields and heat", exact: true }).click();
-  await expect(modes.getByRole("button", { name: "3D fields and heat", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await modes.getByRole("button", { name: "3D", exact: true }).click();
+  await expect(modes.getByRole("button", { name: "3D", exact: true })).toHaveAttribute("aria-pressed", "true");
   await modes.getByRole("button", { name: "Top-down", exact: true }).click();
   await expect(bar).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("viewport-switch-mobile.png") });

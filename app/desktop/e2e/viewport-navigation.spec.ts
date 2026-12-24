@@ -9,7 +9,7 @@ test("all views share bottom-right navigation and top-left view presets", async 
   for (const viewport of [{width:1280,height:800},{width:390,height:844}]) {
     await page.setViewportSize(viewport);
     let previous: {x:number;y:number;width:number;height:number} | null = null;
-    for (const [label,id] of [["Top-down","top"],["Front","front"],["Left","left"],["3D fields and heat","iso"]]) {
+    for (const [label,id] of [["Top-down","top"],["Front","front"],["Left","left"],["3D","iso"]]) {
       await page.getByRole("button",{name:label,exact:true}).click();
       const viewer=page.getByTestId(`coil-${id}`);
       await expect(viewer).toHaveAttribute("data-camera",/position/);
@@ -61,7 +61,7 @@ test("all views share bottom-right navigation and top-left view presets", async 
 
 test("off-center window sets a copper-depth pivot and orbit stays around it", async ({ page }, info) => {
   await gotoDesignApp(page); await openCoilPreview(page);
-  await page.getByRole("button",{name:"3D fields and heat",exact:true}).click();
+  await page.getByRole("button",{name:"3D",exact:true}).click();
   const viewer=page.getByTestId("coil-iso"), controls=page.getByRole("group",{name:"Zoom controls",exact:true});
   await expect(viewer).toHaveAttribute("data-camera",/position/);
   const snapshot=async()=>JSON.parse((await viewer.getAttribute("data-camera"))!) as {position:number[];target:number[];zoom:number};

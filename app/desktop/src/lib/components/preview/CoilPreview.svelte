@@ -1,11 +1,11 @@
 <!-- Composes the coil workspace and expanded viewer from shared preview tools. -->
 <script lang="ts">
-  import { bottomInsetFor } from "../../geometry/viewportInset";
+  import { bottomInsetFor, topInsetFor } from "../../geometry/viewportInset";
   import IconButton from "../ui/IconButton.svelte";
   import { confirm } from "@tauri-apps/plugin-dialog";
   import { untrack } from "svelte";
   import type { Snippet } from "svelte";
-  import { isDesignPanel, isLeftPanel, type DesignPanelId, type PreviewPanelId } from "../../preview/previewPanels";
+  import { isLeftPanel, sideDrawerWidth, type DesignPanelId, type PreviewPanelId } from "../../preview/previewPanels";
   import type { PreviewCamera } from "../../preview/previewCamera.svelte";
   import { editableCoilGeometry } from "../../ipc/dxf";
   import type { ConfigStore } from "../../stores/config.svelte";
@@ -82,12 +82,12 @@
   let simplifyNotice = $derived(simplifyTool.notice);
   async function startSegmentEditing(): Promise<boolean> {
     if (!onGeometryChange) return false;
-    const accepted = await confirm("Create editable geometry? Segment edits will stop following routing settings. Choose a generator in Design settings to return to generated geometry.", { title: "Edit generated segments", kind: "warning", okLabel: "Create editable geometry", cancelLabel: "Keep generated" });
+    const accepted = await confirm("Switch to editable segments? Edits will stop following Routing settings. Pick a generator in Routing to return to generated copper.", { title: "Edit generated segments", kind: "warning", okLabel: "Edit segments", cancelLabel: "Keep generated" });
     if (!accepted) return false;
     const requested = config.toIpc();
     const requestedKey = JSON.stringify(requested);
     const geometry = await editableCoilGeometry(requested);
-    if (requestedKey !== JSON.stringify(config.toIpc()) || importedGeometry) throw new Error("The design changed. Try editing segments again.");
+    if (requestedKey !== JSON.stringify(config.toIpc()) || importedGeometry) throw new Error("Design changed. Try editing segments again.");
     onGeometryChange(geometry);
     return true;
   }
@@ -103,6 +103,8 @@
   const W = PREVIEW_W;
   let viewportWidth = $state(PREVIEW_W);
   let viewportHeight = $state(PREVIEW_H);
+  // Stable height of the single-row top toolbar + floating view-preset pill + margin.
+  const TOP_CHROME_PX = 96;
   const interactive = $derived(workspace || expanded);
   const H = $derived(interactive && viewportWidth > 0 ? W * viewportHeight / viewportWidth : PREVIEW_H);
   const PAD = 30;
@@ -187,26 +189,31 @@
    *  `routing_dimensions` overlay geometry (pole-pitch ruler, band-width
    *  rows, pole regions) so the camera never clips an annotation. */
   function worldTransformFor(zoom: number): WorldTransform {
-    const drawerWidth = isDesignPanel(sidePanel) ? 400 : sidePanel ? 240 : 0;
-    const leftInset = interactive && designSettings ? 44 + (isLeftPanel(sidePanel) ? Math.min(drawerWidth, Math.max(0, viewportWidth - 132)) : 0) : 0;
-    const inset = interactive ? leftInset + 44 + (sidePanel && !isLeftPanel(sidePanel) ? Math.min(drawerWidth, Math.max(0, viewportWidth - 132)) : 0) : 0;
+    const drawerWidth = sideDrawerWidth(sidePanel, viewportWidth);
+    const leftInset = interactive && designSettings ? 44 + (isLeftPanel(sidePanel) ? drawerWidth : 0) : 0;
+    const inset = interactive ? leftInset + 44 + (sidePanel && !isLeftPanel(sidePanel) ? drawerWidth : 0) : 0;
     const fitWidth = W * Math.max(0.15, 1 - inset / Math.max(viewportWidth, 1));
+    const topBar = interactive ? TOP_CHROME_PX * W / Math.max(viewportWidth, 1) : 0;
     if (sensor) {
       const [x0, y0, x1, y1] = sensor.geometry?.board_bounds_mm ?? [0, 0, 1, 1];
       const bounds = { minX: (x0 - 1) / 1000, minY: (y0 - 1) / 1000, maxX: (x1 + 1) / 1000, maxY: (y1 + 1) / 1000 };
-      const transform = fitWorldToView(bounds, fitWidth, H, Math.min(PAD, fitWidth / 8, H / 8), zoom);
-      return { ...transform, tx: transform.tx + W * leftInset / Math.max(viewportWidth, 1) };
+      const topInset = interactive ? topInsetFor(bounds, fitWidth, H, Math.min(PAD, fitWidth / 8, H / 8), topBar) : 0;
+      const sensorHeight = Math.max(PAD * 2 + 1, H - topInset);
+      const transform = fitWorldToView(bounds, fitWidth, sensorHeight, Math.min(PAD, fitWidth / 8, sensorHeight / 8), zoom);
+      return { ...transform, tx: transform.tx + W * leftInset / Math.max(viewportWidth, 1), ty: transform.ty + topInset };
     }
     const fit = (bounds: typeof overlayFitBounds) => {
       // The layer/position controls must never sit on a pickable endpoint.
       // Otherwise the drawing moves up only when the card would cover it.
       const raised = viewportWidth < 1024 || (!terminalTool.active && viewportWidth - inset < 650);
       const card = (view.positionBarHeight + 24 + (raised ? 52 : 0)) * W / Math.max(viewportWidth, 1);
+      const topInset = interactive && !terminalTool.active ? topInsetFor(bounds, fitWidth, H, PAD, topBar) : 0;
+      const availH = Math.max(PAD * 2 + 1, H - topInset);
       const bottomInset = terminalTool.active ? card
-        : interactive && viewportWidth >= 1024 && view.positionBarHeight > 0 ? bottomInsetFor(bounds, fitWidth, H, PAD, card) : 0;
-      const fitHeight = Math.max(PAD * 2 + 1, H - bottomInset);
+        : interactive && viewportWidth >= 1024 && view.positionBarHeight > 0 ? bottomInsetFor(bounds, fitWidth, availH, PAD, card) : 0;
+      const fitHeight = Math.max(PAD * 2 + 1, availH - bottomInset);
       const transform = fitWorldToView(bounds, fitWidth, fitHeight, PAD, zoom);
-      return { ...transform, tx: transform.tx + W * leftInset / Math.max(viewportWidth, 1) };
+      return { ...transform, tx: transform.tx + W * leftInset / Math.max(viewportWidth, 1), ty: transform.ty + topInset };
     };
     // A command focuses the selected coil, not the unrelated magnet array.
     if (terminalTool.active && terminalTool.coil) {
@@ -530,7 +537,7 @@
 <div class="rounded-lg bg-slate-800/40 border border-slate-700 p-4">
   <!-- The inline preview is read-only. Tools live in the expanded viewer. -->
   <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-    <h3 class="text-sm font-semibold text-slate-200">Coil Preview</h3>
+    <h3 class="text-sm font-semibold text-slate-200">Coil preview</h3>
     <div class="flex items-center gap-2">
       <span class="text-xs text-slate-400">
         {stats}

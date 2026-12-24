@@ -88,7 +88,7 @@ test("through-vias have end rings and rings at connected inner layers", async ({
     (window as any).closeConnectedViaPads = renderConnectedViaPads();
   });
   const fixture = page.getByTestId("connected-via-pads");
-  for (const [label, id] of [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D fields and heat", "iso"]]) {
+  for (const [label, id] of [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D", "iso"]]) {
     await fixture.getByRole("button", { name: label, exact: true }).click();
     const viewer = fixture.getByTestId(`coil-${id}`);
     await expect(viewer).toHaveAttribute("data-camera", /position/);

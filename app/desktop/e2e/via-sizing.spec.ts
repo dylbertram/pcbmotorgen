@@ -32,7 +32,7 @@ test("via guide distinguishes hole diameter from ring width and updates live", a
   await page.getByRole("button", { name: "About annular ring width", exact: true }).focus();
   await expect(page.getByText("Copper width on one side of the hole.", { exact: false })).toBeVisible();
   await openCoilPreview(page);
-  for(const [label,id] of [["Top-down","top"],["3D fields and heat","iso"]]){
+  for(const [label,id] of [["Top-down","top"],["3D","iso"]]){
     await page.getByRole("button",{name:label,exact:true}).click();
     const viewer=page.getByTestId(`coil-${id}`);
     await expect.poll(async()=>Number(await viewer.getAttribute("data-via-diameter-mm"))).toBeCloseTo(.35,12);

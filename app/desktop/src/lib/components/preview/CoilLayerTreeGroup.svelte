@@ -31,13 +31,13 @@
 
 <div role="group" aria-label={label}>
   <SelectionAssignmentMenu tool={selection} {geometry} {disabled} destination={{ coil: name }} onMove={() => move()}>
-    <LayerRow checked={visible} onChange={onToggle} ariaLabel={visibilityLabel} {label} swatch={PHASE_COLORS[colorIdx % PHASE_COLORS.length]}
+    <LayerRow compact checked={visible} onChange={onToggle} ariaLabel={visibilityLabel} {label} swatch={PHASE_COLORS[colorIdx % PHASE_COLORS.length]}
       action={{ label: `Move selection to ${label}`, title: `Move selected segments to ${label}; keep their copper layers.`, disabled: unavailable, run: () => move() }} />
   </SelectionAssignmentMenu>
   <div class="ml-5 border-l border-slate-700">
     {#each layers as layer (layer.idx)}
       <SelectionAssignmentMenu tool={selection} {geometry} {disabled} destination={{ coil: name, layer: layer.idx }} onMove={() => move(layer.idx)}>
-        <LayerRow checked={view.isCoilLayerVisible(name, layer.idx)} onChange={() => view.toggleCoilLayer(name, layer.idx)}
+        <LayerRow compact checked={view.isCoilLayerVisible(name, layer.idx)} onChange={() => view.toggleCoilLayer(name, layer.idx)}
           dimmed={!visible || !view.isLayerVisible(layer.idx) || !view.isCoilLayerVisible(name, layer.idx)}
           label={`Layer ${layer.idx + 1}`} ariaLabel={`Show ${name}, layer ${layer.idx + 1}`} branch
           action={{ label: `Move selection to ${name}, layer ${layer.idx + 1}`, title: `Move selected segments to ${name}, layer ${layer.idx + 1}.`, disabled: unavailable, run: () => move(layer.idx) }} />

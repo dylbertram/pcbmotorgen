@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => { await installViewMenu(page); });
 
 test("3D keeps the toolbar, renders flat copper and toggles the PCB without changing copper", async ({ page }, info) => {
   await gotoDesignApp(page); await openCoilPreview(page);
-  await page.getByRole("button", { name: "3D fields and heat", exact: true }).click();
+  await page.getByRole("button", { name: "3D", exact: true }).click();
   const viewer = page.getByTestId("coil-iso");
   await expect(viewer.locator("canvas")).toBeVisible();
   await expect(viewer).toHaveAttribute("data-camera", /position/);
@@ -27,7 +27,7 @@ test("3D keeps the toolbar, renders flat copper and toggles the PCB without chan
 
 test("3D picks physical spatial distances and keeps the result through orbiting", async ({ page }, info) => {
   await gotoDesignApp(page); await openCoilPreview(page);
-  await page.getByRole("button", { name: "3D fields and heat", exact: true }).click();
+  await page.getByRole("button", { name: "3D", exact: true }).click();
   await nativeViewAction(page, "view:pcb");
   const viewer = page.getByTestId("coil-iso"), canvas = viewer.locator("canvas");
   await expect(canvas).toBeVisible();
@@ -53,7 +53,7 @@ test("3D picks physical spatial distances and keeps the result through orbiting"
 
 test("zoom window uses two clicks and Escape cancels in both viewer modes", async ({ page }) => {
   await gotoDesignApp(page); await openCoilPreview(page);
-  for (const mode of ["Top-down", "3D fields and heat"]) {
+  for (const mode of ["Top-down", "3D"]) {
     await page.getByRole("button", { name: mode, exact: true }).click();
     const viewer = page.getByTestId("coil-iso");
     if (mode !== "Top-down") await expect(viewer).toHaveAttribute("data-camera", /position/);
@@ -63,7 +63,7 @@ test("zoom window uses two clicks and Escape cancels in both viewer modes", asyn
     const picker = page.getByRole("button", { name: "Pick zoom window corners", exact: true });
     const rect = (await picker.boundingBox())!;
     await page.mouse.click(rect.x + rect.width * .3, rect.y + rect.height * .3);
-    await expect(picker).toContainText("Choose the opposite corner");
+    await expect(picker).toContainText("Click opposite corner");
     await page.keyboard.press("Escape");
     await expect(picker).toHaveCount(0); await expect(button).toHaveAttribute("aria-pressed", "false");
     if (camera) {

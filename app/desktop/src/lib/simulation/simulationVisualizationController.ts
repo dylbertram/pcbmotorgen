@@ -1,5 +1,6 @@
 import type { VisualizationInput, VisualizationRequest, VisualizationReport } from "../types/simulationVisualization";
 import { validateVisualization } from "./visualizationValidation";
+import { errorMessage } from "../utils/errorMessage";
 
 export interface VisualizationView { phase: "idle" | "loading" | "ready" | "failed"; report: VisualizationReport | null; error: string | null }
 
@@ -25,7 +26,7 @@ export class SimulationVisualizationController {
       validateVisualization(report, request, input.drive?.winding_temp_c);
       this.update({ phase: "ready", report, error: null });
     } catch (error) {
-      if (generation === this.generation) this.update({ phase: "failed", report: null, error: String(error) });
+      if (generation === this.generation) this.update({ phase: "failed", report: null, error: errorMessage(error) });
     } finally {
       this.inFlight = false;
       const next = this.pending; this.pending = null;

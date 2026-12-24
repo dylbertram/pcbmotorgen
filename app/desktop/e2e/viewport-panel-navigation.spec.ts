@@ -11,7 +11,7 @@ for (const mobile of [false, true]) {
     await fields.click();
     await expect(page.getByRole("tab", { name: "Fields", exact: true })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "Move & power", exact: true })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("button", { name: "3D fields and heat", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "3D", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(panel).toBeVisible();
     await expect(page.getByTestId("coil-iso").getByRole("group", { name: "3D simulation overlays", exact: true })).toHaveCount(0);
     await panel.getByRole("combobox", { name: "Magnetic field source", exact: true }).selectOption("pm");
@@ -30,7 +30,7 @@ for (const mobile of [false, true]) {
     await expect(fields).toHaveAttribute("aria-expanded", "false");
 
     const ends = page.getByRole("button", { name: "Set coil terminals", exact: true });
-    for (const [label, id] of [["Front", "front"], ["Left", "left"], ["3D fields and heat", "iso"]]) {
+    for (const [label, id] of [["Front", "front"], ["Left", "left"], ["3D", "iso"]]) {
       await page.getByRole("button", { name: label, exact: true }).click();
       await expect(page.getByTestId(`coil-${id}`)).toBeVisible();
       await expect(ends).toBeEnabled();

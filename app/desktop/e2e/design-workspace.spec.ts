@@ -59,7 +59,7 @@ test("each design section has its own left-side button and panel", async ({ page
   await expect(workspace.getByRole("dialog", { name: "Routing", exact: true })).toBeVisible();
   await expect(page.locator("#design-constraints-heading")).toBeVisible();
   await expect(page.getByRole("button", { name: "Design settings", exact: true })).toHaveCount(0);
-  await expect(workspace.getByRole("heading", { name: "Coil Preview", exact: true })).toHaveCount(0);
+  await expect(workspace.getByRole("heading", { name: "Coil preview", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Expand coil preview", exact: true })).toHaveCount(0);
   await expect(page.locator("footer")).toHaveCount(0);
   await expect(page.getByLabel("Coil geometry summary")).toHaveText("3 phases · 4 layers · 12 coil groups");

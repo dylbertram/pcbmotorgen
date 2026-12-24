@@ -3,7 +3,7 @@
     { "id": "view:top", "label": "Top-down", "property": "viewMode", "value": "top" },
     { "id": "view:front", "label": "Front", "property": "viewMode", "value": "front" },
     { "id": "view:left", "label": "Left", "property": "viewMode", "value": "left" },
-    { "id": "view:3d", "label": "3D fields & heat", "property": "viewMode", "value": "iso" }
+    { "id": "view:3d", "label": "3D", "property": "viewMode", "value": "iso" }
   ],
   [
     { "id": "view:traces", "label": "Traces", "property": "traceMode", "value": "traces" },

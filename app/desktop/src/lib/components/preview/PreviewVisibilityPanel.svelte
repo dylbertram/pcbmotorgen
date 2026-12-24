@@ -99,7 +99,7 @@
   {/if}
 
   {#if hasPoleRegionData}
-    <fieldset>
+    <fieldset class={!view.showPoleRegions ? "opacity-60" : ""}>
       <legend class="mb-1.5 w-full text-xs font-semibold text-slate-400">Pole region phase</legend>
       <Select ariaLabel="Pole regions phase" value={view.poleRegionPhase} disabled={!view.showPoleRegions} placeholder="All phases"
         options={poleRegionPhases.map((phase) => ({ value: phase, label: phase }))} onChange={(phase) => (view.poleRegionPhase = phase)} />
@@ -109,7 +109,7 @@
   {#if showMotorControls && !viewControlsInMenu}
     <fieldset>
       <legend class="mb-1.5 w-full text-xs font-semibold text-slate-400">Waveform</legend>
-      <LayerRow bind:checked={view.showWaveform} label="Phase waveform" ariaLabel="Show phase waveform" title="Show or hide the phase holding-force waves below the mover slider." />
+      <LayerRow bind:checked={view.showWaveform} label="Phase waveform" ariaLabel="Show phase waveform" title="Show phase holding-force waves above the position bar." />
     </fieldset>
     <fieldset>
       <legend class="mb-1.5 w-full text-xs font-semibold text-slate-400">Pattern</legend>
@@ -119,7 +119,7 @@
 </div>
 
 <style>
-  .layer-controls { display: grid; gap: 1rem; }
+  .layer-controls { display: grid; gap: 0.75rem; }
   .sort-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; font-size: .75rem; color: rgb(var(--slate-400)); }
   .sort-options { display: inline-flex; padding: .125rem; border: 1px solid rgb(var(--slate-700)); border-radius: .25rem; color: rgb(var(--slate-300)); }
   .sort-options label { position: relative; padding: .3rem .5rem; border-radius: .125rem; cursor: pointer; }

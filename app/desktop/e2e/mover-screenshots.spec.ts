@@ -35,7 +35,7 @@ test("capture the mover at the min and max travel endpoints", async ({
 
   // The warning distinguishes the mock travel limits from a solver result.
   await expect(
-    page.getByText("Preview only: travel limits use reference values.").first(),
+    page.getByText("Reference travel limits (not simulated).").first(),
   ).toBeVisible({ timeout: 10_000 });
 
   // Wait for the debounced preview/envelope stream to settle. The
@@ -79,6 +79,6 @@ test("capture the mover at the min and max travel endpoints", async ({
   // Frontend defaults with the placeholder envelope (35.25 → 120.25 mm), span
   // 70.5 mm (physical outer-edge span) → strip 0 → 70.5 mm at min,
   // 85 → 155.5 mm at max — readout = array centre ± span / 2.
-  await shoot("min", "0.0 – 70.5 mm");
-  await shoot("max", "85.0 – 155.5 mm");
+  await shoot("min", "0.0–70.5 mm");
+  await shoot("max", "85.0–155.5 mm");
 });

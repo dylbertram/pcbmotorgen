@@ -3,7 +3,7 @@ import { OrthographicCamera, Vector3 } from "three";
 import { gotoDesignApp, openCoilPreview } from "./helpers";
 import { installViewMenu } from "./view-menu-helpers";
 
-const views = [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D fields and heat", "iso"]];
+const views = [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D", "iso"]];
 interface Snapshot { position: number[]; target: number[]; zoom: number }
 interface Rect { x: number; y: number; width: number; height: number }
 async function drawingRect(viewer: Locator): Promise<Rect> {
@@ -80,11 +80,11 @@ test.describe("touch pinch", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
   test("parallel two-finger touch motion pans the 3D view without zooming or orbiting", async ({ page }) => {
     await gotoDesignApp(page); await openCoilPreview(page);
-    await page.getByRole("button", { name: "3D fields and heat", exact: true }).click();
+    await page.getByRole("button", { name: "3D", exact: true }).click();
     const viewer = page.getByTestId("coil-iso");
     await expect(viewer).toHaveAttribute("data-camera", /position/);
-    await expect(viewer.getByText("3D fields and losses require the desktop's native calculations.", { exact: false })).toBeVisible();
-    await expect(viewer.getByRole("button", { name: "Legends and model limits" })).toBeVisible();
+    await expect(viewer.getByText("3D fields and losses require the desktop app.", { exact: false })).toBeVisible();
+    await expect(viewer.getByRole("button", { name: "Legend & limits" })).toBeVisible();
     const rect = await drawingRect(viewer), snapshot = async () => JSON.parse((await viewer.getAttribute("data-camera"))!) as Snapshot;
     // Loading/error legends reflow while the renderer starts. Pick a clear
     // gesture path rather than touching a transient button at a fixed fraction.

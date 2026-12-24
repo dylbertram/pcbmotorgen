@@ -17,7 +17,7 @@ async function copperBottom(page:Page,image:Buffer):Promise<number>{
 
 test("3D copper draws into the bottom control row instead of clipping above it",async({page},info)=>{
   await gotoDesignApp(page);await openCoilPreview(page);
-  await page.getByRole("button",{name:"3D fields and heat",exact:true}).click();
+  await page.getByRole("button",{name:"3D",exact:true}).click();
   const frame=page.getByRole("img",{name:"Coil preview",exact:true});
   const viewer=page.getByTestId("coil-iso"),canvas=viewer.locator("canvas");
   await expect(viewer).toHaveAttribute("data-camera",/position/);
@@ -44,7 +44,7 @@ test("3D copper draws into the bottom control row instead of clipping above it",
 test("mobile spatial views keep the full drawing height with controls layered above it",async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await gotoDesignApp(page);await openCoilPreview(page);
-  for(const [label,id] of [["3D fields and heat","iso"],["Front","front"],["Left","left"]]){
+  for(const [label,id] of [["3D","iso"],["Front","front"],["Left","left"]]){
     await page.getByRole("button",{name:label,exact:true}).click();
     const canvas=page.getByTestId(`coil-${id}`).locator("canvas");
     const frame=page.getByRole("img",{name:"Coil preview",exact:true});

@@ -4,7 +4,10 @@
   import Button from "../ui/Button.svelte";
   import Checkbox from "../ui/Checkbox.svelte";
   import Disclosure from "../ui/Disclosure.svelte";
+  import HelpTag from "../ui/HelpTag.svelte";
+  import Notice from "../ui/Notice.svelte";
   import NumberSetting from "../ui/NumberSetting.svelte";
+  import PanelSection from "../ui/PanelSection.svelte";
   import SelectSetting from "../ui/SelectSetting.svelte";
   import { extent } from "../../utils/extent";
   import { Canvas } from "@threlte/core";
@@ -117,10 +120,10 @@
     const [low, high] = extent(field.samples.map(p => p.position_m[1]));
     return (low + sliceFraction * (high - low)) * 1000;
   });
-  const fieldDescription = $derived(fieldStyle === "arrows" ? "Native XYZ sample arrows"
-    : fieldStyle === "lines-3d" ? "3D trajectories through interpolated XYZ samples"
-    : fieldStyle === "slice" ? "XZ slice colored by full |B|"
-    : "XZ-projected Bx/Bz lines; color shows full |B|");
+  const fieldDescription = $derived(fieldStyle === "arrows" ? "3D sample arrows"
+    : fieldStyle === "lines-3d" ? "3D field lines (interpolated XYZ)"
+    : fieldStyle === "slice" ? "XZ slice (full |B|)"
+    : "XZ-projected Bx/Bz lines (color = full |B|)");
   // Passed on its own so the copper is not rebuilt whenever the mapping object is.
   const heatValues = $derived(heatMapping.values);
   const maximumHeat = $derived(heatValues ? Math.max(0, extent(heatValues.values())[1]) : 0);
@@ -143,7 +146,7 @@
     untrack(() => controller.invalidate());
     if (!input || !physical || selected === "off") return;
     if (source === "coils" && selected !== "heat" && !Number.isFinite(angle)) {
-      untrack(() => { visualization = { phase: "failed", report: null, error: "Enter a finite electrical angle in degrees." }; });
+      untrack(() => { visualization = { phase: "failed", report: null, error: "Enter a valid electrical angle in degrees." }; });
       return;
     }
     if (source === "qualified" && selected === "fields") return;
@@ -189,46 +192,51 @@
 
 {#snippet fieldSettingsContent()}
   {#if simulation}
-    <div class="overlay-control-fields text-xs text-slate-300" role="group" aria-label="3D simulation overlays">
-      <SelectSetting label="Overlay" ariaLabel="3D simulation overlay" stacked value={mode} onChange={(value) => (mode = value)}
-        options={[{ value: "off", label: "Off" }, { value: "fields", label: "Magnetic fields" }, { value: "heat", label: "Copper heat / loss" }, { value: "both", label: "Fields and heat" }] as const} />
-      <Checkbox label="Show magnets in 3D" bind:checked={showMagnets} />
+    <div class="overlay-control-fields space-y-3 p-3 text-xs text-slate-300" role="group" aria-label="3D simulation overlays">
+      <div class="space-y-2">
+        <SelectSetting label="Overlay" ariaLabel="3D simulation overlay" stacked value={mode} onChange={(value) => (mode = value)}
+          options={[{ value: "off", label: "Off" }, { value: "fields", label: "Magnetic fields" }, { value: "heat", label: "Copper loss" }, { value: "both", label: "Fields & loss" }] as const} />
+        <Checkbox label="Show magnets in 3D" bind:checked={showMagnets} />
+      </div>
       {#if mode === "fields" || mode === "both"}
-        <fieldset class="control-section"><legend>Source</legend>
+        <PanelSection title="Source">
           <SelectSetting label="Calculate B" ariaLabel="Magnetic field source" stacked value={fieldSource} onChange={(value) => { fieldSource = value; if (value === "pm") includeMagnets = true; }}
-        options={[{ value: "coils", label: "Coil currents, routed estimate" }, { value: "qualified", label: "Coil currents, audited copper" }, { value: "pm", label: "Permanent magnets only" }] as const} />
+            options={[{ value: "coils", label: "Coils (routed estimate)" }, { value: "qualified", label: "Coils (audited copper)" }, { value: "pm", label: "Permanent magnets" }] as const} />
           <Checkbox label="Include magnets in B-field" bind:checked={includeMagnets} />
           {#if fieldSource !== "qualified"}
             <SelectSetting label="Detail" ariaLabel="Field sample density" stacked value={density} onChange={(value) => (density = value)}
-        options={[{ value: "standard", label: "Standard" }, { value: "fine", label: "Fine, slower" }] as const} />
+              options={[{ value: "standard", label: "Standard" }, { value: "fine", label: "Fine (slower)" }] as const} />
             {#if fieldSource === "coils"}
               <NumberSetting label="Electrical angle" unit="°" ariaLabel="Coil field electrical angle" min={-360} max={360} step={15}
                 value={phaseAngle} onCommit={(value) => (phaseAngle = value)} onInvalid={() => (phaseAngle = NaN)} />
-              <p class="control-hint">Active copper at {simulation.config.max_current_a} A phase peak. Sorted phase nets use cos(θ − 360° k/N), input to output. External leads and return wiring omitted. Estimate, not audited FEM.</p>
+              <p class="control-hint flex items-start justify-between gap-1">
+                <span>Routed estimate at {simulation.config.max_current_a} A peak (not audited FEM).</span>
+                <HelpTag label="About routed coil estimate" tip="Sorted phase nets use cos(θ − 360° k/N), input to output. Excludes external leads and return wiring." />
+              </p>
             {/if}
-            <Button variant="primary" disabled={visualization.phase === "loading"} onclick={() => sampleRevision++}>Sample active geometry</Button>
+            <Button variant="primary" disabled={visualization.phase === "loading"} onclick={() => sampleRevision++}>Sample field</Button>
           {/if}
-        </fieldset>
-        <fieldset class="control-section"><legend>Display</legend>
+        </PanelSection>
+        <PanelSection title="Display">
           <SelectSetting label="Rendering" ariaLabel="Field rendering style" stacked value={fieldStyle} onChange={(value) => (fieldStyle = value)}
-        options={[{ value: "lines-slice", label: "Projected lines + slice" }, { value: "lines", label: "Projected lines" }, { value: "slice", label: "Magnitude slice" }, { value: "lines-3d", label: "3D field lines" }, { value: "arrows", label: "3D sample arrows" }] as const} />
-          <p class="control-hint">{fieldDescription}. Display interpolation only.</p>
+            options={[{ value: "lines-slice", label: "Lines + slice" }, { value: "lines", label: "Projected lines" }, { value: "slice", label: "Magnitude slice" }, { value: "lines-3d", label: "3D field lines" }, { value: "arrows", label: "3D sample arrows" }] as const} />
+          <p class="control-hint">Display interpolation only.</p>
           {#if fieldStyle !== "arrows"}
             <label class="range-control"><span>{fieldStyle === "lines-3d" ? "Seed plane Y" : "Slice Y"}</span><output aria-label="Field slice readout">{sliceYmm === null ? `${Math.round(sliceFraction * 100)}%` : `${sliceYmm.toFixed(2)} mm`}</output>
               <input aria-label="Field slice position" aria-valuetext={sliceYmm === null ? `${Math.round(sliceFraction * 100)}%` : `${sliceYmm.toFixed(2)} millimeters, ${Math.round(sliceFraction * 100)}%`} type="range" min="0" max="1" step="0.01" bind:value={sliceFraction} class="accent-emerald-400" />
             </label>
           {/if}
           <label class="range-control"><span>Opacity</span><output>{Math.round(opacity * 100)}%</output><input aria-label="Field overlay opacity" type="range" min="0.15" max="1" step="0.05" bind:value={opacity} class="accent-emerald-400" /></label>
-          <Button aria-pressed={sectionView} onclick={() => sectionView = !sectionView}>XZ field section</Button>
-        </fieldset>
+          <Button aria-pressed={sectionView} onclick={() => sectionView = !sectionView}>XZ section view</Button>
+        </PanelSection>
         {#if fieldSource === "qualified" && geometry}
-          <Disclosure title="Qualified coil source and DC drive" open={!coilField}>
+          <Disclosure title="Audited DC coil source" open={!coilField}>
             <QualifiedCoilFieldControls input={simulation} {geometry} active={view.viewMode !== "top"} onResult={value => { coilField = value; }} />
           </Disclosure>
         {/if}
       {/if}
     </div>
-  {:else}<p class="p-3 text-xs text-slate-400">Open this panel in Simulate to configure fields and losses.</p>{/if}
+  {:else}<p class="p-3 text-xs text-slate-400">Generate motor geometry to configure fields and losses.</p>{/if}
 {/snippet}
 
 <div class="coil-3d relative h-full w-full bg-slate-900" role="img" aria-label={`Coil preview — ${view.viewMode}`}
@@ -245,7 +253,7 @@
       </Canvas>
       {#snippet failed()}
         <div class="pointer-events-none absolute bottom-2 left-2 right-2 text-xs text-slate-400" role="status">
-          {view.viewMode === "top" ? "WebGL unavailable. Using the 2D fallback." : "3D rendering is unavailable. Switch to Top-down to view this geometry."}
+          {view.viewMode === "top" ? "WebGL unavailable. Using the 2D fallback." : "3D rendering unavailable. Switch to Top-down."}
         </div>
       {/snippet}
     </svelte:boundary>
@@ -258,45 +266,71 @@
     {#if view.viewMode !== "top"}
     {#if simulation}
       {#if mode !== "off"}
-        <div class="overlay-legends pointer-events-none absolute bottom-8 left-2 right-3 flex flex-wrap gap-2 overflow-y-auto text-[11px]" aria-label="Simulation overlay legend">
-          {#if visualization.phase === "loading"}<p role="status" class="rounded bg-slate-900/95 p-2 text-slate-300">Sampling the active design. Previous visualization cleared.</p>{/if}
-          {#if visualization.error}<p role="status" class="rounded bg-slate-900/95 p-2 text-amber-200">{visualization.error}</p>{/if}
-          {#if magnetContribution.phase === "loading"}<p role="status" class="rounded bg-slate-900/95 p-2 text-slate-300">Sampling magnet contribution on the coil observation grid. Combined field cleared.</p>{/if}
-          {#if magnetContribution.error}<p role="status" class="rounded bg-slate-900/95 p-2 text-amber-200">Combined field unavailable: {magnetContribution.error}</p>{/if}
-          {#if fieldSource === "pm" && !includeMagnets}<p role="status" class="rounded bg-slate-900/95 p-2 text-slate-300">Magnets excluded from calculation. No active field source.</p>{/if}
-          {#if fieldSource === "qualified" && (mode === "fields" || mode === "both") && !coilField}<p role="status" class="rounded bg-slate-900/95 p-2 text-slate-300">Audited finite-copper fields require an exact qualified source and its declared return. For other designs choose "Coil currents, routed estimate" in field settings.</p>{/if}
+        <div class="overlay-legends pointer-events-none absolute left-2 right-3 flex flex-wrap gap-2 overflow-y-auto text-[11px]" aria-label="Simulation overlay legend">
+          {#if visualization.phase === "loading"}<Notice level="info" class="max-w-sm bg-slate-900/95">Sampling design…</Notice>{/if}
+          {#if visualization.error}<Notice level="warning" class="max-w-sm bg-slate-900/95">{visualization.error}</Notice>{/if}
+          {#if magnetContribution.phase === "loading"}<Notice level="info" class="max-w-sm bg-slate-900/95">Sampling magnet field…</Notice>{/if}
+          {#if magnetContribution.error}<Notice level="warning" class="max-w-sm bg-slate-900/95">Combined field unavailable: {magnetContribution.error}</Notice>{/if}
+          {#if fieldSource === "pm" && !includeMagnets}<Notice level="info" class="max-w-sm bg-slate-900/95">No active field source. Enable "Include magnets in B-field" or pick a coil source.</Notice>{/if}
+          {#if fieldSource === "qualified" && (mode === "fields" || mode === "both") && !coilField}<Notice level="info" class="max-w-sm bg-slate-900/95">Audited fields require a matching qualified source. Select one in Fields &amp; losses, or use Coils (routed estimate).</Notice>{/if}
           {#if visualization.report?.heat_unavailable_reason || heatMapping.error}
-            <p role="status" class="max-w-md rounded bg-slate-900/95 p-2 text-amber-200">Heat/loss unavailable: {heatMapping.error ?? visualization.report?.heat_unavailable_reason}</p>
+            <Notice level="warning" class="max-w-md bg-slate-900/95">Copper loss unavailable: {heatMapping.error ?? visualization.report?.heat_unavailable_reason}</Notice>
           {/if}
           <div class="compact-overlay-toggle pointer-events-auto w-full rounded border border-slate-700 bg-slate-900/95 p-1 text-slate-300">
-            <p>{mode === "heat" ? "Loss W/m, not temperature" : `${fieldSource !== "pm" ? includeMagnets ? "Coils + PM, free-space sum" : fieldSource === "coils" ? "Routed coil estimate" : "Audited DC coil-current" : "PM-only"} field · |B| in T${mode === "both" ? " · Loss W/m" : ""}`}</p>
-            <button type="button" aria-expanded={legendsOpen} onclick={() => legendsOpen = !legendsOpen}>Legends and model limits</button>
+            <p>{mode === "heat" ? "Loss (W/m), not temperature" : `${fieldSource !== "pm" ? includeMagnets ? "Coils + PM, free-space sum" : fieldSource === "coils" ? "Routed coil estimate" : "Audited DC coil-current" : "PM-only"} field · |B| in T${mode === "both" ? " · Loss (W/m)" : ""}`}</p>
+            <button type="button" aria-expanded={legendsOpen} onclick={() => legendsOpen = !legendsOpen}>Legend &amp; limits</button>
           </div>
           <div class="overlay-legends-body pointer-events-auto flex flex-wrap gap-2">
           {#if field}
             <div class="max-w-64 space-y-1 rounded border border-slate-700 bg-slate-900/95 p-2 text-slate-300" aria-label="Magnetic field legend">
-              <p>{fieldSource !== "pm" ? includeMagnets ? "Coils + magnets, free-space sum" : "Coil-current" : "PM"} field magnitude |B| · T</p><div class="h-1.5 rounded" style:background={`linear-gradient(to right, ${FIELD_PALETTE.join(",")})`}></div>
-              <p class="flex justify-between font-mono"><span>0 T</span><span>{maximumField.toPrecision(3)} T</span></p>
+              <p>{fieldSource !== "pm" ? includeMagnets ? "Coils + magnets, free-space sum" : "Coil-current" : "PM"} field |B| (T)</p><div class="h-1.5 rounded" style:background={`linear-gradient(to right, ${FIELD_PALETTE.join(",")})`}></div>
+              <p class="flex justify-between font-mono tabular-nums"><span>0 T</span><span>{maximumField.toPrecision(3)} T</span></p>
               <p>{fieldDescription}</p>
               {#if fieldSource === "coils"}
-                <p>Routed-current estimate, {simulation.config.max_current_a} A phase peak, {phaseAngle}° electrical.</p>
-                <details><summary class="cursor-pointer">Routed-current model limits</summary><p>Biot-Savart contribution from active routed traces, arc chords and vias, using signed resistor-graph branch currents. Softened filament core radius is half the actual trace width. External leads, terminal buses and return wiring are omitted, so this is not the complete drive-loop field. No magnetic-material response, audited FEM accuracy or holding-force prediction. {includeMagnets ? "Analytical PM vectors added in free space." : "No magnet contribution."}</p></details>
+                <p>Routed estimate, {simulation.config.max_current_a} A peak, {phaseAngle}° electrical.</p>
+                <Disclosure title="Routed-current model limits">
+                  <ul class="list-disc space-y-0.5 pl-4">
+                    <li>Biot-Savart on active traces, arc chords, and vias (½-trace core radius).</li>
+                    <li>Excludes external leads, terminal buses, and return wiring.</li>
+                    <li>No magnetic-material response, audited FEM accuracy, or holding-force claim.</li>
+                    <li>{includeMagnets ? "Analytical PM vectors added in free space." : "No magnet contribution."}</li>
+                  </ul>
+                </Disclosure>
               {:else if fieldSource === "qualified"}
-                {#if includeMagnets}<p>Vector superposition of native coil and PM samples at identical XYZ points. No magnetic-material reaction or coupled FEM solution.</p>{/if}
-                <p>{coilField?.loop_current_a} A audited DC loop, including declared finite return. {Object.entries(coilField?.phase_currents_a ?? {}).map(([net, amps]) => `${net}: ${amps} A`).join(", ")}</p>
-                <details><summary class="cursor-pointer">Finite-copper coil-field limits</summary><p>Direct exterior integration of the exact audited finite-copper current basis. {includeMagnets ? "Analytical PM field added in free space." : "No magnet contribution."} No material reaction, independent AC phase drive, wire substitute or newly qualified field-refinement claim. Projected lines follow Bx/Bz on the selected XZ plane; a purely normal field has no in-plane line. Colors use full |B|. Explicit 3D lines follow XYZ. Seed density is not flux density. Heat uses a separate cycle-average phase-current model. Magnet visibility does not change calculated values.</p></details>
+                {#if includeMagnets}<p>Free-space vector sum at identical XYZ points (no material reaction or coupled FEM).</p>{/if}
+                <p>{coilField?.loop_current_a} A audited DC loop with declared return. {Object.entries(coilField?.phase_currents_a ?? {}).map(([net, amps]) => `${net}: ${amps} A`).join(", ")}</p>
+                <Disclosure title="Finite-copper coil-field limits">
+                  <ul class="list-disc space-y-0.5 pl-4">
+                    <li>Direct integration of the exact audited finite-copper DC loop ({includeMagnets ? "analytical PM added in free space" : "no magnet contribution"}).</li>
+                    <li>No material reaction, independent AC phase drive, wire substitute, or newly qualified refinement.</li>
+                    <li>XZ lines project Bx/Bz (purely normal fields omit lines); colors use full |B|; 3D lines follow XYZ; seed density ≠ flux density.</li>
+                    <li>Loss uses a separate cycle-average model; hiding magnets does not change values.</li>
+                  </ul>
+                </Disclosure>
               {:else}
-                <details><summary class="cursor-pointer">PM-only model limits</summary><p>Analytical permanent magnets only. No winding or nonlinear material response. Projected lines follow Bx/Bz on the selected XZ plane; a purely normal field has no in-plane line. Colors use full |B|. Explicit 3D lines follow XYZ. Lines stop at magnets or the sampled boundary. Seed density is not flux density. Interpolation is a display approximation, not added physical resolution.</p></details>
+                <Disclosure title="PM-only model limits">
+                  <ul class="list-disc space-y-0.5 pl-4">
+                    <li>Analytical permanent magnets only. No winding or nonlinear material response.</li>
+                    <li>XZ lines project Bx/Bz (purely normal fields omit lines); colors use full |B|; 3D lines follow XYZ and stop at magnets or boundary.</li>
+                    <li>Seed density ≠ flux density; display interpolation adds no physical resolution.</li>
+                  </ul>
+                </Disclosure>
               {/if}
             </div>
           {/if}
           {#if heatMapping.values && visualization.report?.heat}
             <div class="max-w-72 space-y-1 rounded border border-slate-700 bg-slate-900/95 p-2 text-slate-300" aria-label="Copper loss legend">
-              <p>Copper loss per length · W/m</p><div class="h-1.5 rounded" style:background={`linear-gradient(to right, ${HEAT_PALETTE.join(",")})`}></div>
-              <p class="flex justify-between font-mono"><span>0 W/m</span><span>{maximumHeat.toPrecision(3)} W/m</span></p>
-              <p>Total {visualization.report.heat.total_loss_w.toPrecision(4)} W · Visible {visibleHeat.toPrecision(4)} W</p>
-              <p>Cycle-average branch I²R · {visualization.report.heat.phase_peak_a} A peak / {visualization.report.heat.phase_rms_a.toPrecision(3)} A RMS per winding phase.</p>
-              <details><summary class="cursor-pointer">Loss estimate, not a temperature map</summary><p>Colors use branch watts divided by native conductor length, including arc chords and via intervals. Bends do not resolve current crowding. Resistance at {visualization.report.heat.winding_temperature_c} °C. Grey copper has no mapped branch result. No predicted temperature or hot spots. Contact/finite-volume current and housing heating are not qualified here.</p></details>
+              <p>Copper loss (W/m)</p><div class="h-1.5 rounded" style:background={`linear-gradient(to right, ${HEAT_PALETTE.join(",")})`}></div>
+              <p class="flex justify-between font-mono tabular-nums"><span>0 W/m</span><span>{maximumHeat.toPrecision(3)} W/m</span></p>
+              <p class="tabular-nums">Total {visualization.report.heat.total_loss_w.toPrecision(4)} W · Visible {visibleHeat.toPrecision(4)} W</p>
+              <p class="tabular-nums">Cycle-average I²R · {visualization.report.heat.phase_peak_a} A peak / {visualization.report.heat.phase_rms_a.toPrecision(3)} A RMS per phase.</p>
+              <Disclosure title="Loss estimate, not a temperature map">
+                <ul class="list-disc space-y-0.5 pl-4">
+                  <li>Branch W/m (arc chords and vias) at {visualization.report.heat.winding_temperature_c} °C; bends omit current crowding.</li>
+                  <li>Grey copper has no mapped branch result.</li>
+                  <li>Does not predict temperature, hot spots, contact current, or housing heating.</li>
+                </ul>
+              </Disclosure>
             </div>
           {/if}
           </div>
@@ -310,19 +344,16 @@
     </div>
     {/if}
   {:else}
-    <div class="flex h-full items-center justify-center p-4 text-sm text-slate-500" role="status">{placement.error || "Awaiting coil generation…"}</div>
+    <div class="flex h-full items-center justify-center p-4 text-sm text-slate-500" role="status">{placement.error || "Generating coils…"}</div>
   {/if}
 </div>
 
 <style>
   .coil-3d { container-type: size; }
   .axis-indicator { top: var(--coil-axis-top, .5rem); }
-  .overlay-legends { bottom: calc(2rem + var(--coil-overlay-inset, 0px)); max-height: 40cqh; right: auto; max-width: min(26rem, calc(100% - 1rem)); }
+  .overlay-legends { bottom: calc(0.5rem + var(--coil-overlay-inset, 0px)); max-height: 40cqh; right: auto; max-width: min(26rem, calc(100% - 1rem)); }
   .layer-depths { right: 6.25rem; }
-  .overlay-control-fields { display: grid; gap: 0.625rem; padding: 0.75rem; }
-  .control-section { display: grid; min-width: 0; gap: 0.5rem; border-top: 1px solid rgb(var(--slate-700)); }
-  .control-section legend { padding-right: 0.5rem; margin-bottom: 0.5rem; font-weight: 600; color: rgb(var(--slate-200)); }
-  .control-hint { color: rgb(var(--slate-400)); font-size: 0.6875rem; line-height: 1.5; }
+  .control-hint { color: rgb(var(--slate-400)); font-size: 0.6875rem; line-height: 1.45; }
   .range-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.25rem 0.5rem; }
   .range-control input { grid-column: 1 / -1; width: 100%; min-width: 0; height: 1.25rem; }
   .range-control output { font-variant-numeric: tabular-nums; color: rgb(var(--slate-200)); }

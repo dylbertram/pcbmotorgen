@@ -167,7 +167,7 @@ test("imported geometry renders in the isometric view", async ({ page }) => {
   await openCoilPreview(page);
   const modal = coilWorkspace(page);
   await modal.getByRole("button", { name: "Layers", exact: true }).click();
-  await page.getByRole("button", { name: "3D fields and heat", exact: true }).click();
+  await page.getByRole("button", { name: "3D", exact: true }).click();
   const iso = modal.getByTestId("coil-iso");
   await expect(iso).toBeVisible();
   await expect(iso).toHaveAttribute("data-layers", /[1-9]/);
@@ -444,7 +444,7 @@ test("shared editing tools measure and edit CAD drafts, then keep those edits in
     }, x);
     await page.mouse.click(point.x, point.y);
   }
-  await expect(tools.getByRole("status").filter({ hasText: "click again" })).toContainText("2.00 mm");
+  await expect(tools.getByRole("status").filter({ hasText: "Click to clear" })).toContainText("2.00 mm");
   await expect(dialog.getByRole("img", { name: "Measurement 2.00 mm", exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Set coil terminals" }).click();
   const command = dialog.getByRole("region", { name: "Set coil terminals", exact: true });
@@ -474,7 +474,7 @@ test("shared editing tools measure and edit CAD drafts, then keep those edits in
     }, x);
     await page.mouse.click(point.x, point.y);
   }
-  await expect(motorTools.getByRole("status").filter({ hasText: "click again" })).toContainText("2.00 mm");
+  await expect(motorTools.getByRole("status").filter({ hasText: "Click to clear" })).toContainText("2.00 mm");
   await expect(motor.getByRole("img", { name: "Measurement 2.00 mm", exact: true })).toBeVisible();
   await motorTools.getByRole("button", { name: "Toggle measure tool" }).click();
   await motor.getByRole("button", { name: "Set coil terminals", exact: true }).click();
@@ -539,7 +539,7 @@ test("motor tool feedback stays inside the toolbar instead of behind viewport pr
     await toolbar.getByRole("button", { name: "Chain", exact: true }).click();
     await expect(feedback).toHaveText("Choose the first segment.");
     expect(await toolbar.boundingBox()).toEqual(before);
-    for (const view of ["Top-down", "Front", "Left", "3D fields and heat"]) {
+    for (const view of ["Top-down", "Front", "Left", "3D"]) {
       await presets.getByRole("button", { name: view, exact: true }).click();
       const bar = (await toolbar.boundingBox())!;
       const hint = (await feedback.boundingBox())!;

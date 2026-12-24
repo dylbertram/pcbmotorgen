@@ -28,7 +28,7 @@ async function holdBackgroundWork(page: Page) {
       }`,
   }));
   await gotoDesignApp(page);
-  await page.getByRole("button", { name: "3D fields and heat", exact: true }).click();
+  await page.getByRole("button", { name: "3D", exact: true }).click();
   await expect(page.getByTestId("coil-iso").locator("canvas")).toBeVisible();
   await expect.poll(() => page.evaluate(() => [(window as any).previewWork.drc.length, (window as any).previewWork.envelopes.length])).toEqual([1, 1]);
   await selectDesignPanel(page, "Magnets");
@@ -113,7 +113,7 @@ test("the phase waveform says when a winding has no rest positions", async ({ pa
   await expect.poll(async () => (await viewMenuSnapshot(page))?.items.find((item) => item.id === "view:waveform")?.enabled).toBe(true);
   await nativeViewAction(page, "view:waveform");
   const dialog = page.getByRole("dialog", { name: "Phase waveform" });
-  await expect(dialog).toContainText("only available for three-phase star (wye) windings");
+  await expect(dialog).toContainText("Phase waveform requires a three-phase star (wye) winding.");
   await expect(dialog.getByRole("img")).toHaveCount(0);
   await page.getByRole("spinbutton", { name: /^Z Thickness/ }).fill("4.25");
   await expect.poll(() => page.evaluate(() => (window as any).previewWork.envelopes.length)).toBe(2);

@@ -32,7 +32,7 @@
   <IconButton size="lg" outlined label="Zoom in" disabled={zoomInDisabled} onclick={onZoomIn}><Plus size={16} aria-hidden="true" /></IconButton>
   {#if onToggleZoomWindow}
     <IconButton size="lg" outlined label="Zoom window" aria-pressed={zoomWindow}
-      title="Zoom window: drag a rectangle or click two opposite corners. Escape cancels." onclick={onToggleZoomWindow}><ZoomWindowIcon /></IconButton>
+      title="Zoom window: drag or click two corners (Esc to cancel)" onclick={onToggleZoomWindow}><ZoomWindowIcon /></IconButton>
   {/if}
   <IconButton size="lg" outlined label="Reset view" onclick={onResetView}><RotateCcw size={16} aria-hidden="true" /></IconButton>
 </div>

@@ -10,7 +10,7 @@ for (const simulate of [false, true]) for (const mobile of [false, true]) {
     const workspace = page.getByRole("region", { name: "Coil design workspace", exact: true });
     const modes = workspace.getByRole("group", { name: "Position bar mode", exact: true });
     let position: string | null = null;
-    for (const [label, id] of [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D fields and heat", "iso"]]) {
+    for (const [label, id] of [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D", "iso"]]) {
       await workspace.getByRole("button", { name: label, exact: true }).click();
       const viewer = workspace.getByTestId(`coil-${id}`);
       await expect(viewer).toHaveAttribute("data-camera", /position/);

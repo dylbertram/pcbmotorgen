@@ -194,7 +194,7 @@ export function computeUniqueLayers(
 
 /** Geometry summary shared by the viewer header and workspace status bar. */
 export function computePreviewSummary(coils: CoilPathDto | null): string {
-  if (!coils) return "no coils yet";
+  if (!coils) return "No coils yet";
   const phases = computeUniquePhases(coils).length;
   const layers = computeUniqueLayers(coils).length;
   return `${phases} phase${phases === 1 ? "" : "s"} · ${layers} layer${layers === 1 ? "" : "s"} · ${coils.phases.length} coil group${coils.phases.length === 1 ? "" : "s"}`;

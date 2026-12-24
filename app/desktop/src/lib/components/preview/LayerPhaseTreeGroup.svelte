@@ -26,11 +26,11 @@
 </script>
 
 <div role="group" aria-label={`Layer ${layer + 1}`}>
-  <LayerRow checked={view.isLayerVisible(layer)} onChange={() => view.toggleLayer(layer)} label={`Layer ${layer + 1}`} ariaLabel={`Show layer ${layer}`} swatch="rgb(var(--slate-300))" />
+  <LayerRow compact checked={view.isLayerVisible(layer)} onChange={() => view.toggleLayer(layer)} label={`Layer ${layer + 1}`} ariaLabel={`Show layer ${layer}`} swatch="rgb(var(--slate-300))" />
   <div class="ml-5 border-l border-slate-700">
     {#each phases as phase (phase.name)}
       <SelectionAssignmentMenu tool={selection} {geometry} {disabled} destination={{ coil: phase.name, layer }} onMove={() => move(phase)}>
-        <LayerRow checked={view.isCoilLayerVisible(phase.name, layer)} onChange={() => view.toggleCoilLayer(phase.name, layer)}
+        <LayerRow compact checked={view.isCoilLayerVisible(phase.name, layer)} onChange={() => view.toggleCoilLayer(phase.name, layer)}
           dimmed={!phase.visible || !view.isLayerVisible(layer) || !view.isCoilLayerVisible(phase.name, layer)}
           label={phase.label} ariaLabel={`Show ${phase.name}, layer ${layer + 1}`} swatch={PHASE_COLORS[phase.colorIdx % PHASE_COLORS.length]}
           action={{ label: `Move selection to ${phase.name}, layer ${layer + 1}`, title: `Move selected segments to ${phase.name}, layer ${layer + 1}.`, disabled: unavailable, run: () => move(phase) }} />

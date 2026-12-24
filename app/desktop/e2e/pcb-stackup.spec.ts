@@ -99,7 +99,7 @@ test("custom copper and dielectric thicknesses set the physical layer centers an
   }
   await expect(page.getByLabel("PCB thickness (mm)",{exact:true})).toHaveText("0.8 mm");
   await openCoilPreview(page);
-  await page.getByRole("button",{name:"3D fields and heat",exact:true}).click();
+  await page.getByRole("button",{name:"3D",exact:true}).click();
   const viewer=page.getByTestId("coil-iso");
   await expect(viewer.locator("canvas")).toBeVisible();
   await expect.poll(async()=>JSON.parse((await viewer.getAttribute("data-layer-z-mm"))!)[2]).toBeCloseTo(-.588,10);

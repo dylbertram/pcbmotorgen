@@ -18,7 +18,7 @@
   import { onDestroy, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { Snippet } from "svelte";
-  import { isDesignPanel, isLeftPanel, type DesignPanelId, type PreviewPanelId } from "../../preview/previewPanels";
+  import { isLeftPanel, sideDrawerWidth, type DesignPanelId, type PreviewPanelId } from "../../preview/previewPanels";
   import type { CadGeometry } from "../../types";
   import type { WorldTransform } from "../../geometry/viewport";
   import type { CoilTerminalTool } from "../../cad/coilTerminalTool.svelte";
@@ -168,8 +168,6 @@
 
   let backdropRef: HTMLDivElement | null = $state(null);
   let modalPanelRef: HTMLDivElement | null = $state(null);
-  // Height of the floating top toolbar, so the right rail can start under it
-  // instead of reaching the modal's top edge.
   let toolbarHeight = $state(0);
   let viewDockHeight = $state(0);
   let viewPresetHeight = $state(32);
@@ -177,10 +175,9 @@
   const wideViewport = new MediaQuery("(min-width: 1024px)");
   const positionBarVisible = $derived(wideViewport.current || !sidePanel || terminalPanelOpen);
   const canShowWaveform = $derived(!sensor && positionBarVisible && view.positionBarMode === "position");
-  const panelWidth = $derived(sidePanel && !isLeftPanel(sidePanel) ? 240 : 0);
   let frameWidth = $state(PREVIEW_W);
-  const dockWidth = $derived(Math.min(panelWidth, Math.max(0, frameWidth - 132)));
-  const leftDockWidth = $derived(designSettings ? 44 + (isLeftPanel(sidePanel) ? Math.min(isDesignPanel(sidePanel) ? 400 : 240, Math.max(0, frameWidth - 132)) : 0) : 0);
+  const dockWidth = $derived(sidePanel && !isLeftPanel(sidePanel) ? sideDrawerWidth(sidePanel, frameWidth) : 0);
+  const leftDockWidth = $derived(designSettings ? 44 + (isLeftPanel(sidePanel) ? sideDrawerWidth(sidePanel, frameWidth) : 0) : 0);
   const drawingWidth = $derived(frameWidth - leftDockWidth - dockWidth - 44);
 
   $effect(() => {
@@ -211,13 +208,13 @@
       aria-hidden={!active || undefined}
       preventScroll={false}
       onEscapeKeydown={(event) => { if (view.zoomWindow) { event.preventDefault(); view.zoomWindow = false; } else if (terminalTool?.active) { event.preventDefault(); terminalTool.cancel(); } else if (selection.selected.length || selection.anchor) { event.preventDefault(); selection.clear(); } }}
-      aria-label={sensor ? "Induction sensor preview" : "Coil Preview — expanded"}
+      aria-label={sensor ? "Induction sensor preview" : "Coil preview (expanded)"}
       class="fixed inset-x-6 bottom-6 top-12 z-50 flex flex-col overflow-hidden overscroll-contain rounded-lg border border-slate-700 bg-transparent shadow-2xl"
     >
       <!-- Header row -->
       <header class="z-30 flex shrink-0 items-center justify-between gap-2 border-b border-slate-700 bg-slate-900 px-3 py-2">
         <Dialog.Title level={3} class="text-sm font-semibold text-slate-200">
-          {sensor ? "Induction sensor preview" : "Coil Preview"}
+          {sensor ? "Induction sensor preview" : "Coil preview"}
         </Dialog.Title>
         <div class="flex items-center gap-3 flex-wrap">
           <span class="hidden text-xs text-slate-400 sm:inline">
@@ -248,7 +245,7 @@
              utility instance. -->
         <div class="absolute inset-0">
           <PreviewFrame bind:frame={modalFrameRef} bind:width={frameWidth} {gestures} {measure} navigationEnabled={view.viewMode === "top"} interactive={view.viewMode === "top" && (terminalTool?.active ?? false)}
-            label={embedded ? "Coil preview" : "Coil preview — expanded"}>
+            label={embedded ? "Coil preview" : "Coil preview (expanded)"}>
             <!-- Controls reserve overlay space, never a full-width drawing gap. -->
             {#if !sensorError || sensor?.geometry}
             <div class="absolute bottom-0" style:--coil-overlay-inset={`${view.viewMode === "top" ? 0 : Math.max(viewDockHeight + 12, view.positionBarHeight + (frameWidth < 1024 ? 64 : 12))}px`}
@@ -357,7 +354,7 @@
         <!-- Position controls share the MotionStore with the inline preview.
              The phase-waveform popover is anchored above this box. -->
         <div bind:clientHeight={view.positionBarHeight}
-          class={["position-bar absolute bottom-16 z-20 w-[min(420px,calc(100%-4rem))] flex-col gap-2", drawingWidth >= 650 && "lg:bottom-3", (sensor ? drawingWidth >= 255 : positionBarVisible) ? "flex" : "hidden", { "terminal-position-bar": terminalPanelOpen }]}
+          class={["position-bar absolute bottom-16 z-20 w-[min(480px,calc(100%-4rem))] flex-col gap-2", drawingWidth >= 650 && "lg:bottom-3", (sensor ? drawingWidth >= 255 : positionBarVisible) ? "flex" : "hidden", { "terminal-position-bar": terminalPanelOpen }]}
           style:left={`${leftDockWidth + 8}px`} style:max-width={`calc(100% - ${leftDockWidth + dockWidth + 60}px)`}>
           {#if canShowWaveform && view.showWaveform}
             <div role="dialog" aria-label="Phase waveform" class="relative bg-slate-900/95">
@@ -365,9 +362,9 @@
               <HoldingForceChart {config} {motion} />
             </div>
           {/if}
-          <div class="rounded-md border border-slate-700 bg-slate-900/95 p-3">
+          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-md border border-slate-700 bg-slate-900/95 p-2">
             {#if !sensor}
-            <Segmented label="Position bar mode" class="mb-2" value={view.positionBarMode} onChange={(mode) => (view.positionBarMode = mode)}
+            <Segmented label="Position bar mode" class="shrink-0" value={view.positionBarMode} onChange={(mode) => (view.positionBarMode = mode)}
               options={[{ value: "position", label: "Position", ariaLabel: "Position slider" }, { value: "layers", label: "Layers", ariaLabel: "Layers slider" }]} />
             {/if}
           {#if sensor || view.positionBarMode === "layers"}
@@ -387,7 +384,7 @@
             <DropdownMenu.CheckboxItem
               bind:checked={() => canShowWaveform && view.showWaveform, (checked) => { view.showWaveform = checked; }}
               disabled={!canShowWaveform}
-              class="cursor-default rounded px-3 py-2 outline-none data-[highlighted]:bg-slate-800 data-[disabled]:opacity-50">{canShowWaveform && view.showWaveform ? "✓ " : ""}Show phase waveform</DropdownMenu.CheckboxItem>
+              class="cursor-default rounded px-3 py-2 outline-none data-[highlighted]:bg-slate-800 data-[disabled]:opacity-50">{canShowWaveform && view.showWaveform ? "✓ " : ""}Phase waveform</DropdownMenu.CheckboxItem>
           </DropdownMenu.Content></DropdownMenu.Portal>
         </DropdownMenu.Root>
       </PreviewStatus>

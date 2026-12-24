@@ -39,5 +39,5 @@
 {:then { default: Viewer }}
   <Viewer {geometry} {pcbThicknessMm} {pcbStackup} {copperThicknessMm} {viaSizeMm} {netSizesMm} {view} {topCamera} {visibleCopperKeys} {onRenderStatus} {onFieldSettings} {isVisible} {showTerminals} {simulation} {measure} {axisRightInset} />
 {:catch}
-  <div class="pointer-events-none absolute bottom-2 left-2 right-2 text-xs text-slate-400" role="status">Could not load the shared viewer. Top-down uses the 2D fallback.</div>
+  <div class="pointer-events-none absolute bottom-2 left-2 right-2 text-xs text-slate-400" role="status">3D viewer failed to load. Top-down uses the 2D fallback.</div>
 {/await}

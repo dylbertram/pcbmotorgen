@@ -144,7 +144,7 @@ test("Threlte renders copper and supports orbit, zoom, pan and visibility", asyn
   const view = await workspace(page);
   await view.getByRole("button", { name: "Layers", exact: true }).click();
   const modes = view.getByRole("dialog", { name: "Coil preview layers", exact: true });
-  await view.getByRole("button", { name: "3D fields and heat", exact: true }).click();
+  await view.getByRole("button", { name: "3D", exact: true }).click();
   await modes.getByRole("button", { name: "Close layers panel" }).click();
   const iso = view.getByTestId("coil-iso"), canvas = iso.locator("canvas");
   await expect.poll(async () => Number(await canvas.getAttribute("data-draws"))).toBeGreaterThan(0);

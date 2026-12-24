@@ -72,5 +72,5 @@
       <rect x={rectangle.x * 100} y={rectangle.y * 100} width={rectangle.width * 100} height={rectangle.height * 100} fill="#34d399" fill-opacity=".12" stroke="#34d399" stroke-width="1.5" vector-effect="non-scaling-stroke" />
     </svg>
   {/if}
-  <span role="status" class="pointer-events-none absolute left-1/2 top-12 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded bg-slate-900/95 px-3 py-2 text-center text-xs text-emerald-200">{dragging ? "Release to zoom" : start ? "Choose the opposite corner" : "Drag a window or click two corners"} · Esc to cancel</span>
+  <span role="status" class="pointer-events-none absolute left-1/2 top-12 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded bg-slate-900/95 px-3 py-2 text-center text-xs text-emerald-200">{dragging ? "Release to zoom" : start ? "Click opposite corner" : "Drag or click two corners"} · Esc to cancel</span>
 </button>

@@ -155,7 +155,7 @@
     aria-valuemin={Math.round(minHeight)} aria-valuemax={Math.round(maxHeight)} aria-valuenow={panelHeight} aria-valuetext={`${panelHeight} pixels high`} tabindex="0"
     class="absolute inset-x-0 top-0 z-10 flex h-2 touch-none select-none items-center justify-center cursor-row-resize hover:bg-slate-800 focus-visible:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
     onpointerdown={startResize} onpointermove={moveResize} onpointerup={endResize} onpointercancel={endResize} onlostpointercapture={() => { drag = null; }} onkeydown={resizeByKey}>
-    <span aria-hidden="true" class="h-0.5 w-10 rounded-full bg-slate-600"></span>
+    <span aria-hidden="true" class="pointer-events-none h-0.5 w-10 rounded-full bg-slate-600"></span>
   </div>
   {/if}
   <Tabs.Root value={collapsed ? "" : selected} onValueChange={(value) => { if (value === "move" || value === "force" || value === "advanced") { const changed = collapsed || selected !== value; selected = value; collapsed = false; if (changed) onOpenSimulationView?.(); } }} class="flex min-h-0 flex-1 flex-col">

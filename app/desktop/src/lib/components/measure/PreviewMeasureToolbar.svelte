@@ -16,10 +16,10 @@
   <div class="flex items-center gap-2">
     <IconButton size="lg" outlined label="Toggle measure tool" {disabled} aria-pressed={measure.mode}
       class="aria-pressed:!border-pink-500 aria-pressed:!bg-pink-500/15 aria-pressed:!text-pink-300"
-      title="Measure: click two points to measure their distance. Click again to clear."
+      title="Measure distance: click two points; click again to clear"
       onclick={() => onToggle ? onToggle() : measure.toggleMode()}><Ruler size={16} aria-hidden="true" /></IconButton>
     {#if measure.mode}
-      <IconButton size="lg" outlined label="Clear measurement" {disabled} title="Clear the current measurement."
+      <IconButton size="lg" outlined label="Clear measurement" {disabled} title="Clear measurement"
         onclick={() => measure.clear()}><RotateCcw size={16} aria-hidden="true" /></IconButton>
     {/if}
   </div>
@@ -27,16 +27,16 @@
     <span class="text-xs text-slate-400" role="status" aria-live="polite">
       {#if measure.p1}
         {#if measure.p2}
-          {formatMetresMm((distanceMm ?? computeMeasureRuler(measure.p1, measure.p2).mm) / 1000)}{spatial ? " spatial" : ""} — click again to clear
+          {formatMetresMm((distanceMm ?? computeMeasureRuler(measure.p1, measure.p2).mm) / 1000)}{spatial ? " (3D)" : ""} · Click to clear
         {:else}
           {#if measure.cursor}
-            {formatMetresMm((distanceMm ?? computeMeasureRuler(measure.p1, measure.cursor).mm) / 1000)}{spatial ? " spatial" : ""} — click to lock
+            {formatMetresMm((distanceMm ?? computeMeasureRuler(measure.p1, measure.cursor).mm) / 1000)}{spatial ? " (3D)" : ""} · Click to lock
           {:else}
-            click to lock the dimension
+            Click to lock
           {/if}
         {/if}
       {:else}
-        {spatial ? "Click copper, a via or the PCB to set the start point" : "click to set the start point"}
+        {spatial ? "Click copper, via, or PCB to start" : "Click to set start point"}
       {/if}
     </span>
   {/if}

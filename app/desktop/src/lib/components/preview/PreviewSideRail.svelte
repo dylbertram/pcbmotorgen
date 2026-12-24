@@ -67,6 +67,7 @@
   let railEl: HTMLDivElement | null = $state(null);
   const triggers = $state<Partial<Record<PreviewPanelId, HTMLButtonElement | null>>>({});
   const panelClass = $derived(`absolute bottom-0 top-0 z-30 flex w-60 flex-col overflow-hidden border-slate-700 bg-slate-900 text-slate-200 ${designOnly ? 'left-full max-w-[calc(100vw-8.25rem)] border-r shadow-[12px_0_20px_-8px_rgba(0,0,0,0.4)] [clip-path:inset(0_-32px_0_0)]' : 'right-full max-w-[calc(100vw-6rem)] border-l shadow-xl shadow-black/40'}`);
+  const fieldsPanelClass = "absolute bottom-0 right-full top-0 z-30 flex w-64 max-w-[calc(100vw-6rem)] flex-col overflow-hidden border-l border-slate-700 bg-slate-900 text-slate-200 shadow-xl shadow-black/40";
   const designIcons = { stackup: Layers, routing: Route, magnets: Magnet, drive: Gauge };
   const activeDesignPanel = $derived(DESIGN_PANELS.find(({ id }) => id === open));
   onDestroy(() => { if (!drawingOnly) { terminalTool?.cancel(); view.setTerminalPanelOpen(false); } });
@@ -126,21 +127,21 @@
       </IconButton>
       {/each}
     {/if}
-    {#if !designOnly}<IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.layers} label="Layers" aria-expanded={open === "layers"} onclick={() => toggle("layers")} title="Show visibility by phase or layer.">
+    {#if !designOnly}<IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.layers} label="Layers" aria-expanded={open === "layers"} onclick={() => toggle("layers")} title="Show or hide phases and layers">
       <Layers size={16} aria-hidden="true" />
     </IconButton>
     {/if}
     {#if !designOnly && onOpenFields}
-      <IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.fields} label="Field and loss settings" aria-expanded={open === "fields"} onclick={() => toggle("fields")} title="Field and loss settings. Opens a spatial view."><Waves size={16} aria-hidden="true" /></IconButton>
+      <IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.fields} label="Field and loss settings" aria-expanded={open === "fields"} onclick={() => toggle("fields")} title="Field and loss overlays (switches to 3D)"><Waves size={16} aria-hidden="true" /></IconButton>
     {/if}
     {#if !drawingOnly}
     {#if geometry && terminalTool && onStartTerminals}
-      <IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.terminals} label="Set coil terminals" aria-expanded={open === "terminals"} disabled={terminalsDisabled} onclick={() => toggle("terminals")} title="Select the driver end of each coil. Opens Top-down view.">
+      <IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.terminals} label="Set coil terminals" aria-expanded={open === "terminals"} disabled={terminalsDisabled} onclick={() => toggle("terminals")} title="Pick each coil's driver end (switches to Top-down)">
         <Plug size={16} aria-hidden="true" />
       </IconButton>
     {/if}
     {#if config}
-      <IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.driver} label="Driver settings" aria-expanded={open === "driver"} onclick={() => toggle("driver")} title="Choose a driver and set external series inductance.">
+      <IconButton size="lg" class={RAIL_BUTTON} bind:ref={triggers.driver} label="Driver settings" aria-expanded={open === "driver"} onclick={() => toggle("driver")} title="Driver and external series inductance">
         <CircuitBoard size={16} aria-hidden="true" />
       </IconButton>
     {/if}
@@ -148,9 +149,9 @@
   </div>
 
   {#if activeDesignPanel && designSettings}
-    <div role="dialog" aria-label={activeDesignPanel.label} aria-modal="false" class="absolute bottom-0 left-full top-0 z-30 flex w-[400px] max-w-[calc(100cqw-8.25rem)] flex-col overflow-hidden border-r border-slate-700 bg-slate-900 text-slate-200 shadow-[12px_0_20px_-8px_rgba(0,0,0,0.4)] [clip-path:inset(0_-32px_0_0)]" transition:fly={{ x: -16, duration: 140 }}>
+    <div role="dialog" aria-label={activeDesignPanel.label} aria-modal="false" class="absolute bottom-0 left-full top-0 z-30 flex w-[min(400px,max(260px,45cqw))] max-w-[calc(100cqw-8.25rem)] flex-col overflow-hidden border-r border-slate-700 bg-slate-900 text-slate-200 shadow-[12px_0_20px_-8px_rgba(0,0,0,0.4)] [clip-path:inset(0_-32px_0_0)]" transition:fly={{ x: -16, duration: 140 }}>
       <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-1.5">
-        <div class="flex items-center"><h3 class="text-sm font-semibold">{activeDesignPanel.label}</h3>{#if activeDesignPanel.id === "stackup"}<HelpTag label="About the backplane model" tip="Fundamental-field model with saturation and eddy currents. Infinite layers; ignores edges, hysteresis and core losses." />{/if}</div>
+        <div class="flex items-center"><h3 class="text-sm font-semibold">{activeDesignPanel.label}</h3>{#if activeDesignPanel.id === "stackup"}<HelpTag label="About the backplane model" tip="Fundamental-field model with saturation and eddy currents. Assumes infinite layers; excludes edge effects, hysteresis, and core losses." />{/if}</div>
         <IconButton label={`Close ${activeDesignPanel.label.toLowerCase()} panel`} onclick={close} class="-mr-1"><X size={16} aria-hidden="true" /></IconButton>
       </header>
       <div class="min-h-0 flex-1">{#key activeDesignPanel.id}{@render designSettings(activeDesignPanel.id)}{/key}</div>
@@ -191,13 +192,13 @@
     <!-- Keep the controls mounted while the drawer is closed. Closing a drawer
          must not discard an audited field or restart its owned worker. -->
     <div role="dialog" aria-label="Field and loss settings" aria-modal="false" hidden={open !== "fields"} inert={open !== "fields"}
-      class={`${panelClass} ${open !== 'fields' ? 'hidden' : ''} ${showMotorControls ? 'max-lg:bottom-14' : ''}`}>
+      class={`${fieldsPanelClass} ${open !== 'fields' ? 'hidden' : ''} ${showMotorControls ? 'max-lg:bottom-14' : ''}`}>
       <header class="flex shrink-0 items-center justify-between border-b border-slate-700 px-3 py-1.5">
-        <h3 class="text-sm font-semibold">Field and loss settings</h3>
+        <h3 class="text-sm font-semibold">Fields &amp; losses</h3>
         <IconButton label="Close field and loss settings panel" onclick={close} class="-mr-1"><X size={16} aria-hidden="true" /></IconButton>
       </header>
       <div class="min-h-0 overflow-y-auto overscroll-contain">
-        {#if fieldSettings}{@render fieldSettings()}{:else}<p role="status" class="p-3 text-xs text-slate-400">Preparing field controls…</p>{/if}
+        {#if fieldSettings}{@render fieldSettings()}{:else}<p role="status" class="p-3 text-xs text-slate-400">Loading field controls…</p>{/if}
       </div>
     </div>
   {/if}

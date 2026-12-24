@@ -75,7 +75,7 @@ test("XYZ indicator is camera-aligned, passive and inside every desktop/mobile v
   const workspace = coilWorkspace(page);
   for (const width of [1280, 390, 360]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const [label, id] of [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D fields and heat", "iso"]]) {
+    for (const [label, id] of [["Top-down", "top"], ["Front", "front"], ["Left", "left"], ["3D", "iso"]]) {
       await workspace.getByRole("button", { name: label, exact: true }).click();
       const viewer = workspace.getByTestId(`coil-${id}`);
       const axes = viewer.getByRole("img", { name: "Viewport axes: X travel, Y across board, Z up", exact: true });
