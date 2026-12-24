@@ -70,7 +70,7 @@
       const detail = drcError.trim();
       return /[.!?]$/.test(detail) ? `DRC failed: ${detail}` : `DRC failed: ${detail}.`;
     }
-    if (!drcReady) return "DRC has not finished for this layout.";
+    if (!drcReady) return "DRC has not completed for this layout.";
     if (drcViolationCount > 0) {
       return `${drcViolationCount} DRC ${drcViolationCount === 1 ? "violation blocks" : "violations block"} export.`;
     }
@@ -213,6 +213,7 @@
     {connected}
     {writeResult}
     {lastWriteDryRun}
+    {drcLoading}
     {drcReady}
     {drcError}
     {overrideDrc}

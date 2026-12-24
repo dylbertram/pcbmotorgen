@@ -81,7 +81,7 @@
       <ul class="list-disc space-y-0.5 pl-4">
         <li>Audited DC drive loop only (not independent AC phase excitation).</li>
         <li>96 exterior points, direct finite-cell integration, 180 s / 4 GiB limits.</li>
-        <li>Display interpolation is not newly qualified refinement.</li>
+        <li>New display points are not newly qualified field-refinement results.</li>
       </ul>
     </Disclosure>
     <Button variant="primary" disabled={!entry || !acknowledged || busy || !active} onclick={sample}>Sample coil B-field</Button>

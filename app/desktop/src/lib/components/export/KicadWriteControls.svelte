@@ -11,6 +11,7 @@
     connected,
     writeResult,
     lastWriteDryRun,
+    drcLoading = false,
     drcReady,
     drcError,
     overrideDrc,
@@ -27,6 +28,7 @@
     connected: boolean;
     writeResult: KicadWriteResult | null;
     lastWriteDryRun: boolean;
+    drcLoading?: boolean;
     drcReady: boolean;
     drcError: string | null;
     overrideDrc: boolean;
@@ -59,7 +61,7 @@
         <Notice level="warning" urgent>
           DRC override active for this layout ({plural(drcViolationCount, "violation")}).
           {#if !drcReady}
-            Check has not finished; exporting anyway.
+            {drcLoading ? "Check has not finished; exporting anyway." : "Check has not completed; exporting anyway."}
           {/if}
         </Notice>
       {:else if drcGateBlocked}
@@ -67,8 +69,10 @@
           {gateSentence}
           {#if drcError}
             Run DRC again or check Override DRC to export.
-          {:else if !drcReady}
+          {:else if drcLoading}
             Wait for DRC to finish or check Override DRC to export.
+          {:else if !drcReady}
+            Run DRC or check Override DRC to export.
           {:else}
             Fix violations or check Override DRC to export.
           {/if}
