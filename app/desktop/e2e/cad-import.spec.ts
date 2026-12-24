@@ -94,7 +94,7 @@ test("imported centerlines retain editable trace and via dimensions", async ({ p
     await field.press("Tab");
     await expect(field).toHaveValue(value);
   }
-  await expect(page.getByText("Imported paths are active", { exact: false })).toBeVisible();
+  await expect(page.getByText("Using imported DXF", { exact: false })).toBeVisible();
 });
 
 test("inferred ends require one acceptance and never substitute generated copper", async ({ page }) => {

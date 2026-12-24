@@ -40,7 +40,7 @@ export async function selectDesignPanel(page: Page, name: string): Promise<void>
 /** Connection is now selected as a routing source, not a generator field. */
 export async function selectRoutingConnection(page: Page, connection: "star" | "delta"): Promise<void> {
   await selectDesignPanel(page, "Routing");
-  const label = `Infinity Braid - ${connection === "star" ? "Star (Wye)" : "Delta"}`;
+  const label = `Infinity Braid - ${connection === "star" ? "Star (wye)" : "Delta"}`;
   const source = page.getByRole("button", { name: "Routing source", exact: true });
   await source.click();
   await page.getByRole("option", { name: label, exact: true }).click();

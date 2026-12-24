@@ -33,20 +33,20 @@ export async function listRoutingPatterns(): Promise<RoutingPatternInfo[]> {
 /** Browser-mode mirror of the bundled braid's declared parameters. */
 const MOCK_BRAID_PARAMS: RoutingParamDef[] = [
   {
-    key: "pole_matched", label: "Star winding polarity", param_type: "int",
-    description: "Pole-matched star uses compact phase openings and a full electrical cycle between layer pairs so their forces add. It reverses the middle phase belt and assigns B/C labels without moving active copper. Reference preserves legacy terminations. Delta and closed windings are unchanged.",
-    default: 0, min: 0, max: 1, step: 1,
-    options: [{ value: 0, label: "Reference terminations" }, { value: 1, label: "Pole-matched terminations" }],
-  },
-  {
     key: "num_strands",
     label: "Strands per period",
-    description: "Number of parallel braided paths in each period.",
+    description: "Parallel braided paths per period.",
     param_type: "int",
     default: 5,
     min: 2,
     max: 99,
     step: 1,
+  },
+  {
+    key: "pole_matched", label: "Star winding polarity", param_type: "int",
+    description: "Pole-matched star uses compact openings and one electrical cycle between layer pairs so forces add, reversing the middle phase and B/C labels without moving active copper. Reference keeps legacy ends; delta and closed are unchanged.",
+    default: 0, min: 0, max: 1, step: 1,
+    options: [{ value: 0, label: "Reference" }, { value: 1, label: "Pole-matched" }],
   },
   {
     key: "connection",

@@ -11,13 +11,13 @@
   } = $props();
 
   const sizingFields = [
-    { key: "trace_width_mm", id: "motor-trace-width", label: "Trace width", min: 0.01, help: "Copper width used in the board and DXF. Must be at least the minimum trace width." },
+    { key: "trace_width_mm", id: "motor-trace-width", label: "Trace width", min: 0.01, help: "Routed copper width for board and DXF. Must be ≥ minimum trace width." },
     { key: "min_trace_mm", id: "motor-min-trace-width", label: "Minimum trace width", min: 0.01, help: "Smallest trace your PCB manufacturer can make." },
-    { key: "min_space_mm", id: "motor-trace-gap", label: "Minimum trace gap", min: 0.01, help: "Smallest allowed clearance between copper traces." },
+    { key: "min_space_mm", id: "motor-trace-gap", label: "Minimum trace gap", min: 0.01, help: "Minimum gap between copper traces." },
   ] as const;
 </script>
 
-<PanelSection title="Traces & board">
+<PanelSection title="Traces">
   <div class="settings-grid">
     {#each sizingFields as field (field.key)}
       <NumberSetting id={field.id} label={field.label} help={field.help} unit="mm" min={field.min} step={0.01}
@@ -40,7 +40,7 @@
       onCommit={(value) => config.min_via_annular_ring_mm = value} />
     <NumberSetting label="Via plating" unit="µm" value={Math.round(config.drive.via_plating_m * 1e6)} min={5} max={100} step={5}
       ariaLabel="Via plating thickness (µm)" helpLabel="About via plating"
-      help="Barrel plating thickness. 25 µm is the IPC class 2 minimum average."
+      help="Barrel plating thickness. 25 µm is the IPC Class 2 minimum average."
       onCommit={(value) => config.drive = { ...config.drive, via_plating_m: value * 1e-6 }} />
   </div>
   <ViaSizingGuide holeMm={config.min_via_drill_mm} ringMm={config.min_via_annular_ring_mm} />

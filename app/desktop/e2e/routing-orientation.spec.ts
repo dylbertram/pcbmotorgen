@@ -49,7 +49,7 @@ for (const width of [1280, 390]) test(`Star generator keeps flip checkboxes visi
   await page.setViewportSize({ width, height: 844 });
   await gotoDesignApp(page); await selectDesignPanel(page, "Routing");
   const panel = page.getByRole("dialog", { name: "Routing", exact: true });
-  await expect(panel.getByRole("button", { name: "Routing source", exact: true })).toContainText("Star (Wye)");
+  await expect(panel.getByRole("button", { name: "Routing source", exact: true })).toContainText("Star (wye)");
   const orientation = panel.getByRole("group", { name: "Routing orientation", exact: true });
   await expect(orientation.getByRole("checkbox")).toHaveCount(3);
   await expect(orientation.getByRole("button")).toHaveCount(0);

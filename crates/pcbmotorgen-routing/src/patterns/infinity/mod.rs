@@ -194,12 +194,12 @@ impl RoutingPattern for InfinityBraidPattern {
         // braid regenerates to match the magnets.
         vec![
             PatternParameter::int("num_strands", "Strands per period", 5.0, 2.0, 99.0)
-                .with_description("Number of parallel braided paths in each period."),
+                .with_description("Parallel braided paths per period."),
             PatternParameter::int("pole_matched", "Star winding polarity", 0.0, 0.0, 1.0)
-                .with_description("Pole-matched star uses compact phase openings and a full electrical cycle between layer pairs so their forces add. It reverses the middle phase belt and assigns B/C labels without moving active copper. Reference preserves legacy terminations. Delta and closed windings are unchanged.")
+                .with_description("Pole-matched star uses compact openings and one electrical cycle between layer pairs so forces add, reversing the middle phase and B/C labels without moving active copper. Reference keeps legacy ends; delta and closed are unchanged.")
                 .with_options(vec![
-                    ParamOption::new(0.0, "Reference terminations"),
-                    ParamOption::new(1.0, "Pole-matched terminations"),
+                    ParamOption::new(0.0, "Reference"),
+                    ParamOption::new(1.0, "Pole-matched"),
                 ]),
             // Saved legacy closed windings explicitly use 0. The source picker
             // hides that choice for new designs, but validation must accept it.

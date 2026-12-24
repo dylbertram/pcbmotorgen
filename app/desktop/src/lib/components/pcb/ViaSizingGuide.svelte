@@ -8,7 +8,11 @@
     barrelMm?: number;
   } = $props();
   let diameterMm = $derived(holeMm + 2 * ringMm);
-  let holeRadius = $derived(diameterMm > 0 ? 34 * Math.max(0, holeMm) / diameterMm : 0);
+  const outerRadius = 28;
+  const centerX = 64;
+  const centerY = 48;
+  let holeRadius = $derived(diameterMm > 0 ? outerRadius * Math.max(0, holeMm) / diameterMm : 0);
+  let ringLabelX = $derived(Math.min(100, Math.max(82, centerX + (holeRadius + outerRadius) / 2)));
   const mm = (value: number) => `${value.toFixed(3)} mm`;
 </script>
 
@@ -16,24 +20,24 @@
   <figcaption>
     <dl class="space-y-2">
       <Stat label="Via diameter" value={mm(diameterMm)} helpLabel="About via diameter"
-        help="Outer copper diameter. The ring surrounds both sides of the drilled hole."
+        help="Outer copper diameter. Includes the ring on both sides of the hole."
         equation={String.raw`D_{\mathrm{via}} = D_{\mathrm{hole}} + 2w_{\mathrm{ring}}`} />
       {#if barrelMm !== undefined}<Stat label="Barrel outer diameter" value={mm(barrelMm)} />{/if}
     </dl>
   </figcaption>
-  <svg viewBox="0 0 140 132" role="img" aria-label="Via viewed from above. The hole is inside a copper ring. Hole size and via diameter span the full circle; ring width is measured on one side.">
-    <circle cx="70" cy="57" r="34" class="copper" />
-    <circle cx="70" cy="57" r={holeRadius} class="hole" />
+  <svg viewBox="0 0 128 108" role="img" aria-label="Via viewed from above. The hole is inside a copper ring. Hole size and via diameter span the full circle; ring width is measured on one side.">
+    <circle cx={centerX} cy={centerY} r={outerRadius} class="copper" />
+    <circle cx={centerX} cy={centerY} r={holeRadius} class="hole" />
     <g class="dimensions" fill="none" stroke-width="1">
-      <path d="M36 94v16m68-16v16M36 104h68m-68-3 3 3-3 3m68-6-3 3 3 3" />
-      <path d="M36 54v6m68-6v6" />
-      <path d="M{70 - holeRadius} 57H{70 + holeRadius}m{-2 * holeRadius} -3v6m{2 * holeRadius} -6v6" />
-      <path d="M{70 + holeRadius} 57V26M104 57V26M{70 + holeRadius} 30H104" />
+      <path d="M36 79v13m56-13v13M36 86h56m-56-3 3 3-3 3m56-6-3 3 3 3" />
+      <path d="M36 45v6m56-6v6" />
+      <path d="M{centerX - holeRadius} {centerY}H{centerX + holeRadius}m{-2 * holeRadius} -3v6m{2 * holeRadius} -6v6" />
+      <path d="M{centerX + holeRadius} {centerY}V19M92 {centerY}V19M{centerX + holeRadius} 23H92" />
     </g>
     <g class="diagram-labels" text-anchor="middle">
-      <text x="70" y="121">Via diameter</text>
-      <text x="70" y="52">Hole</text>
-      <text x="96" y="19">Ring width</text>
+      <text x={centerX} y="103">Via diameter</text>
+      <text x={centerX} y="43">Hole</text>
+      <text x={ringLabelX} y="14">Ring width</text>
     </g>
   </svg>
 </figure>

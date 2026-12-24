@@ -38,7 +38,7 @@ test("CAD import is tied to the active file type and cancel preserves settings",
   await gotoDesignApp(page);
   await selectDesignPanel(page, "Routing");
   await page.getByRole("button", { name: "Routing source", exact: true }).click();
-  await page.getByRole("option", { name: "Load design from file…" }).click();
+  await page.getByRole("option", { name: "Import DXF…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import CAD", exact: true });
   await expect(dialog.getByLabel("Coil type")).toHaveValue("motor");
   await expect(dialog.getByLabel("Coil type")).toBeDisabled();
@@ -47,7 +47,7 @@ test("CAD import is tied to the active file type and cancel preserves settings",
   await traceWidth.fill("0.321");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Routing source", exact: true }).click();
-  await page.getByRole("option", { name: "Load design from file…" }).click();
+  await page.getByRole("option", { name: "Import DXF…" }).click();
   await expect(traceWidth).toHaveValue(originalWidth);
 });
 
@@ -57,7 +57,7 @@ test("routing source retains file loaders after startup setup moves into the edi
   const source = page.getByRole("button", { name: "Routing source", exact: true });
   const original = await source.textContent();
   await source.click();
-  await page.getByRole("option", { name: "+ Load new generator…" }).click();
+  await page.getByRole("option", { name: "+ Add generator…" }).click();
   const generator = page.getByRole("dialog", { name: "Load new generator", exact: true });
   await expect(generator).toBeVisible();
   await generator.getByRole("button", { name: "How to write a plugin?" }).click();

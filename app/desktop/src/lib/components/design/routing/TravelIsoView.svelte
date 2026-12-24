@@ -36,11 +36,11 @@
   // (the braid adds whole periods, so it can be longer than requested).
   // ====================================================================
   const ISO_W = 360;
-  const ISO_H = 152;
+  const ISO_H = 124;
   const AXIS_GUTTER = 40;
-  const SCENE_TOP = 18; // room for the "Magnets" label
+  const SCENE_TOP = 16; // room for the "Magnets" label
   const SCENE_W = ISO_W - AXIS_GUTTER - 12;
-  const SCENE_H = ISO_H - SCENE_TOP - 34;
+  const SCENE_H = ISO_H - SCENE_TOP - 28;
 
   let boardLengthMm = $derived(
     measuredTrace?.traceLengthMm ?? config.trace_total_length_mm,
@@ -118,17 +118,17 @@
   const magnetFaces = $derived(isoVisibleFaces(isoMagnetBox.corners));
 
   // Dimension line under the board's front-bottom edge: ties the printed
-  // "routed traces" number to the drawn span (measured when a payload exists).
+  // "board length" number to the drawn span (measured when a payload exists).
   let isoDim = $derived.by(() => {
     const [x1, y1] = isoStatorBox.corners[3];
     const [x2, y2] = isoStatorBox.corners[2];
     const sourceY = Math.max(y1, y2);
-    return { x1, x2, sourceY, y: sourceY + 12 };
+    return { x1, x2, sourceY, y: sourceY + 9 };
   });
 </script>
 
 <div class="min-w-0">
-  <svg viewBox="0 0 {ISO_W} {ISO_H}" class="h-36 w-full"
+  <svg viewBox="0 0 {ISO_W} {ISO_H}" class="h-[7.75rem] w-full"
        role="img" aria-label="Three-quarter isometric view of the assembly">
     <g data-assembly>
       <g data-solid="board" stroke="rgb(var(--slate-400))" stroke-width="0.8" stroke-linejoin="round">
@@ -145,7 +145,7 @@
       </g>
       <text x={(isoMagnetBox.corners[4][0] + isoMagnetBox.corners[5][0]) / 2}
             y={isoMagnetBox.corners[4][1] - 6} text-anchor="middle"
-            class="fill-slate-300" style="font-size:11px">Magnets</text>
+            class="fill-slate-300" style="font-size:11.5px">Magnets</text>
     </g>
 
     <!-- Dimension line: routed-trace span (measured from the payload) -->
@@ -153,22 +153,22 @@
       <line x1={isoDim.x1} y1={isoDim.sourceY + 2} x2={isoDim.x1} y2={isoDim.y + 3} />
       <line x1={isoDim.x2} y1={isoDim.sourceY + 2} x2={isoDim.x2} y2={isoDim.y + 3} />
       <line x1={isoDim.x1} y1={isoDim.y} x2={isoDim.x2} y2={isoDim.y} />
-      <text x={(isoDim.x1 + isoDim.x2) / 2} y={isoDim.y + 13} text-anchor="middle"
-            class="fill-slate-300" stroke="none" style="font-size:11px"
-            >Routed traces {boardLengthMm.toFixed(1)} mm</text>
+      <text x={(isoDim.x1 + isoDim.x2) / 2} y={isoDim.y + 12} text-anchor="middle"
+            class="fill-slate-300" stroke="none" style="font-size:11.5px"
+            >Board length {boardLengthMm.toFixed(1)} mm</text>
     </g>
 
     <!-- Axis legend (bottom-left corner) -->
-    <g style="font-size:11px" stroke-linecap="round">
+    <g style="font-size:11.5px" stroke-linecap="round">
       <!-- X axis: right (red) -->
-      <line x1="20" y1={ISO_H - 22} x2="38" y2={ISO_H - 22} stroke="#ef4444" stroke-width="1.4" />
-      <text x="40" y={ISO_H - 19} class="fill-red-300">X</text>
+      <line x1="20" y1={ISO_H - 18} x2="38" y2={ISO_H - 18} stroke="#ef4444" stroke-width="1.4" />
+      <text x="40" y={ISO_H - 15} class="fill-red-300">X</text>
       <!-- Y axis: diagonal down-right (green) -->
-      <line x1="20" y1={ISO_H - 22} x2="33" y2={ISO_H - 14} stroke="#22c55e" stroke-width="1.4" />
-      <text x="34" y={ISO_H - 10} class="fill-green-300">Y</text>
+      <line x1="20" y1={ISO_H - 18} x2="33" y2={ISO_H - 10} stroke="#22c55e" stroke-width="1.4" />
+      <text x="34" y={ISO_H - 6} class="fill-green-300">Y</text>
       <!-- Z axis: up (blue) -->
-      <line x1="20" y1={ISO_H - 22} x2="20" y2={ISO_H - 40} stroke="#3b82f6" stroke-width="1.4" />
-      <text x="23" y={ISO_H - 40} class="fill-blue-300">Z</text>
+      <line x1="20" y1={ISO_H - 18} x2="20" y2={ISO_H - 36} stroke="#3b82f6" stroke-width="1.4" />
+      <text x="23" y={ISO_H - 36} class="fill-blue-300">Z</text>
     </g>
   </svg>
 </div>

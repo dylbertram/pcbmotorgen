@@ -44,7 +44,7 @@ test("CAD import shares the same via sizing guide and help", async ({ page }) =>
   await gotoDesignApp(page);
   await selectDesignPanel(page, "Routing");
   await page.getByRole("button", { name: "Routing source", exact: true }).click();
-  await page.getByRole("option", { name: "Load design from file…" }).click();
+  await page.getByRole("option", { name: "Import DXF…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import CAD" });
   await dialog.getByText("Via sizes", { exact: true }).click();
   await dialog.getByRole("textbox", { name: "Via hole size (mm)", exact: true }).fill("0.2");

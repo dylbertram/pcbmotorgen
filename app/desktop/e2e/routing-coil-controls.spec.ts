@@ -34,7 +34,7 @@ test("source variants own the winding connection and preserve routing settings",
   await expect(polarity).toHaveValue("1");
   await expect(strands).toHaveValue("5");
   await page.getByRole("button", { name: "Set coil terminals", exact: true }).click();
-  await expect(panel.getByLabel("Generator winding connection")).toHaveText("Star (Wye)");
+  await expect(panel.getByLabel("Generator winding connection")).toHaveText("Star (wye)");
 });
 
 for (const mobile of [false, true]) {
@@ -56,7 +56,7 @@ for (const mobile of [false, true]) {
     await expect(panel.getByRole("button", { name: "Apply terminals", exact: true })).toBeEnabled();
     await expect(panel).toContainText("Automatic ends found for A");
     await expect(position).toHaveAttribute("aria-pressed", "true");
-    await expect(panel.getByLabel("Generator winding connection")).toHaveText("Star (Wye)");
+    await expect(panel.getByLabel("Generator winding connection")).toHaveText("Star (wye)");
     await layers.click();
     const slider = page.getByRole("slider", { name: "Preview layer", exact: true });
     await slider.fill("2");
@@ -134,7 +134,7 @@ test("failed automatic inference leaves generated copper live and offers manual 
   await panel.getByRole("button", { name: "Auto-select ends", exact: true }).click();
   await expect(panel.getByRole("alert")).toContainText("Select them manually");
   await expect(panel.getByRole("button", { name: "Apply terminals", exact: true })).toBeDisabled();
-  await expect(panel.getByLabel("Generator winding connection")).toHaveText("Star (Wye)");
+  await expect(panel.getByLabel("Generator winding connection")).toHaveText("Star (wye)");
   await expect(panel.getByRole("button", { name: "Select driver end for coil A", exact: true })).toBeEnabled();
 });
 
@@ -146,8 +146,8 @@ test("a generator with a fixed end type has a read-only connection", async ({ pa
       export async function routingPatternParameters() { return []; }`,
   }));
   await gotoDesignApp(page);
-  await expect(page.getByRole("button", { name: "Routing source", exact: true })).toHaveText("Fixed braid - Star (Wye)");
+  await expect(page.getByRole("button", { name: "Routing source", exact: true })).toHaveText("Fixed braid - Star (wye)");
   await page.getByRole("button", { name: "Set coil terminals", exact: true }).click();
-  await expect(page.getByLabel("Generator winding connection")).toHaveText("Star (Wye)");
+  await expect(page.getByLabel("Generator winding connection")).toHaveText("Star (wye)");
   await expect(page.getByRole("combobox", { name: "Winding connection", exact: true })).toHaveCount(0);
 });

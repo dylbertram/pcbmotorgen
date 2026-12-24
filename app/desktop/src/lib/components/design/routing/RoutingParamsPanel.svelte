@@ -13,8 +13,18 @@
   }
 
   function helpFor(def: RoutingParamDef): string | undefined {
-    const range = def.min === undefined && def.max === undefined ? "" :
-      `Range: ${def.min ?? "unbounded"} to ${def.max ?? "unbounded"}${def.multiple_of ? `, multiples of ${def.multiple_of}` : ""}.`;
+    const bounds = def.min !== undefined && def.max !== undefined
+      ? `${def.min}\u2013${def.max}`
+      : def.min !== undefined
+        ? `\u2265 ${def.min}`
+        : def.max !== undefined
+          ? `\u2264 ${def.max}`
+          : "";
+    const range = bounds
+      ? `Range: ${bounds}${def.multiple_of ? `, multiples of ${def.multiple_of}` : ""}.`
+      : def.multiple_of
+        ? `Multiples of ${def.multiple_of}.`
+        : "";
     return [def.description, range].filter(Boolean).join(" ") || undefined;
   }
 </script>

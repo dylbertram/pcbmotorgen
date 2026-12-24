@@ -63,14 +63,16 @@ describe("validateDesign", () => {
   });
 
   it("derives k from the magnet width and rejects it outside [0.50, 1.00]", () => {
-    // 6 mm pole pitch (12 mm electrical pitch): 2 mm / 6 mm = k ≈ 0.33 → error.
-    expect(ids(validConfig({ magnet_width_mm: 2 }))).toContain("magnet-fill");
+    // 6 mm pole pitch (12 mm electrical pitch): 2 mm / 6 mm = k ≈ 0.33 → error with valid mm range.
+    const low = validateDesign(validConfig({ magnet_width_mm: 2 })).find((f) => f.id === "magnet-fill");
+    expect(low?.message).toContain("0.33");
+    expect(low?.message).toContain("3.00–6.00 mm");
     // 7 mm / 6 mm = k ≈ 1.17 → error.
     expect(ids(validConfig({ magnet_width_mm: 7 }))).toContain("magnet-fill");
-    // Degenerate pitch makes k undefined → error.
-    expect(
-      ids(validConfig({ electrical_pitch_mm: 0, magnet_width_mm: 4.5 })),
-    ).toContain("magnet-fill");
+    // Degenerate pitch makes k undefined → error without NaN.
+    const degenerate = validateDesign(validConfig({ electrical_pitch_mm: 0, magnet_width_mm: 4.5 })).find((f) => f.id === "magnet-fill");
+    expect(degenerate?.level).toBe("error");
+    expect(degenerate?.message).not.toContain("NaN");
     // 3–6 mm at the 6 mm pole pitch is the allowed band.
     expect(ids(validConfig({ magnet_width_mm: 3 }))).not.toContain("magnet-fill");
     expect(ids(validConfig({ magnet_width_mm: 6 }))).not.toContain("magnet-fill");
@@ -88,9 +90,9 @@ describe("validateDesign", () => {
     const config = validConfig({ magnet_width_mm: 5, electrical_pitch_mm: 9 });
     const finding = validateDesign(config).find(f => f.id === "magnet-fill");
     expect(finding?.level).toBe("error");
-    expect(finding?.message).toContain("Magnet X length (5.00 mm) is too big for the 4.50 mm pole pitch");
-    expect(finding?.message).toContain("Reduce the magnet X length to 4.50 mm or less");
-    expect(finding?.message).toContain("increase electrical pitch to 10.00 mm or more");
+    expect(finding?.message).toContain("Magnet X length (5.00 mm) exceeds the 4.50 mm pole pitch");
+    expect(finding?.message).toContain("Set magnet X length ≤ 4.50 mm");
+    expect(finding?.message).toContain("electrical pitch ≥ 10.00 mm");
     expect(config.electrical_pitch_mm).toBe(9);
     expect(config.magnet_width_mm).toBe(5);
     expect(hasErrors(validateDesign(config))).toBe(true);

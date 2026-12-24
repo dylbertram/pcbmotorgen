@@ -1,7 +1,7 @@
 import type { GeneratorEndType, RoutingPatternInfo, WindingConnection } from "../types/routing";
 
 export function windingConnectionLabel(connection: WindingConnection): string {
-  return connection === "star" ? "Star (Wye)" : connection === "delta" ? "Delta" : "Closed (legacy)";
+  return connection === "star" ? "Star (wye)" : connection === "delta" ? "Delta" : "Closed (legacy)";
 }
 
 export function generatorConnection(metadata: GeneratorEndType | null | undefined, params: Record<string, number>): WindingConnection | null {

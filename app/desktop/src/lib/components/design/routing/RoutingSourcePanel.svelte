@@ -21,10 +21,10 @@
   let modalOpen = $state(false);
   const sources = $derived(routingSources(config.routing_patterns, config.routing_pattern, config.routing_params));
   const patternItems = $derived([
-    ...(cadGeometryActive ? [{ value: IMPORTED, label: cadSourceFileName?.trim() || "Imported DXF design" }] : []),
+    ...(cadGeometryActive ? [{ value: IMPORTED, label: cadSourceFileName?.trim() || "Imported DXF" }] : []),
     ...sources.map(({ value, label }) => ({ value, label })),
-    { value: LOAD, label: "+ Load new generator…", action: true },
-    { value: FILE, label: "Load design from file…", action: true },
+    { value: LOAD, label: "+ Add generator…", action: true },
+    { value: FILE, label: "Import DXF…", action: true },
   ]);
   const layerItems = $derived(config.layerOptions.map(n => ({ value: String(n), label: String(n) })));
 
@@ -62,12 +62,8 @@
     <SelectMenu id="routing-pattern" label="Routing source" items={patternItems} value={selectedPattern()} onChange={selectPattern} />
   </Field>
   {#if !cadGeometryActive}
-    <Field label="Copper layers" for="num-layers">
-      {#snippet labelExtra()}
-        {#if Object.values(config.patternLayerRange).some(value => value !== null)}
-          <span class="text-[11px] text-slate-400" role="note">{formatLayerRange(config.patternLayerRange)}</span>
-        {/if}
-      {/snippet}
+    <Field label="Copper layers" for="num-layers"
+      note={Object.values(config.patternLayerRange).some(value => value !== null) ? formatLayerRange(config.patternLayerRange) : undefined}>
       <SelectMenu id="num-layers" label="Copper layer count" items={layerItems} value={String(config.num_layers)}
         disabled={layerItems.length <= 1} onChange={value => {
           if (config.layerOptions.includes(Number(value))) config.num_layers = Number(value);

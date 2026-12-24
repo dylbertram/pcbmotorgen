@@ -3,7 +3,8 @@
   import HelpTag from "./HelpTag.svelte";
 
   /** A titled group of settings. Every group after the first gets a rule above. */
-  let { title, ariaLabel, help, actions, level = 3, children }: {
+  let { id, title, ariaLabel, help, actions, level = 3, children }: {
+    id?: string;
     title: string;
     ariaLabel?: string;
     help?: string;
@@ -15,7 +16,7 @@
   const headingId = $props.id();
 </script>
 
-<section aria-label={ariaLabel} aria-labelledby={ariaLabel ? undefined : headingId}
+<section {id} aria-label={ariaLabel} aria-labelledby={ariaLabel ? undefined : headingId}
   class="min-w-0 space-y-2 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-slate-700 [&:not(:first-child)]:pt-3">
   <div class="flex min-h-5 items-center justify-between gap-2">
     <div class="flex min-w-0 items-center">

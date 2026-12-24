@@ -73,13 +73,13 @@ test.describe("Design constraints restructure", () => {
     const driver = designConstraintsPanel(page);
     await expect(driver).toBeVisible();
     const width = numberField(page, "Active trace width (mm)");
-    const automatic = driver.getByRole("button", { name: "Use automatic width" });
+    const automatic = driver.getByRole("button", { name: "Reset to auto" });
     await expect(width).toHaveValue("15");
-    await expect(driver.getByText("Automatic: 1.5 × magnet width")).toBeVisible();
+    await expect(driver.getByText("Auto: 1.5× magnet width")).toBeVisible();
     await expect(automatic).toHaveCount(0);
     await width.fill("22");
     await width.blur();
-    await expect(driver.getByText("Set by you")).toBeVisible();
+    await expect(driver.getByText("Custom")).toBeVisible();
     await automatic.click();
     await expect(width).toHaveValue("15");
     await expect(automatic).toHaveCount(0);

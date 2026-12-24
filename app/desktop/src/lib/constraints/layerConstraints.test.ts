@@ -105,21 +105,21 @@ describe("formatLayerRange", () => {
   it("describes a full range", () => {
     expect(
       formatLayerRange({ min_layers: 2, max_layers: 12, layers_multiple_of: 2 }),
-    ).toBe("pattern supports 2\u201312 layers, even");
+    ).toBe("2\u201312 layers, even");
   });
 
   it("describes one-sided ranges and multiples", () => {
     expect(
       formatLayerRange({ min_layers: 4, max_layers: null, layers_multiple_of: 4 }),
-    ).toBe("pattern supports \u2265 4 layers, multiples of 4");
+    ).toBe("\u2265 4 layers, multiples of 4");
     expect(
       formatLayerRange({ min_layers: null, max_layers: 8, layers_multiple_of: null }),
-    ).toBe("pattern supports \u2264 8 layers");
+    ).toBe("\u2264 8 layers");
   });
 
   it("reports unconstrained patterns", () => {
     expect(
       formatLayerRange({ min_layers: null, max_layers: null, layers_multiple_of: null }),
-    ).toBe("pattern: no layer constraints");
+    ).toBe("Any even layer count");
   });
 });

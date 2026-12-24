@@ -141,7 +141,7 @@ test("edits survive panel and result view changes", async ({ page }) => {
   await count.fill("10");
   await count.press("Enter");
   await left.getByRole("button", { name: "Routing", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Routing source", exact: true })).toHaveText("Infinity Braid - Star (Wye)");
+  await expect(page.getByRole("button", { name: "Routing source", exact: true })).toHaveText("Infinity Braid - Star (wye)");
   await page.getByRole("button", { name: "Driver settings", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Routing", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open driver calculator", exact: true }).first()).toBeVisible();

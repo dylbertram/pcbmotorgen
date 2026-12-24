@@ -12,7 +12,7 @@ describe("generator-driven routing sources", () => {
   it("offers star and delta without changing persisted IDs or parameters", () => {
     const params = { connection: 2, num_strands: 5 };
     const sources = routingSources([braid], braid.id, params);
-    expect(sources.map((source) => source.label)).toEqual(["Infinity Braid - Star (Wye)", "Infinity Braid - Delta"]);
+    expect(sources.map((source) => source.label)).toEqual(["Infinity Braid - Star (wye)", "Infinity Braid - Delta"]);
     expect(sources.map((source) => source.patternId)).toEqual([braid.id, braid.id]);
     expect(sources[1].parameter).toEqual({ key: "connection", value: 1 });
     expect(params).toEqual({ connection: 2, num_strands: 5 });

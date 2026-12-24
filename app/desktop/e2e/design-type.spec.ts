@@ -183,8 +183,8 @@ test("routing source offers file import last and cancellation keeps the generato
   const source = page.getByRole("button", { name: "Routing source", exact: true });
   const originalSource = await source.textContent();
   await source.click();
-  await expect(page.getByRole("option").last()).toHaveText("Load design from file…");
-  await page.getByRole("option", { name: "Load design from file…" }).click();
+  await expect(page.getByRole("option").last()).toHaveText("Import DXF…");
+  await page.getByRole("option", { name: "Import DXF…" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(source).toHaveText(originalSource!);

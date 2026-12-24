@@ -10,6 +10,8 @@
   import RoutingSourcePanel from "./routing/RoutingSourcePanel.svelte";
   import TracesBoardPanel from "./routing/TracesBoardPanel.svelte";
   import RoutingOrientationPanel from "./routing/RoutingOrientationPanel.svelte";
+  import ValidationWarning from "./routing/ValidationWarning.svelte";
+  import Notice from "../ui/Notice.svelte";
   import ScrollArea from "../ui/ScrollArea.svelte";
   import type { DesignPanelId } from "../../preview/previewPanels";
 
@@ -42,60 +44,63 @@
   } = $props();
 </script>
 
-<ScrollArea
-  id="design-settings-scroll"
-  class="h-full"
-  viewportClass="p-3"
-  aria-label={`${section} settings`}
->
-  <div class="design-settings space-y-3">
-    {#if section === "stackup"}
+<div class="flex h-full min-h-0 flex-col">
+  {#if section === "routing"}
+    <ValidationWarning {config} {cadGeometry} pinned />
+  {/if}
+  <ScrollArea
+    id="design-settings-scroll"
+    class="min-h-0 flex-1"
+    viewportClass="p-3"
+    aria-label={`${section} settings`}
+  >
+    <div class="design-settings space-y-3">
+      {#if section === "stackup"}
 
-      <BackplanePanel {config} {backplaneAnalysis} {driveBackplane} onShowResults={onShowBackplaneResults} />
-    {:else if section === "routing"}
+        <BackplanePanel {config} {backplaneAnalysis} {driveBackplane} onShowResults={onShowBackplaneResults} />
+      {:else if section === "routing"}
 
-      <section id="topology-board-heading" class="space-y-3" aria-label="Routing">
-        <RoutingSourcePanel {config} cadGeometryActive={cadGeometry !== null} cadSourceFileName={cadGeometry?.source_file_name} {onImportCad} {onUseGenerated} />
-        {#if cadGeometry}
-          <div
-            class="text-xs text-slate-300"
-            role="group"
-            aria-label="Imported CAD pattern"
-          >
-            <p class="text-sky-300">Imported paths are active. Choose a generator to replace them.</p>
-            <dl class="mt-2 grid grid-cols-3 gap-2">
-              <div>
-                <dt>Copper layers</dt>
-                <dd class="font-mono text-xs text-slate-200">{cadGeometry.layer_z_mm.length}</dd>
-              </div>
-              <div>
-                <dt>Trace elements</dt>
-                <dd class="font-mono text-xs text-slate-200">
-                  {cadGeometry.routing.segments.length + cadGeometry.routing.curves.length + (cadGeometry.routing.splines?.length ?? 0)}
-                </dd>
-              </div>
-              <div>
-                <dt>Vias</dt>
-                <dd class="font-mono text-xs text-slate-200">{cadGeometry.routing.vias.length}</dd>
-              </div>
-            </dl>
-          </div>
-        {/if}
-        <RoutingOrientationPanel {config} geometry={cadGeometry} {onGeometryChange} />
-        <DesignConstraints {config} {motion} {measuredTrace} {routingDimensions} {cadGeometry} />
-        <TracesBoardPanel {config} traceWidthMm={cadGeometry?.trace_width_mm}
-          onTraceWidthChange={cadGeometry && onGeometryChange ? (width) => {
-            if (cadGeometry) onGeometryChange?.({ ...cadGeometry, trace_width_mm: width });
-           } : undefined} />
-      </section>
+        <section id="topology-board-heading" class="space-y-3" aria-label="Routing">
+          <RoutingSourcePanel {config} cadGeometryActive={cadGeometry !== null} cadSourceFileName={cadGeometry?.source_file_name} {onImportCad} {onUseGenerated} />
+          {#if cadGeometry}
+            <div role="group" aria-label="Imported CAD pattern">
+              <Notice level="info" live={false}>
+                <p>Using imported DXF. Choose a generator above to switch back.</p>
+                <dl class="mt-1.5 grid grid-cols-3 gap-2">
+                  <div>
+                    <dt class="text-[11px] text-slate-400">Copper layers</dt>
+                    <dd class="font-mono text-xs tabular-nums text-slate-100">{cadGeometry.layer_z_mm.length}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-[11px] text-slate-400">Trace elements</dt>
+                    <dd class="font-mono text-xs tabular-nums text-slate-100">
+                      {cadGeometry.routing.segments.length + cadGeometry.routing.curves.length + (cadGeometry.routing.splines?.length ?? 0)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-[11px] text-slate-400">Vias</dt>
+                    <dd class="font-mono text-xs tabular-nums text-slate-100">{cadGeometry.routing.vias.length}</dd>
+                  </div>
+                </dl>
+              </Notice>
+            </div>
+          {/if}
+          <RoutingOrientationPanel {config} geometry={cadGeometry} {onGeometryChange} />
+          <DesignConstraints {config} {motion} {measuredTrace} {routingDimensions} />
+          <TracesBoardPanel {config} traceWidthMm={cadGeometry?.trace_width_mm}
+            onTraceWidthChange={cadGeometry && onGeometryChange ? (width) => {
+              if (cadGeometry) onGeometryChange?.({ ...cadGeometry, trace_width_mm: width });
+             } : undefined} />
+        </section>
 
-    {:else if section === "magnets"}
-      <MagnetsPanel {config} />
-    {:else if section === "drive"}
-      <DrivePanel {config} />
-    {/if}
-  </div>
-</ScrollArea>
+      {:else if section === "magnets"}
+        <MagnetsPanel {config} />
+      {:else if section === "drive"}
+        <DrivePanel {config} />
+      {/if}
+    </div>
+  </ScrollArea>
+</div>
 
 <style>
   .design-settings { container-type: inline-size; }

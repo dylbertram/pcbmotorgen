@@ -12,7 +12,7 @@ describe("routing source connection metadata", () => {
     expect(store.pole_pitch_mm).toBe(4.5);
     expect(store.magnet_width_mm).toBe(5);
     expect(store.toIpc().magnet_pitch_m).toBe(0.0045);
-    expect(validateDesign(store).find(f => f.id === "magnet-fill")?.message).toContain("too big");
+    expect(validateDesign(store).find(f => f.id === "magnet-fill")?.message).toContain("exceeds the 4.50 mm pole pitch");
     store.electrical_pitch_mm = 10;
     expect(validateDesign(store).find(f => f.id === "magnet-fill")).toBeUndefined();
     expect(store.magnet_width_mm).toBe(5);

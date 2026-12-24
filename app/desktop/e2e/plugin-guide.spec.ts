@@ -25,8 +25,8 @@ import { gotoDesignApp, selectDesignPanel } from "./helpers";
  */
 
 const PATTERN_TRIGGER = "#routing-pattern";
-const MOCK_PATTERN_LABEL = "Infinity Braid - Star (Wye)";
-const SENTINEL_LABEL = "+ Load new generator…";
+const MOCK_PATTERN_LABEL = "Infinity Braid - Star (wye)";
+const SENTINEL_LABEL = "+ Add generator…";
 const UPLOAD_DIALOG = 'role=dialog[name="Load new generator"]';
 const HELP_BUTTON = "button[aria-haspopup='dialog']:has-text('How to write a plugin?')";
 const GUIDE_DIALOG = 'role=dialog[name="How to write a routing plugin"]';

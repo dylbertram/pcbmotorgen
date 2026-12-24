@@ -60,9 +60,9 @@ export function validateDesign(config: DesignConfigInput): Finding[] {
       id: "travel-negative",
       level: "error",
       message:
-        `Desired center-to-center travel must be positive ` +
-        `(the mover array spans ${config.mover_span_mm.toFixed(1)} mm). ` +
-        `Current travel = ${Number.isFinite(travel) ? travel.toFixed(1) : "invalid"} mm.`,
+        `Travel must be greater than 0 mm ` +
+        `(currently ${Number.isFinite(travel) ? `${travel.toFixed(1)} mm` : "invalid"}; ` +
+        `mover span is ${config.mover_span_mm.toFixed(1)} mm).`,
     });
   }
 
@@ -70,14 +70,14 @@ export function validateDesign(config: DesignConfigInput): Finding[] {
     next.push({
       id: "magnet-count",
       level: "error",
-      message: `Magnet count must be an integer ≥ 2 (got ${config.magnet_count}).`,
+      message: `Magnet count must be an integer ≥ 2 (currently ${config.magnet_count}).`,
     });
   }
   if (config.magnet_count > MAX_MAGNET_COUNT) {
     next.push({ id: "magnet-count-limit", level: "error", message: `Coreless screening supports at most ${MAX_MAGNET_COUNT} magnets.` });
   }
   if (!Number.isInteger(config.max_layers) || config.max_layers < 2 || config.max_layers % 2 !== 0 || config.max_layers > MAX_PCB_LAYERS || config.num_layers > MAX_PCB_LAYERS) {
-    next.push({ id: "pcb-layer-limit", level: "error", message: `PCB layer counts must be even and between 2 and ${MAX_PCB_LAYERS}. Saved geometry has not been changed.` });
+    next.push({ id: "pcb-layer-limit", level: "error", message: `PCB layers must be even, 2–${MAX_PCB_LAYERS}. Saved geometry is unchanged.` });
   }
 
   if (
@@ -87,7 +87,7 @@ export function validateDesign(config: DesignConfigInput): Finding[] {
     next.push({
       id: "electrical-pitch",
       level: "error",
-      message: `Electrical pitch (P_e) must be positive (got ${config.electrical_pitch_mm}).`,
+      message: `Electrical pitch must be greater than 0 mm (currently ${config.electrical_pitch_mm}).`,
     });
   }
 
@@ -100,25 +100,26 @@ export function validateDesign(config: DesignConfigInput): Finding[] {
       id: "magnet-fill",
       level: "error",
       message:
-        `Magnet X length (${config.magnet_width_mm.toFixed(2)} mm) is too big for the ${polePitchMm.toFixed(2)} mm pole pitch. ` +
-        `Reduce the magnet X length to ${polePitchMm.toFixed(2)} mm or less, or increase electrical pitch to ${(2 * config.magnet_width_mm).toFixed(2)} mm or more.`,
+        `Magnet X length (${config.magnet_width_mm.toFixed(2)} mm) exceeds the ${polePitchMm.toFixed(2)} mm pole pitch. ` +
+        `Set magnet X length ≤ ${polePitchMm.toFixed(2)} mm or electrical pitch ≥ ${(2 * config.magnet_width_mm).toFixed(2)} mm.`,
     });
   } else if (!Number.isFinite(k) || k < 0.5) {
     next.push({
       id: "magnet-fill",
       level: "error",
-      message:
-        `Magnet X Length (${config.magnet_width_mm.toFixed(2)} mm vs ${(polePitchMm > 0 ? polePitchMm : Number.NaN).toFixed(2)} mm pole pitch) gives a fill factor outside [0.50, 1.00] ` +
-        `(k = ${Number.isFinite(k) ? k.toFixed(2) : "invalid"}).`,
+      message: polePitchMm > 0
+        ? `Magnet X length (${config.magnet_width_mm.toFixed(2)} mm) gives fill factor ${Number.isFinite(k) ? k.toFixed(2) : "invalid"} ` +
+          `for a ${polePitchMm.toFixed(2)} mm pole pitch; must be 0.50–1.00 (${(0.5 * polePitchMm).toFixed(2)}–${polePitchMm.toFixed(2)} mm).`
+        : `Magnet X length (${config.magnet_width_mm.toFixed(2)} mm) requires a positive electrical pitch for a valid 0.50–1.00 fill factor.`,
     });
   } else if (k > 0.85) {
     next.push({
       id: "magnet-fill-leakage",
       level: "warning",
       message:
-        `Fill factor ${k.toFixed(2)} exceeds 0.85 — flux can leak between adjacent ` +
-        "magnets instead of passing through the coil plane. End-to-end magnets (k = 1.00) are " +
-        "allowed but expect higher spatial harmonics.",
+        `Fill factor ${k.toFixed(2)} is above 0.85; flux can leak between adjacent ` +
+        "magnets instead of through the coils. End-to-end magnets (k = 1.00) work, " +
+        "with higher spatial harmonics.",
     });
   }
 
@@ -127,9 +128,9 @@ export function validateDesign(config: DesignConfigInput): Finding[] {
       id: "magnet-cross-width",
       level: "warning",
       message:
-        `Magnet Y Width (across the stator) (${config.magnet_cross_width_mm.toFixed(1)} mm) ` +
-        `exceeds the active trace width (${config.active_area_width_mm.toFixed(1)} mm). ` +
-        "The force-producing area will not be fully coupled.",
+        `Magnet Y width (${config.magnet_cross_width_mm.toFixed(1)} mm) ` +
+        `exceeds active trace width (${config.active_area_width_mm.toFixed(1)} mm); ` +
+        "magnets will not fully couple with the copper.",
     });
   }
 
@@ -137,15 +138,14 @@ export function validateDesign(config: DesignConfigInput): Finding[] {
     next.push({
       id: "layer-count",
       level: "error",
-      message: `Layer count must be an even number ≥ 2 (got ${config.num_layers}).`,
+      message: `Copper layers must be even and ≥ 2 (currently ${config.num_layers}).`,
     });
   } else if (config.num_layers > config.max_layers) {
     next.push({
       id: "layer-limit",
       level: "error",
       message:
-        `Layer count (${config.num_layers}) exceeds the configured maximum ` +
-        `of ${config.max_layers}.`,
+        `Copper layers (${config.num_layers}) exceed the maximum (${config.max_layers}).`,
     });
   }
 
@@ -153,7 +153,7 @@ export function validateDesign(config: DesignConfigInput): Finding[] {
     next.push({
       id: "infinity-layer-requirement",
       level: "error",
-      message: "Infinity Braid requires at least two copper layers.",
+      message: "Infinity Braid requires at least 2 copper layers.",
     });
   }
 
@@ -164,9 +164,8 @@ export function validateDesign(config: DesignConfigInput): Finding[] {
       id: "strand-clearance",
       level: "warning",
       message:
-        `The active width gives each strand ${strandHeight.toFixed(2)} mm, ` +
-        `but trace plus clearance requires ${minimumStrandHeight.toFixed(2)} mm. ` +
-        "Reduce strands or increase active width.",
+        `Each strand has ${strandHeight.toFixed(2)} mm, below the ${minimumStrandHeight.toFixed(2)} mm ` +
+        "needed for trace width plus gap. Reduce strands or increase active trace width.",
     });
   }
 
@@ -174,9 +173,9 @@ export function validateDesign(config: DesignConfigInput): Finding[] {
     next.push({
       id: "trace-width",
       level: "error",
-      message:
-        `Trace width must be positive and at least the minimum trace width ` +
-        `(${config.min_trace_mm} mm); got ${config.trace_width_mm} mm.`,
+      message: !(config.trace_width_mm > 0)
+        ? `Trace width (${config.trace_width_mm} mm) must be positive and at least the minimum trace width (${config.min_trace_mm} mm).`
+        : `Trace width (${config.trace_width_mm} mm) must be at least the minimum trace width (${config.min_trace_mm} mm).`,
     });
   }
 
@@ -228,8 +227,8 @@ export function importedCopperOffset(
   return {
     id: "imported-copper-offset",
     level: "warning",
-    message: `The imported copper is centred ${offset.toFixed(1)} mm away from the magnets, which lowers thrust. ` +
-      `Move its centre to Y = ${magnetCentre.toFixed(1)} mm${copperCentre > 0 ? `, or set the active trace width to ${(2 * copperCentre).toFixed(1)} mm` : ""}.`,
+    message: `Imported copper is centered ${offset.toFixed(1)} mm off the magnets, reducing thrust. ` +
+      `Center it at Y = ${magnetCentre.toFixed(1)} mm${copperCentre > 0 ? `, or set active trace width to ${(2 * copperCentre).toFixed(1)} mm` : ""}.`,
   };
 }
 

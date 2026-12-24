@@ -87,6 +87,6 @@ export function formatLayerRange(range: PatternLayerRange): string {
     parts.push("even");
   }
   return parts.length > 0
-    ? `pattern supports ${parts.join(", ")}`
-    : "pattern: no layer constraints";
+    ? parts.join(", ")
+    : "Any even layer count";
 }
