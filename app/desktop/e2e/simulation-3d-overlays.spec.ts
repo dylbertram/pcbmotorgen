@@ -536,7 +536,7 @@ for (const source of ["pm", "coils", "coils-and-pm"] as const) {
   });
 }
 
-test("opening a simulation tab switches to 3D with B fields visible and respects later manual view choices", async ({ page }) => {
+test("opening a simulation tab switches to 3D with B fields visible and respects later manual view and overlay choices", async ({ page }) => {
   await gotoDesignApp(page);
   await nativeFixture(page);
   const workspace = page.getByRole("region", { name: "Coil design workspace", exact: true });
@@ -545,6 +545,17 @@ test("opening a simulation tab switches to 3D with B fields visible and respects
   const viewer = workspace.getByTestId("coil-iso");
   await expect(viewer).toBeVisible();
   await expect(viewer).toHaveAttribute("data-field-samples", SAMPLED);
+  await page.getByRole("toolbar", { name: "Preview side tools", exact: true }).getByRole("button", { name: "Field and loss settings", exact: true }).click();
+  const overlaySelect = page.getByRole("combobox", { name: "3D simulation overlay", exact: true });
+  await overlaySelect.selectOption("off");
+  await expect(overlaySelect).toHaveValue("off");
+  await expect(viewer).toHaveAttribute("data-field-samples", "0");
+  await page.getByRole("tab", { name: "Advanced", exact: true }).click();
+  await expect(overlaySelect).toHaveValue("off");
+  await expect(viewer).toHaveAttribute("data-field-samples", "0");
+  await page.getByRole("tab", { name: "Move & power", exact: true }).click();
+  await expect(overlaySelect).toHaveValue("off");
+  await expect(viewer).toHaveAttribute("data-field-samples", "0");
   await workspace.getByRole("button", { name: "Top-down", exact: true }).click();
   await expect(viewer).toHaveCount(0);
   await page.getByRole("tab", { name: "Advanced", exact: true }).click();

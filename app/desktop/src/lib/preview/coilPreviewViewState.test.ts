@@ -57,17 +57,26 @@ describe("nested coil/layer visibility", () => {
     expect(view.isCoilLayerVisible("A:1", 0)).toBe(true);
   });
 
-  it("switches to 3D with fields on opening a simulation tab until the user chooses a view manually", () => {
+  it("switches to 3D with fields on opening a simulation tab until the user chooses a view or overlay manually", () => {
     const view = new CoilPreviewViewState();
     expect(view.viewMode).toBe("top");
+    expect(view.overlayMode).toBe("fields");
     expect(view.userChoseViewMode).toBe(false);
+    expect(view.userChoseOverlay).toBe(false);
+    view.overlayMode = "off";
     view.enterSimulation3D();
     expect(view.viewMode).toBe("iso");
-    expect(view.fieldOverlayRequest).toBe(1);
+    expect(view.overlayMode).toBe("fields");
+    view.chooseOverlayMode("off");
+    expect(view.userChoseOverlay).toBe(true);
+    expect(view.overlayMode).toBe("off");
+    view.enterSimulation3D();
+    expect(view.viewMode).toBe("iso");
+    expect(view.overlayMode).toBe("off");
     view.chooseViewMode("top");
     expect(view.userChoseViewMode).toBe(true);
     view.enterSimulation3D();
     expect(view.viewMode).toBe("top");
-    expect(view.fieldOverlayRequest).toBe(1);
+    expect(view.overlayMode).toBe("off");
   });
 });

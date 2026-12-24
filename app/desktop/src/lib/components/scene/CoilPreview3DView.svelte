@@ -16,7 +16,7 @@
   import type { CoilPreviewViewState } from "../../preview/coilPreviewViewState.svelte";
   import CoilPreviewScene from "./CoilPreviewScene.svelte";
   import { untrack, onDestroy } from "svelte";
-  import type { VisualizationInput, VisualizationMode, VisualizationRequest } from "../../types/simulationVisualization";
+  import type { VisualizationInput, VisualizationRequest } from "../../types/simulationVisualization";
   import { SimulationVisualizationController, type VisualizationView } from "../../simulation/simulationVisualizationController";
   import { sampleSimulationVisualization } from "../../ipc/simulationVisualization";
   import { FIELD_PALETTE, HEAT_PALETTE, mapCopperLoss } from "../../visualization/visualizationGeometry";
@@ -71,7 +71,7 @@
   let windowCommand = $state<{ id: number; a: [number, number]; b: [number, number] }>({ id: 0, a: [0, 0], b: [1, 1] });
   let cameraSnapshot = $state<{ position: number[]; target: number[]; up: number[]; zoom: number } | null>(null);
   let glAvailable = $state<boolean | null>(null);
-  let mode = $state<VisualizationMode>("fields");
+  const mode = $derived(view.overlayMode);
   let density = $state<FieldDetail>("standard");
   let opacity = $state(.8);
   let fieldStyle = $state<FieldStyle>("lines-slice");
@@ -176,12 +176,6 @@
     return () => magnetController.invalidate();
   });
   onDestroy(() => { controller.invalidate(); magnetController.invalidate(); });
-  $effect(() => {
-    if (!view.fieldOverlayRequest) return;
-    untrack(() => {
-      if (mode === "off") mode = "fields";
-    });
-  });
   // The right rail renders these controls against this same mounted renderer.
   // Register only the snippet identity, never sampling state or display inputs.
   $effect(() => {
@@ -194,7 +188,7 @@
   {#if simulation}
     <div class="overlay-control-fields space-y-3 p-3 text-xs text-slate-300" role="group" aria-label="3D simulation overlays">
       <div class="space-y-2">
-        <SelectSetting label="Overlay" ariaLabel="3D simulation overlay" stacked value={mode} onChange={(value) => (mode = value)}
+        <SelectSetting label="Overlay" ariaLabel="3D simulation overlay" stacked value={mode} onChange={(value) => view.chooseOverlayMode(value)}
           options={[{ value: "off", label: "Off" }, { value: "fields", label: "Magnetic fields" }, { value: "heat", label: "Copper loss" }, { value: "both", label: "Fields & loss" }] as const} />
         <Checkbox label="Show magnets in 3D" bind:checked={showMagnets} />
       </div>

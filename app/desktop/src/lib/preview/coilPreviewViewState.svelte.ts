@@ -1,12 +1,15 @@
 /** Presentation state shared by preview controls and the editor view. */
+import type { VisualizationMode } from "../types/simulationVisualization";
 
 export class CoilPreviewViewState {
   /** Shared copper renderer with orthographic presets and an orbitable 3D view. */
   viewMode = $state<"top" | "front" | "left" | "iso">("top");
   /** True once the user picks a view mode manually; stops auto-switching on simulation tab clicks. */
   userChoseViewMode = $state(false);
-  /** Incremented when opening a simulation tab requests 3D B-field visibility. */
-  fieldOverlayRequest = $state(0);
+  /** 3D simulation overlay mode ("fields" by default). */
+  overlayMode = $state<VisualizationMode>("fields");
+  /** True once the user picks a 3D overlay mode manually; stops re-enabling B fields on simulation tab clicks. */
+  userChoseOverlay = $state(false);
   zoomWindow = $state(false);
   /** Shared viewport controls dispatch to the spatial camera when not in Top. */
   cameraCommand = $state({ id: 0, zoom: 1 });
@@ -45,11 +48,19 @@ export class CoilPreviewViewState {
     this.viewMode = mode;
   }
 
+  /** Record an explicit user 3D overlay choice so later simulation tabs respect it. */
+  chooseOverlayMode(mode: VisualizationMode): void {
+    this.userChoseOverlay = true;
+    this.overlayMode = mode;
+  }
+
   /** Switch to 3D with B fields visible when opening a simulation tab, unless the user already chose a view. */
   enterSimulation3D(): void {
     if (this.userChoseViewMode) return;
     this.viewMode = "iso";
-    this.fieldOverlayRequest += 1;
+    if (!this.userChoseOverlay && this.overlayMode === "off") {
+      this.overlayMode = "fields";
+    }
   }
 
   setTerminalPanelOpen(open: boolean): void {
