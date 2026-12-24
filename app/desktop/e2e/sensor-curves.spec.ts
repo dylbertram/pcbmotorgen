@@ -37,6 +37,27 @@ test("sensor fallback uses the edited ring, drill and plating", async ({ page })
   await expect.poll(() => circles.evaluateAll(nodes => nodes.map(node => Number(Number(node.getAttribute("r")).toFixed(4))))).toEqual([0.4, 0.2, 0.15]);
 });
 
+test("sensor fallback labels every lead, including those that share a net", async ({ page }) => {
+  const names = ["CL1", "CL2", "GND", "VIN", "OSC1", "OSC2"];
+  const nets = ["CL1", "CL2", "CL2", "OSC", "OSC", "OSC"];
+  const leads: SensorGeometry = {
+    ...geometry,
+    nets: ["CL1", "CL2", "OSC"].map(name => ({ ...geometry.nets[0], name })),
+    terminal_markers: names.map((name, i) => ({ name, net: nets[i], position: { x: 0, y: 1.5 - i * 0.6 } })),
+  };
+  await page.route("**/CoilPreview3DView.svelte*", route => route.abort());
+  await page.route("**/src/lib/ipc/sensor.ts", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `export async function generateSensorGeometry() { return ${JSON.stringify(leads)}; }
+      export async function exportSensorDxf() {}
+      export async function writeSensorToBoard() {}`,
+  }));
+  await gotoDesignApp(page);
+  await page.getByRole("button", { name: "New coil file", exact: true }).click();
+  await page.getByRole("dialog", { name: "New coil file" }).getByRole("button", { name: /^Sensor coil/ }).click();
+  await expect(page.getByTestId("sensor-overlay").locator("text")).toHaveText(names);
+});
+
 test("sensor curves use the shared CAD camera and retain layer visibility when expanded", async ({ page }, info) => {
   await page.route("**/src/lib/ipc/sensor.ts", (route) => route.fulfill({
     contentType: "application/javascript",

@@ -1475,7 +1475,7 @@ mod tests {
         assert!(text.contains("100\nAcDbArc"));
         assert_eq!(text.matches("0\nSPLINE\n").count(), 28);
         assert_eq!(text.matches("0\nARC\n").count(), 2);
-        assert_eq!(text.matches("0\nLINE\n").count(), 110);
+        assert_eq!(text.matches("0\nLINE\n").count(), 112);
         let imported = import_3d_dxf(
             &text,
             CadImportOptions {
@@ -1492,7 +1492,7 @@ mod tests {
         assert_eq!(imported.geometry.layer_z_mm, vec![-1.6, 0.0]);
         assert_eq!(imported.geometry.routing.splines.len(), 28);
         assert_eq!(imported.geometry.routing.curves.len(), 2);
-        assert_eq!(imported.geometry.routing.vias.len(), 27);
+        assert_eq!(imported.geometry.routing.vias.len(), 28);
         for (a, b) in geometry
             .routing
             .splines
@@ -1513,7 +1513,7 @@ mod tests {
         }
         let again = cad_geometry_to_3d_dxf(&imported.geometry).unwrap();
         assert_eq!(again.matches("0\nSPLINE\n").count(), 28);
-        assert_eq!(again.matches("0\nLINE\n").count(), 110);
+        assert_eq!(again.matches("0\nLINE\n").count(), 112);
     }
 
     #[test]

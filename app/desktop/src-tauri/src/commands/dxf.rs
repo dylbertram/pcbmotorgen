@@ -182,7 +182,7 @@ mod sensor_tests {
     fn sensor_dxf_counts_tracks_and_vertical_vias_and_round_trips_layers() {
         let config = SensorConfig::default();
         let result = build_sensor_dxf(&config).unwrap();
-        assert_eq!(result.summary.total_lines, 33 + 27 + 23 + 27);
+        assert_eq!(result.summary.total_lines, 34 + 26 + 24 + 28);
         assert_eq!(result.summary.total_splines, 28);
         assert_eq!(result.summary.total_arcs, 2);
         assert_eq!(result.summary.total_circles, 0);
@@ -200,8 +200,8 @@ mod sensor_tests {
         )
         .unwrap();
         assert_eq!(imported.geometry.layer_z_mm, vec![-1.6, 0.0]);
-        assert_eq!(imported.geometry.routing.vias.len(), 27);
-        assert_eq!(imported.geometry.routing.segments.len(), 33 + 27 + 23);
+        assert_eq!(imported.geometry.routing.vias.len(), 28);
+        assert_eq!(imported.geometry.routing.segments.len(), 34 + 26 + 24);
         assert_eq!(imported.geometry.routing.splines.len(), 28);
         assert_eq!(imported.geometry.routing.curves.len(), 2);
     }

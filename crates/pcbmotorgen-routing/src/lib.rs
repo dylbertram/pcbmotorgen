@@ -69,7 +69,7 @@ pub use generate::{
     register_runtime_pattern, routing_result_to_phase_coils, unregister_runtime_pattern,
     validate_routing_params, IoFanoutEdge, IoFanoutOptions,
 };
-pub use induction_sensor::{generate_sensor, SensorConfig, SensorGeometry, SensorNetGeometry};
+pub use induction_sensor::{generate_sensor, SensorConfig, SensorGeometry, SensorNetGeometry, SensorTerminal};
 mod spline;
 pub use io::{IoPad, IoPadKind, IoTrace, IoTraceRole, PadSize};
 pub use model::{

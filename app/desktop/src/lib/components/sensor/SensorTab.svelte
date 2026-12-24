@@ -35,7 +35,8 @@
       <NumberSetting label="Wavelength λ" unit="mm" id="sensor-wavelength" value={store.config.lambda_mm} min={1} step={1} onCommit={(v) => store.set("lambda_mm", v)} />
       <NumberSetting label="X start" unit="mm" id="sensor-x-start" value={store.config.x_start_mm} step={1} onCommit={(v) => store.set("x_start_mm", v)} />
       <NumberSetting label="Amplitude" unit="mm" id="sensor-amplitude" value={store.config.amplitude_mm} min={0.1} step={0.1} onCommit={(v) => store.set("amplitude_mm", v)} />
-      <NumberSetting label="Turns per receiver" id="sensor-turns" value={store.config.turns} min={1} max={8} step={1} integer onCommit={(v) => store.set("turns", v)} />
+      <NumberSetting label="Turns per receiver" id="sensor-turns" value={store.config.turns} min={1} max={8} step={1} integer onCommit={(v) => store.set("turns", v)}
+        help="More than 2 turns need a wider trace gap, because the vias of the middle turns sit between their neighbors." />
     </div>
   </PanelSection>
 
@@ -67,9 +68,11 @@
     {/snippet}
     {#if store.config.tx_enabled}
       <div class="settings-grid">
-        <NumberSetting label="RX/TX left gap" unit="mm" id="sensor-rx-tx-gap" value={store.config.rx_tx_gap_mm} min={0.1} step={0.05} onCommit={(v) => store.set("rx_tx_gap_mm", v)} />
+        <NumberSetting label="RX/TX left gap" unit="mm" id="sensor-rx-tx-gap" value={store.config.rx_tx_gap_mm} min={0.1} step={0.05} onCommit={(v) => store.set("rx_tx_gap_mm", v)}
+          help="How far the transmitter reaches past the receivers on the lead side. A longer reach keeps the signal without a target low. It must stay below the chip lead-in length." />
         <NumberSetting label="TX strand pitch" unit="mm" id="sensor-tx-pitch" value={store.config.tx_strand_pitch_mm} min={0.1} step={0.05} onCommit={(v) => store.set("tx_strand_pitch_mm", v)} />
-        <NumberSetting label="TX corner offset" unit="mm" id="sensor-tx-corner" value={store.config.tx_corner_offset_mm} min={0.1} step={0.1} onCommit={(v) => store.set("tx_corner_offset_mm", v)} />
+        <NumberSetting label="TX corner offset" unit="mm" id="sensor-tx-corner" value={store.config.tx_corner_offset_mm} min={0.1} step={0.1} onCommit={(v) => store.set("tx_corner_offset_mm", v)}
+          help="How far the transmitter reaches past the receivers at the far end. Keep it close to the RX/TX left gap." />
         <NumberSetting label="TX trace width" unit="mm" id="sensor-tx-width" value={store.config.tx_trace_width_mm} min={0.01} step={0.01} onCommit={(v) => store.set("tx_trace_width_mm", v)} />
       </div>
       <p class="text-xs text-slate-400">TX trace gap: {(store.config.tx_strand_pitch_mm - store.config.tx_trace_width_mm).toFixed(3)} mm</p>

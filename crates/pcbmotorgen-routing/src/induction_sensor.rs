@@ -1,10 +1,23 @@
 //! Parametric two-layer linear inductive position sensor geometry.
 //!
-//! Native Rust port of `pcbInductionPosition/pcbSensor`. Waves remain cubic
-//! B-splines and return bends remain circular arcs. Coordinates are millimetres.
+//! Based on `pcbInductionPosition/pcbSensor`. Waves remain cubic B-splines and
+//! return bends remain circular arcs. Coordinates are millimetres.
+//!
+//! Receivers: CL1 (cosine) and CL2 (sine) each run out along `y = f(x)` and back
+//! along its mirror image, once per turn. The turns are parallel curves spread
+//! evenly either side of the wave. That makes the loops of opposite sign equal,
+//! so the uniform part of the transmitter field cancels.
+//!
+//! Transmitter: OSC1 winds two turns on F.Cu, inward to the centre tap (VIN).
+//! From there two turns on B.Cu wind outward to OSC2 in the same direction, so
+//! all four add up. The receiver leads leave on B.Cu, so the B.Cu turns hop to
+//! F.Cu where they pass the leads.
 
 use crate::{Point, RouteCurve, RouteSegment, RouteSpline, Via};
 use serde::{Deserialize, Serialize};
+
+mod clearance;
+use clearance::Piece;
 
 const F_CU: u32 = 0;
 const B_CU: u32 = 1;
@@ -34,7 +47,6 @@ pub struct SensorConfig {
     pub via_size_mm: f64,
     pub arc_step_mm: f64,
     pub chip_lead_in_mm: f64,
-    pub end_inset_mm: f64,
     pub bulge_apex_offset_mm: f64,
     pub tx_enabled: bool,
     pub rx_tx_gap_mm: f64,
@@ -60,13 +72,14 @@ impl Default for SensorConfig {
             via_plating_um: 25.0,
             via_size_mm: 0.6,
             arc_step_mm: 0.25,
-            chip_lead_in_mm: 10.0,
-            end_inset_mm: 1.0,
+            chip_lead_in_mm: 22.0,
             bulge_apex_offset_mm: 2.0,
             tx_enabled: true,
-            rx_tx_gap_mm: 4.0,
+            // The transmitter field is uneven near its ends. Reaching this far past
+            // the receivers keeps the pickup without a target low.
+            rx_tx_gap_mm: 16.0,
             tx_strand_pitch_mm: 0.45,
-            tx_corner_offset_mm: 3.0,
+            tx_corner_offset_mm: 16.0,
             tx_trace_width_mm: 0.15,
             tx_via_drill_mm: 0.2,
             tx_via_size_mm: 0.6,
@@ -83,66 +96,111 @@ impl SensorConfig {
         self.dy() / 2.0
     }
 
+    /// Distance of a turn from the wave, along its normal. Turn 0 is outermost
+    /// on both the outgoing curve and its mirror image.
+    fn turn_offset(&self, turn: u32) -> f64 {
+        (f64::from(turn) - f64::from(self.turns - 1) / 2.0) * self.dy()
+    }
+
+    fn max_offset(&self) -> f64 {
+        f64::from(self.turns - 1) / 2.0 * self.dy()
+    }
+
+    /// Centre of a via that touches the side of its trace.
+    fn side_via_offset(&self) -> f64 {
+        (self.via_size_mm + self.trace_width_mm) / 2.0
+    }
+
+    /// Spacing of vias that would otherwise sit side by side.
+    fn via_step(&self) -> f64 {
+        self.via_size_mm + self.min_clearance_mm
+    }
+
+    /// Height of the CL1 lead. CL2 and the return are at plus and minus `lead_y`.
+    /// Its via has to clear the CL2 lead.
+    fn top_lead_y(&self) -> f64 {
+        self.lead_y()
+            + self
+                .dy()
+                .max(self.side_via_offset() + self.min_clearance_mm)
+    }
+
+    /// Highest receiver copper: the crests, or the vias beside them.
+    fn rx_top(&self) -> f64 {
+        let crest = self.amplitude_mm + self.trace_width_mm / 2.0;
+        let (sin, cos) = (std::f64::consts::PI / 16.0).sin_cos();
+        // The turns are offset along the normal, so more than this in y.
+        let slope = std::f64::consts::TAU / self.lambda_mm * self.amplitude_mm * sin;
+        let via = self.amplitude_mm * cos
+            + (self.max_offset() + self.side_via_offset()) * slope.hypot(1.0)
+            + self.via_size_mm / 2.0;
+        (self.max_offset() + crest).max(via)
+    }
+
+    /// From a transmitter via to a transmitter trace passing it.
     fn tx_via_offset(&self) -> f64 {
-        self.tx_via_size_mm / 2.0 + self.tx_trace_width_mm / 2.0 + self.min_clearance_mm
+        (self.tx_via_size_mm + self.tx_trace_width_mm) / 2.0 + self.min_clearance_mm
+    }
+}
+
+/// Coordinates of the transmitter. See the module comment for the winding.
+struct TxLayout {
+    lead_x: f64,
+    /// Left verticals: the outer turn, the next turn in, the hop of the outer
+    /// B.Cu turn past the leads, and the centre tap.
+    outer_x: f64,
+    second_x: f64,
+    hop_x: f64,
+    tap_x: f64,
+    /// Where the CL1 lead changes layer, right of all transmitter copper.
+    rx_via_x: f64,
+    right_x: f64,
+    inner_right_x: f64,
+    outer_y: f64,
+    inner_y: f64,
+    /// Vias above the receiver leads.
+    above_y: f64,
+    /// Rows below the receiver leads, from the top.
+    tap_y: f64,
+    below_y: f64,
+    osc1_y: f64,
+    osc2_y: f64,
+}
+
+impl TxLayout {
+    fn new(c: &SensorConfig) -> Self {
+        let (via, gap) = (c.tx_via_size_mm, c.min_clearance_mm);
+        let lead_to_via = (c.trace_width_mm + via) / 2.0 + gap;
+        let outer_x = c.x_start_mm - c.rx_tx_gap_mm;
+        let second_x = outer_x + c.tx_strand_pitch_mm;
+        let hop_x = second_x + c.tx_strand_pitch_mm.max(c.tx_via_offset());
+        let tap_x = hop_x + via + gap;
+        let right_x = c.x_start_mm + c.lambda_mm + c.tx_corner_offset_mm;
+        let inner_y = c.rx_top() + gap + c.tx_trace_width_mm / 2.0;
+        let tap_y = -(c.lead_y() + lead_to_via);
+        let osc1_y = tap_y - (via + gap);
+        Self {
+            lead_x: c.x_start_mm - c.chip_lead_in_mm,
+            outer_x,
+            second_x,
+            hop_x,
+            tap_x,
+            rx_via_x: tap_x + (via + c.via_size_mm) / 2.0 + gap,
+            right_x,
+            inner_right_x: right_x - c.tx_strand_pitch_mm,
+            outer_y: inner_y + c.tx_strand_pitch_mm,
+            inner_y,
+            above_y: c.top_lead_y() + lead_to_via,
+            tap_y,
+            below_y: tap_y - c.tx_via_offset(),
+            osc1_y,
+            osc2_y: osc1_y - (via + gap),
+        }
     }
 
-    fn tx_x1(&self) -> f64 {
-        self.x_start_mm - self.rx_tx_gap_mm
-    }
-
-    fn tx_x2(&self) -> f64 {
-        self.tx_x1() + self.tx_strand_pitch_mm
-    }
-
-    fn tx_x3(&self) -> f64 {
-        self.tx_x1() + 2.0 * self.tx_strand_pitch_mm
-    }
-
-    fn tx_xr(&self) -> f64 {
-        self.x_start_mm + self.lambda_mm + self.tx_corner_offset_mm
-    }
-
-    fn tx_xri(&self) -> f64 {
-        self.tx_xr() - self.tx_strand_pitch_mm
-    }
-
-    fn tx_y_inner(&self) -> f64 {
-        self.amplitude_mm + f64::from(self.turns) * self.dy()
-    }
-
-    fn tx_y_outer(&self) -> f64 {
-        self.tx_y_inner() + self.tx_strand_pitch_mm
-    }
-
-    fn tx_y_cont(&self) -> f64 {
-        self.lead_y() + self.dy()
-    }
-
-    fn tx_lead_via_x(&self) -> f64 {
-        self.tx_x2() + self.tx_via_offset()
-    }
-
-    fn tx_y_l1(&self) -> f64 {
-        -(self.lead_y() + self.tx_via_offset())
-    }
-
-    fn tx_y_f(&self) -> f64 {
-        -(self.lead_y()
-            + (self.tx_trace_width_mm + self.trace_width_mm) / 2.0
-            + self.min_clearance_mm)
-    }
-
-    fn tx_y_p1(&self) -> f64 {
-        self.tx_y_f() - (self.tx_via_size_mm + self.min_clearance_mm)
-    }
-
-    fn tx_y_u1(&self) -> f64 {
-        self.tx_y_cont() + self.tx_via_offset()
-    }
-
-    fn tx_y_j2(&self) -> f64 {
-        self.tx_y_u1() + self.dy()
+    /// Smallest `rx_tx_gap_mm` that fits the left verticals.
+    fn min_rx_tx_gap(&self, c: &SensorConfig) -> f64 {
+        self.rx_via_x - self.outer_x + c.side_via_offset() + c.min_clearance_mm
     }
 }
 
@@ -164,12 +222,21 @@ pub struct SensorNetGeometry {
     pub arc_step_mm: f64,
 }
 
+/// A lead to the sensor chip. CL1 and CL2 share the GND return.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct SensorTerminal {
+    pub name: String,
+    pub net: String,
+    pub position: Point,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SensorGeometry {
     pub nets: Vec<SensorNetGeometry>,
-    /// Prototype terminal coordinates, not physical KiCad pads.
-    pub terminal_markers: Vec<(String, Point)>,
+    /// Ends of the leads, not physical KiCad pads.
+    pub terminal_markers: Vec<SensorTerminal>,
     pub board_bounds_mm: [f64; 4],
 }
 
@@ -244,7 +311,7 @@ fn base_and_slope(c: &SensorConfig, kind: WaveKind, t: f64) -> (f64, f64) {
 }
 
 fn wave_point(c: &SensorConfig, kind: WaveKind, side: f64, t: f64, strand: u32) -> Point {
-    let offset = f64::from(strand) * c.dy();
+    let offset = c.turn_offset(strand);
     let (f, fp) = base_and_slope(c, kind, t);
     if offset == 0.0 {
         return point(t, side * f);
@@ -254,7 +321,7 @@ fn wave_point(c: &SensorConfig, kind: WaveKind, side: f64, t: f64, strand: u32) 
 }
 
 fn t_for_x(c: &SensorConfig, kind: WaveKind, x: f64, strand: u32) -> f64 {
-    let offset = f64::from(strand) * c.dy();
+    let offset = c.turn_offset(strand);
     if offset == 0.0 {
         return x;
     }
@@ -270,7 +337,7 @@ fn t_for_x(c: &SensorConfig, kind: WaveKind, x: f64, strand: u32) -> f64 {
         t -= error / (1.0 - offset * k * k * f / norm.powi(3));
     }
 
-    let (mut lo, mut hi) = (x - offset, x + offset);
+    let (mut lo, mut hi) = (x - offset.abs(), x + offset.abs());
     for _ in 0..100 {
         let mid = (lo + hi) / 2.0;
         let (_, fp) = base_and_slope(c, kind, mid);
@@ -292,7 +359,7 @@ fn leg_point(c: &SensorConfig, kind: WaveKind, side: f64, x: f64, strand: u32) -
 }
 
 fn wave_normal(c: &SensorConfig, kind: WaveKind, side: f64, x: f64, strand: u32) -> Point {
-    let offset = f64::from(strand) * c.dy();
+    let offset = c.turn_offset(strand);
     let t = t_for_x(c, kind, x, strand);
     let (f, fp) = base_and_slope(c, kind, t);
     let k = std::f64::consts::TAU / c.lambda_mm;
@@ -312,7 +379,7 @@ fn tangent_via(
 ) -> (Point, Point) {
     let foot = leg_point(c, kind, side, x, strand);
     let normal = wave_normal(c, kind, side, x, strand);
-    let distance = c.via_size_mm / 2.0 + c.trace_width_mm / 2.0;
+    let distance = c.side_via_offset();
     (
         foot,
         point(
@@ -322,17 +389,30 @@ fn tangent_via(
     )
 }
 
-fn root_on_wave(
-    c: &SensorConfig,
-    kind: WaveKind,
-    strand: u32,
-    target_y: f64,
-    mut lo: f64,
-    mut hi: f64,
-) -> f64 {
+/// Where the sine curve of a turn reaches `y` near the start of the period.
+fn sine_start(c: &SensorConfig, turn: u32, y: f64) -> f64 {
+    bisect(
+        |x| wave_y(c, WaveKind::Sine, 1.0, x, turn) - y,
+        c.x_start_mm - c.lambda_mm / 8.0,
+        c.x_start_mm + c.lambda_mm / 4.0,
+    )
+}
+
+/// Where outgoing turn `turn` meets returning turn `next` at the end.
+fn sine_end(c: &SensorConfig, turn: u32, next: u32) -> f64 {
+    let end = c.x_start_mm + c.lambda_mm;
+    bisect(
+        |x| wave_y(c, WaveKind::Sine, 1.0, x, turn) - wave_y(c, WaveKind::Sine, -1.0, x, next),
+        end - c.lambda_mm / 8.0,
+        end + c.lambda_mm / 8.0,
+    )
+}
+
+/// Root of a function that rises through zero between `lo` and `hi`.
+fn bisect(f: impl Fn(f64) -> f64, mut lo: f64, mut hi: f64) -> f64 {
     for _ in 0..80 {
         let mid = (lo + hi) / 2.0;
-        if wave_y(c, kind, 1.0, mid, strand) < target_y {
+        if f(mid) < 0.0 {
             lo = mid;
         } else {
             hi = mid;
@@ -341,424 +421,288 @@ fn root_on_wave(
     (lo + hi) / 2.0
 }
 
-fn sine_start_junction(c: &SensorConfig, strand: u32) -> f64 {
-    if strand == 0 {
-        c.x_start_mm
+fn other(layer: u32) -> u32 {
+    if layer == F_CU {
+        B_CU
     } else {
-        root_on_wave(
-            c,
-            WaveKind::Sine,
-            strand,
-            0.0,
-            c.x_start_mm,
-            c.x_start_mm + c.lambda_mm / 4.0,
-        )
+        F_CU
     }
 }
 
-fn sine_lead_junction(c: &SensorConfig, y: f64) -> f64 {
-    root_on_wave(
-        c,
-        WaveKind::Sine,
-        0,
-        y,
-        c.x_start_mm,
-        c.x_start_mm + c.lambda_mm / 4.0,
-    )
+/// Shift of a via that sits on its trace, so vias of neighbouring turns are not
+/// side by side. The first and last turn have room beside them instead.
+fn stagger(c: &SensorConfig, turn: u32) -> Option<f64> {
+    (turn > 0 && turn + 1 < c.turns)
+        .then(|| (f64::from(turn) - f64::from(c.turns - 1) / 2.0) * c.via_step())
 }
 
-fn sine_handover_x(c: &SensorConfig, strand: u32, next: u32) -> Result<f64, String> {
-    let x_start = c.x_start_mm;
-    let x_end = x_start + c.lambda_mm;
-    let samples_per_period = sample_count(c.lambda_mm / 0.01)?.max(2);
-    let samples = samples_per_period * 2;
-    let step = c.lambda_mm / samples_per_period as f64;
-    let diff =
-        |x| wave_y(c, WaveKind::Sine, 1.0, x, strand) - wave_y(c, WaveKind::Sine, -1.0, x, next);
-
-    let mut roots = Vec::new();
-    let mut x_prev = x_start;
-    let mut f_prev = diff(x_prev);
-    for i in 1..=samples {
-        let x_cur = x_start + i as f64 * step;
-        let f_cur = diff(x_cur);
-        if f_prev == 0.0 {
-            roots.push(x_prev);
-        } else if f_prev * f_cur < 0.0 {
-            let (mut lo, mut hi) = (x_prev, x_cur);
-            for _ in 0..60 {
-                let mid = (lo + hi) / 2.0;
-                if diff(lo) * diff(mid) <= 0.0 {
-                    hi = mid;
-                } else {
-                    lo = mid;
-                }
-            }
-            roots.push((lo + hi) / 2.0);
+/// One turn along a wave, changing layer near each x in `changes`.
+/// Returns the layer it ends on.
+fn push_turn(
+    chain: &mut Vec<Element>,
+    c: &SensorConfig,
+    (kind, side, turn): (WaveKind, f64, u32),
+    (x_start, x_end): (f64, f64),
+    mut layer: u32,
+    changes: &[f64],
+) -> u32 {
+    let mut x = x_start;
+    for &change in changes {
+        let at = change + stagger(c, turn).unwrap_or(0.0);
+        chain.push(wave(kind, side, x, at, layer, turn));
+        if stagger(c, turn).is_none() {
+            // The normal points up. Turn 0 is on top going out, and at the
+            // bottom coming back.
+            let outward = if turn == 0 { side } else { -side };
+            let (p, v) = tangent_via(c, kind, side, at, turn, outward);
+            chain.push(connector((p.x, p.y), (v.x, v.y), layer));
+            chain.push(connector((v.x, v.y), (p.x, p.y), other(layer)));
         }
-        x_prev = x_cur;
-        f_prev = f_cur;
+        layer = other(layer);
+        x = at;
     }
-    roots
-        .into_iter()
-        .find(|x| *x > x_end)
-        .ok_or_else(|| "no sine strand handover intersection beyond the period".to_string())
+    chain.push(wave(kind, side, x, x_end, layer, turn));
+    layer
 }
 
-fn make_sine_elements(c: &SensorConfig) -> Result<Vec<Element>, String> {
-    let mut chain = Vec::new();
-    let lambda = c.lambda_mm;
-    let x0 = c.x_start_mm;
-    let quarter = lambda / 4.0;
-    let lead_x = x0 - c.chip_lead_in_mm;
-    let lead_y = c.lead_y();
-    let lead_trim = sine_lead_junction(c, lead_y);
-    let begin_swap = x0 + lambda / 32.0;
-    let end_swap = x0 + 31.0 * lambda / 32.0;
-    let quarter_via = x0 + quarter + lambda / 16.0;
-    let three_quarter_via = x0 + 3.0 * quarter + lambda / 16.0;
+/// How far from each end CL2 changes layer, as a fraction of the period. The
+/// vias need the two sides of the wave to be far enough apart, and the change
+/// has to come before CL1 crosses at 1/8.
+fn sine_end_change(c: &SensorConfig) -> f64 {
+    let via = c.side_via_offset() + (c.via_size_mm + c.trace_width_mm) / 2.0 + c.min_clearance_mm;
+    let height = c.max_offset() + via / 2.0;
+    let angle = (height / c.amplitude_mm).min(1.0).asin();
+    let shift = if c.turns > 2 {
+        c.max_offset() / c.dy() * c.via_step()
+    } else {
+        0.0
+    };
+    (angle / std::f64::consts::TAU + shift / c.lambda_mm).clamp(1.0 / 32.0, 1.0 / 11.0)
+}
 
-    for strand in 0..c.turns {
-        let next = (strand + 1) % c.turns;
-        let begin = if strand == 0 {
-            lead_trim
-        } else {
-            sine_start_junction(c, strand)
+/// The bends at the far end of CL1: circles around one centre on the axis.
+struct EndBend {
+    /// How far the end verticals are pulled in. The bends add area outside
+    /// them, and this takes the same area away.
+    pull_in: f64,
+    centre_x: f64,
+    /// Radius of the innermost bend.
+    radius: f64,
+}
+
+impl EndBend {
+    fn new(c: &SensorConfig) -> Self {
+        let half = c.amplitude_mm / 2.0;
+        // The apex is this far past the innermost vertical.
+        let depth = c.bulge_apex_offset_mm - c.dy() / 2.0;
+        let radius = (depth.powi(2) + half.powi(2)) / (2.0 * depth);
+        let mut bend = Self {
+            pull_in: 0.0,
+            centre_x: 0.0,
+            radius,
         };
-        let handover = sine_handover_x(c, strand, next)?;
-        if handover < x0 + quarter {
-            return Err("sine handover intersection is left of the mid crossing".into());
-        }
-
-        if strand == 0 {
-            let p = leg_point(c, WaveKind::Sine, 1.0, lead_trim, strand);
-            chain.push(connector((lead_x, lead_y), (p.x, p.y), B_CU));
-        }
-
-        let sigma_forward = if strand == 0 { 1.0 } else { -1.0 };
-        let sigma_return = if next == 1 { 1.0 } else { -1.0 };
-        let (pfq, vfq) = tangent_via(c, WaveKind::Sine, 1.0, quarter_via, strand, sigma_forward);
-        let (pfm, vfm) = tangent_via(
-            c,
-            WaveKind::Sine,
-            1.0,
-            three_quarter_via,
-            strand,
-            sigma_forward,
-        );
-        let (prm, vrm) = tangent_via(
-            c,
-            WaveKind::Sine,
-            -1.0,
-            three_quarter_via,
-            next,
-            sigma_return,
-        );
-        let (prq, vrq) = tangent_via(c, WaveKind::Sine, -1.0, quarter_via, next, sigma_return);
-
-        if strand == 1 {
-            let (p, v) = tangent_via(c, WaveKind::Sine, 1.0, begin_swap, strand, -1.0);
-            chain.push(wave(WaveKind::Sine, 1.0, begin, begin_swap, F_CU, strand));
-            chain.push(connector((p.x, p.y), (v.x, v.y), F_CU));
-            chain.push(connector((v.x, v.y), (p.x, p.y), B_CU));
-            chain.push(wave(
-                WaveKind::Sine,
-                1.0,
-                begin_swap,
-                quarter_via,
-                B_CU,
-                strand,
-            ));
-        } else {
-            chain.push(wave(WaveKind::Sine, 1.0, begin, quarter_via, B_CU, strand));
-        }
-
-        chain.push(connector((pfq.x, pfq.y), (vfq.x, vfq.y), B_CU));
-        chain.push(connector((vfq.x, vfq.y), (pfq.x, pfq.y), F_CU));
-        chain.push(wave(
-            WaveKind::Sine,
-            1.0,
-            quarter_via,
-            three_quarter_via,
-            F_CU,
-            strand,
-        ));
-        chain.push(connector((pfm.x, pfm.y), (vfm.x, vfm.y), F_CU));
-        chain.push(connector((vfm.x, vfm.y), (pfm.x, pfm.y), B_CU));
-
-        if strand == 1 {
-            let (p, v) = tangent_via(c, WaveKind::Sine, 1.0, end_swap, strand, -1.0);
-            chain.push(wave(
-                WaveKind::Sine,
-                1.0,
-                three_quarter_via,
-                end_swap,
-                B_CU,
-                strand,
-            ));
-            chain.push(connector((p.x, p.y), (v.x, v.y), B_CU));
-            chain.push(connector((v.x, v.y), (p.x, p.y), F_CU));
-            chain.push(wave(WaveKind::Sine, 1.0, end_swap, handover, F_CU, strand));
-        } else {
-            chain.push(wave(
-                WaveKind::Sine,
-                1.0,
-                three_quarter_via,
-                handover,
-                B_CU,
-                strand,
-            ));
-        }
-
-        if next == 1 {
-            let (p, v) = tangent_via(c, WaveKind::Sine, -1.0, end_swap, next, 1.0);
-            chain.push(wave(WaveKind::Sine, -1.0, handover, end_swap, B_CU, next));
-            chain.push(connector((p.x, p.y), (v.x, v.y), B_CU));
-            chain.push(connector((v.x, v.y), (p.x, p.y), F_CU));
-            chain.push(wave(
-                WaveKind::Sine,
-                -1.0,
-                end_swap,
-                three_quarter_via,
-                F_CU,
-                next,
-            ));
-        } else {
-            chain.push(wave(
-                WaveKind::Sine,
-                -1.0,
-                handover,
-                three_quarter_via,
-                F_CU,
-                next,
-            ));
-        }
-
-        chain.push(connector((prm.x, prm.y), (vrm.x, vrm.y), F_CU));
-        chain.push(connector((vrm.x, vrm.y), (prm.x, prm.y), B_CU));
-        chain.push(wave(
-            WaveKind::Sine,
-            -1.0,
-            three_quarter_via,
-            quarter_via,
-            B_CU,
-            next,
-        ));
-        chain.push(connector((prq.x, prq.y), (vrq.x, vrq.y), B_CU));
-        chain.push(connector((vrq.x, vrq.y), (prq.x, prq.y), F_CU));
-
-        if next == 0 {
-            let (p, v) = tangent_via(c, WaveKind::Sine, -1.0, begin_swap, next, -1.0);
-            chain.push(wave(
-                WaveKind::Sine,
-                -1.0,
-                quarter_via,
-                begin_swap,
-                F_CU,
-                next,
-            ));
-            chain.push(connector((p.x, p.y), (v.x, v.y), F_CU));
-            chain.push(connector((v.x, v.y), (p.x, p.y), B_CU));
-            chain.push(wave(
-                WaveKind::Sine,
-                -1.0,
-                begin_swap,
-                lead_trim,
-                B_CU,
-                next,
-            ));
-            let p = leg_point(c, WaveKind::Sine, -1.0, lead_trim, next);
-            chain.push(connector((p.x, p.y), (x0, -lead_y), B_CU));
-            chain.push(connector((x0, -lead_y), (lead_x, -lead_y), B_CU));
-        } else {
-            chain.push(wave(
-                WaveKind::Sine,
-                -1.0,
-                quarter_via,
-                sine_start_junction(c, next),
-                F_CU,
-                next,
-            ));
-        }
+        let centre = c.bulge_apex_offset_mm - radius;
+        let area: f64 = (0..c.turns)
+            .flat_map(|turn| [(turn, turn), (turn, (turn + 1) % c.turns)])
+            .map(|(turn, side)| {
+                let r = bend.radius_of(c, turn);
+                let x = f64::from(c.turns - 1 - side) * c.dy();
+                let u = ((x - centre) / r).clamp(-1.0, 1.0);
+                r.powi(2) / 2.0 * (u.acos() - u * (1.0 - u * u).sqrt())
+            })
+            .sum();
+        bend.pull_in = area / (2.0 * c.amplitude_mm * f64::from(c.turns));
+        bend.centre_x = c.x_start_mm + c.lambda_mm - bend.pull_in + centre;
+        bend
     }
-    Ok(chain)
+
+    /// The bends to the next turn in are nested. The last one goes back out to
+    /// turn 0 across all of them, on the other layer.
+    fn radius_of(&self, c: &SensorConfig, turn: u32) -> f64 {
+        let innermost = c.turns - 1;
+        let outside = if turn == innermost {
+            innermost.saturating_sub(1)
+        } else {
+            innermost - turn - 1
+        };
+        self.radius + f64::from(outside) * c.dy()
+    }
+
+    /// Furthest x for the CL2 turns that end inside the B.Cu bend. The bend is
+    /// round, so leave a little more than the minimum gap.
+    fn sine_limit(&self, c: &SensorConfig) -> f64 {
+        self.centre_x + self.radius_of(c, c.turns - 1)
+            - c.trace_width_mm
+            - 1.25 * c.min_clearance_mm
+    }
 }
 
-fn make_cosine_elements(c: &SensorConfig) -> Result<Vec<Element>, String> {
+/// CL2. Outgoing turns are on the opposite layer to returning ones wherever they
+/// cross, and to CL1 wherever they cross that. At the left everything is on
+/// B.Cu, under the CL1 verticals. At the right only the last outgoing turn and
+/// the first returning turn are on F.Cu, as that pair crosses all the others.
+fn make_sine_elements(c: &SensorConfig) -> Vec<Element> {
     let mut chain = Vec::new();
-    let lambda = c.lambda_mm;
-    let x0 = c.x_start_mm;
-    let end_swap = x0 + 31.0 * lambda / 32.0;
-    let crossover_via = x0 + 9.0 * lambda / 16.0;
-    let half_amplitude = c.amplitude_mm / 2.0;
-    let apex_x = x0 + lambda + c.bulge_apex_offset_mm;
-    let via_offset = c.via_size_mm / 2.0 + c.trace_width_mm / 2.0;
-    let lead_x = x0 - c.chip_lead_in_mm;
+    let at = |fraction: f64| c.x_start_mm + fraction * c.lambda_mm;
+    let (first, second) = (at(5.0 / 16.0), at(13.0 / 16.0));
+    let near = sine_end_change(c);
+    let (near_start, near_end) = (at(near), at(1.0 - near));
+    let lead_x = c.x_start_mm - c.chip_lead_in_mm;
     let lead_y = c.lead_y();
+    let limit = EndBend::new(c).sine_limit(c);
+    let start = |turn: u32| sine_start(c, turn, if turn == 0 { lead_y } else { 0.0 });
 
-    if x0 + lambda / 2.0 >= end_swap {
-        return Err("cosine re-layering occurs before the mid crossing".into());
+    let p = leg_point(c, WaveKind::Sine, 1.0, start(0), 0);
+    chain.push(connector((lead_x, lead_y), (p.x, p.y), B_CU));
+    for turn in 0..c.turns {
+        let next = (turn + 1) % c.turns;
+        // Turns that would run on into the end bend of CL1 are cut short.
+        let limit = limit - f64::from((c.turns - 1).saturating_sub(turn + 1)) * c.dy();
+        let tip = sine_end(c, turn, next);
+        let end = if next == 0 { tip } else { tip.min(limit) };
+        let mut changes = vec![first, second];
+        if next == 0 {
+            changes.push(near_end);
+        }
+        let outgoing = (WaveKind::Sine, 1.0, turn);
+        let layer = push_turn(&mut chain, c, outgoing, (start(turn), end), B_CU, &changes);
+        let mut changes = vec![second, first, near_start];
+        if next != 0 {
+            changes.insert(0, near_end);
+        }
+        if end < tip {
+            let from = leg_point(c, WaveKind::Sine, 1.0, end, turn);
+            let to = leg_point(c, WaveKind::Sine, -1.0, end, next);
+            chain.push(connector((from.x, from.y), (to.x, to.y), layer));
+        }
+        let returning = (WaveKind::Sine, -1.0, next);
+        push_turn(
+            &mut chain,
+            c,
+            returning,
+            (end, start(next)),
+            layer,
+            &changes,
+        );
     }
-    for strand in 0..c.turns {
-        let next = (strand + 1) % c.turns;
-        let x_in = x0 + f64::from(strand) * c.dy();
-        let x_out = x0 + lambda + f64::from(c.turns - 1 - strand) * c.dy();
-        let x_in_next = x0 + f64::from(next) * c.dy();
-        let x_out_next = x0 + lambda + f64::from(c.turns - 1 - next) * c.dy();
-        if x_in >= x0 + lambda / 2.0 {
-            return Err("cosine strand inset reaches the mid crossing".into());
-        }
-        if x_out <= end_swap {
-            return Err("cosine end vertical is inside its re-layering".into());
-        }
+    let p = leg_point(c, WaveKind::Sine, -1.0, start(0), 0);
+    chain.push(connector((p.x, p.y), (lead_x, -lead_y), B_CU));
+    chain
+}
 
-        let y_in = wave_y(c, WaveKind::Cosine, 1.0, x_in, strand);
-        let y_out = wave_y(c, WaveKind::Cosine, 1.0, x_out, strand);
-        let y_out_next = wave_y(c, WaveKind::Cosine, 1.0, x_out_next, next);
-        if y_out <= half_amplitude {
-            return Err("cosine end vertical stub does not clear the cut".into());
-        }
+/// Where CL1 joins the return lead of CL2.
+fn return_joint(c: &SensorConfig) -> Point {
+    if sine_start(c, 0, c.lead_y()) >= c.x_start_mm {
+        point(c.x_start_mm, -c.lead_y())
+    } else {
+        leg_point(c, WaveKind::Sine, -1.0, c.x_start_mm, 0)
+    }
+}
 
-        let (pf, vf) = tangent_via(
-            c,
-            WaveKind::Cosine,
-            1.0,
-            end_swap,
-            strand,
-            if strand == 0 { 1.0 } else { -1.0 },
-        );
-        let (pr, vr) = tangent_via(
-            c,
-            WaveKind::Cosine,
-            -1.0,
-            end_swap,
-            next,
-            if next == 0 { -1.0 } else { 1.0 },
-        );
-        let (pfh, vfh) = tangent_via(
-            c,
-            WaveKind::Cosine,
-            1.0,
-            crossover_via,
-            strand,
-            if strand == 0 { 1.0 } else { -1.0 },
-        );
-        let (prh, vrh) = tangent_via(
-            c,
-            WaveKind::Cosine,
-            -1.0,
-            crossover_via,
-            next,
-            if next == 0 { -1.0 } else { 1.0 },
-        );
+/// CL1. The verticals at both ends are on F.Cu above the axis and B.Cu below,
+/// like the wave ends they connect.
+fn make_cosine_elements(c: &SensorConfig) -> Vec<Element> {
+    let mut chain = Vec::new();
+    let x0 = c.x_start_mm;
+    let end = x0 + c.lambda_mm;
+    let (crossover, near_end) = (
+        x0 + 9.0 / 16.0 * c.lambda_mm,
+        x0 + 31.0 / 32.0 * c.lambda_mm,
+    );
+    let half = c.amplitude_mm / 2.0;
+    let side_via = c.side_via_offset();
+    let innermost = c.turns - 1;
+    let lead_x = x0 - c.chip_lead_in_mm;
+    let top_y = c.top_lead_y();
+    let bend = EndBend::new(c);
+    let EndBend {
+        pull_in,
+        centre_x,
+        radius,
+    } = bend;
+    let x_in = |turn: u32| x0 + f64::from(turn) * c.dy();
+    let x_out = |turn: u32| end - pull_in + f64::from(innermost - turn) * c.dy();
+    let height = |x: f64, turn: u32| wave_y(c, WaveKind::Cosine, 1.0, x, turn);
+    // Vias of the verticals are beside the innermost one, else on the vertical.
+    // Each is far enough below the next one in for the two vias to clear.
+    let step = (c.via_step().powi(2) - c.dy().powi(2)).max(0.0).sqrt();
+    let below = |y: f64, turn: u32| y - f64::from(innermost - turn) * step;
 
-        if strand == 0 {
-            if c.tx_enabled {
-                let via_x = c.tx_lead_via_x();
-                chain.push(connector(
-                    (lead_x, c.tx_y_cont()),
-                    (via_x, c.tx_y_cont()),
-                    B_CU,
-                ));
-                chain.push(connector((via_x, c.tx_y_cont()), (via_x, lead_y), F_CU));
-                chain.push(connector((via_x, lead_y), (x_in, lead_y), F_CU));
-                chain.push(connector((x_in, lead_y), (x_in, y_in), F_CU));
-            } else {
-                chain.push(connector((lead_x, lead_y), (x_in, lead_y), F_CU));
-                chain.push(connector((x_in, lead_y), (x_in, y_in), F_CU));
+    if c.tx_enabled {
+        let via_x = TxLayout::new(c).rx_via_x;
+        let lead_y = c.lead_y();
+        chain.push(connector((lead_x, top_y), (via_x, top_y), B_CU));
+        chain.push(connector((via_x, top_y), (via_x, lead_y), F_CU));
+        chain.push(connector((via_x, lead_y), (x0, lead_y), F_CU));
+        chain.push(connector((x0, lead_y), (x0, height(x0, 0)), F_CU));
+    } else {
+        chain.push(connector((lead_x, top_y), (x0, top_y), F_CU));
+        chain.push(connector((x0, top_y), (x0, height(x0, 0)), F_CU));
+    }
+    for turn in 0..c.turns {
+        let next = (turn + 1) % c.turns;
+        if turn > 0 {
+            let (x, y) = (x_in(turn), below(-half, turn));
+            chain.push(connector((x, -height(x, turn)), (x, y), B_CU));
+            if turn == innermost {
+                chain.push(connector((x, y), (x + side_via, y), B_CU));
+                chain.push(connector((x + side_via, y), (x, y), F_CU));
             }
-        } else {
-            let mid_via = (x_in + via_offset, -half_amplitude);
-            chain.push(connector((x_in, -y_in), (x_in, -half_amplitude), B_CU));
-            chain.push(connector((x_in, -half_amplitude), mid_via, B_CU));
-            chain.push(connector(mid_via, (x_in, -half_amplitude), F_CU));
-            chain.push(connector((x_in, -half_amplitude), (x_in, y_in), F_CU));
+            chain.push(connector((x, y), (x, height(x, turn)), F_CU));
         }
+        let outgoing = (WaveKind::Cosine, 1.0, turn);
+        let span = (x_in(turn), x_out(turn));
+        push_turn(&mut chain, c, outgoing, span, F_CU, &[crossover, near_end]);
 
-        let bulge_layer = if strand % 2 == 0 { F_CU } else { B_CU };
-        let mut handover = vec![connector((x_out, y_out), (x_out, half_amplitude), F_CU)];
-        if bulge_layer != F_CU {
-            let via_top = (x_out - via_offset, half_amplitude);
-            handover.push(connector((x_out, half_amplitude), via_top, F_CU));
-            handover.push(connector(via_top, (x_out, half_amplitude), bulge_layer));
-        }
-        handover.push(bulge(
-            (x_out, half_amplitude),
-            (x_out_next, -half_amplitude),
-            apex_x,
-            bulge_layer,
-        ));
-        if bulge_layer != B_CU {
-            let via_bottom = (x_out_next - via_offset, -half_amplitude);
-            handover.push(connector(
-                (x_out_next, -half_amplitude),
-                via_bottom,
-                bulge_layer,
+        // The bends to the next turn in are nested on F.Cu. The last one goes
+        // back out to turn 0 across all of them, so it is on B.Cu.
+        let (x, x_next) = (x_out(turn), x_out(next));
+        let last = next == 0 && turn > 0;
+        let r = bend.radius_of(c, turn);
+        let on_bend = |x: f64| (r.powi(2) - (x - centre_x).powi(2)).max(0.0).sqrt();
+        let (top, bottom) = (on_bend(x), -on_bend(x_next));
+        if last {
+            // Low enough for the via to stay clear of the waves.
+            let y = top.min(half);
+            chain.push(connector((x, height(x, turn)), (x, y), F_CU));
+            chain.push(connector((x, y), (x - side_via, y), F_CU));
+            chain.push(connector((x - side_via, y), (x, y), B_CU));
+            if y < top {
+                chain.push(connector((x, y), (x, top), B_CU));
+            }
+            chain.push(bulge((x, top), (x_next, bottom), centre_x + r, B_CU));
+            chain.push(connector(
+                (x_next, bottom),
+                (x_next, -height(x_next, next)),
+                B_CU,
             ));
-            handover.push(connector(via_bottom, (x_out_next, -half_amplitude), B_CU));
+        } else {
+            chain.push(connector((x, height(x, turn)), (x, top), F_CU));
+            chain.push(bulge((x, top), (x_next, bottom), centre_x + r, F_CU));
+            // Below the bend, and clear of the vias of the turns further in.
+            let y = (next..=innermost).rev().fold(-half + step, |y, t| {
+                let r = radius + f64::from(innermost - t) * c.dy();
+                (y - step).min(-(r.powi(2) - (x_out(t) - centre_x).powi(2)).max(0.0).sqrt())
+            });
+            if next == innermost {
+                chain.push(connector((x_next, bottom), (x_next - side_via, y), F_CU));
+                chain.push(connector((x_next - side_via, y), (x_next, y), B_CU));
+            } else {
+                chain.push(connector((x_next, bottom), (x_next, y), F_CU));
+            }
+            chain.push(connector(
+                (x_next, y),
+                (x_next, -height(x_next, next)),
+                B_CU,
+            ));
         }
-        handover.push(connector(
-            (x_out_next, -half_amplitude),
-            (x_out_next, -y_out_next),
-            B_CU,
-        ));
-
-        chain.push(wave(
-            WaveKind::Cosine,
-            1.0,
-            x_in,
-            crossover_via,
-            F_CU,
-            strand,
-        ));
-        chain.push(connector((pfh.x, pfh.y), (vfh.x, vfh.y), F_CU));
-        chain.push(connector((vfh.x, vfh.y), (pfh.x, pfh.y), B_CU));
-        chain.push(wave(
-            WaveKind::Cosine,
-            1.0,
-            crossover_via,
-            end_swap,
-            B_CU,
-            strand,
-        ));
-        chain.push(connector((pf.x, pf.y), (vf.x, vf.y), B_CU));
-        chain.push(connector((vf.x, vf.y), (pf.x, pf.y), F_CU));
-        chain.push(wave(WaveKind::Cosine, 1.0, end_swap, x_out, F_CU, strand));
-        chain.extend(handover);
-
-        chain.push(wave(
-            WaveKind::Cosine,
-            -1.0,
-            x_out_next,
-            end_swap,
-            B_CU,
-            next,
-        ));
-        chain.push(connector((pr.x, pr.y), (vr.x, vr.y), B_CU));
-        chain.push(connector((vr.x, vr.y), (pr.x, pr.y), F_CU));
-        chain.push(wave(
-            WaveKind::Cosine,
-            -1.0,
-            end_swap,
-            crossover_via,
-            F_CU,
-            next,
-        ));
-        chain.push(connector((prh.x, prh.y), (vrh.x, vrh.y), F_CU));
-        chain.push(connector((vrh.x, vrh.y), (prh.x, prh.y), B_CU));
-        chain.push(wave(
-            WaveKind::Cosine,
-            -1.0,
-            crossover_via,
-            x_in_next,
-            B_CU,
-            next,
-        ));
+        let returning = (WaveKind::Cosine, -1.0, next);
+        let span = (x_next, x_in(next));
+        push_turn(&mut chain, c, returning, span, B_CU, &[near_end, crossover]);
     }
-
-    let y_start = wave_y(c, WaveKind::Cosine, 1.0, x0, 0);
-    chain.push(connector((x0, -y_start), (x0, -lead_y), B_CU));
-    Ok(chain)
+    let joint = return_joint(c);
+    chain.push(connector((x0, -height(x0, 0)), (joint.x, joint.y), B_CU));
+    chain
 }
 
 fn element_endpoints(c: &SensorConfig, element: Element) -> (Point, Point, u32) {
@@ -873,7 +817,7 @@ fn fit_wave_spline(
         let t = t_start + delta * u;
         let (f, fp) = base_and_slope(c, kind, t);
         let k = std::f64::consts::TAU / c.lambda_mm;
-        let dx = 1.0 - f64::from(strand) * c.dy() * k * k * f / fp.hypot(1.0).powi(3);
+        let dx = 1.0 - c.turn_offset(strand) * k * k * f / fp.hypot(1.0).powi(3);
         (
             wave_point(c, kind, side, t, strand),
             point(delta * dx, delta * side * fp * dx),
@@ -945,11 +889,36 @@ fn via_key(p: Point) -> (i64, i64) {
     )
 }
 
+/// Copper settings of one coil.
+#[derive(Clone, Copy)]
+struct Copper {
+    trace_width_mm: f64,
+    via_size_mm: f64,
+    via_drill_mm: f64,
+    is_active: bool,
+}
+
 fn emit_chain(
     c: &SensorConfig,
     elements: &[Element],
     net: &str,
-) -> Result<SensorNetGeometry, String> {
+    copper: Copper,
+) -> Result<(SensorNetGeometry, Vec<Piece>), String> {
+    let is_active = copper.is_active;
+    let half_width = copper.trace_width_mm / 2.0;
+    // Chords of this length stay within the limit at the tightest wave crest.
+    let curvature = 4.0 * std::f64::consts::PI.powi(2) * c.amplitude_mm / c.lambda_mm.powi(2);
+    let step = (8.0 * clearance::CHORD_MM / curvature)
+        .sqrt()
+        .min(clearance::PIECE_MM);
+    let mut pieces = Vec::new();
+    let mut along = 0.0;
+    let mut run = |pieces: &mut Vec<Piece>, a: Point, b: Point, layer: u32| {
+        clearance::push_run(pieces, (a, b), layer, half_width, along)?;
+        along += a.distance_to(b);
+        Ok::<f64, String>(along)
+    };
+    let mut reached = 0.0;
     let mut segments = Vec::new();
     let mut curves = Vec::new();
     let mut splines = Vec::new();
@@ -978,18 +947,29 @@ fn emit_chain(
                         to_layer: layer,
                         net: net.to_string(),
                     });
+                    pieces.extend([F_CU, B_CU].map(|layer| Piece {
+                        a: start,
+                        b: start,
+                        layer,
+                        half_width: copper.via_size_mm / 2.0,
+                        along: reached,
+                        branch: 0.0,
+                    }));
                 }
             }
         }
 
         match element {
-            Element::Connector { .. } => segments.push(RouteSegment {
-                start,
-                end,
-                layer,
-                net: net.to_string(),
-                is_active: true,
-            }),
+            Element::Connector { .. } => {
+                reached = run(&mut pieces, start, end, layer)?;
+                segments.push(RouteSegment {
+                    start,
+                    end,
+                    layer,
+                    net: net.to_string(),
+                    is_active,
+                });
+            }
             Element::Wave {
                 kind,
                 side,
@@ -1001,134 +981,212 @@ fn emit_chain(
                 if x_start != x_end {
                     let (control_points, knots) =
                         fit_wave_spline(c, kind, side, x_start, x_end, strand, start, end)?;
-                    splines.push(RouteSpline {
+                    let spline = RouteSpline {
                         degree: 3,
                         control_points,
                         knots,
                         weights: vec![],
                         layer,
                         net: net.to_string(),
-                        is_active: true,
-                    });
+                        is_active,
+                    };
+                    for part in spline.tessellate(step)? {
+                        reached = run(&mut pieces, part.start, part.end, layer)?;
+                    }
+                    splines.push(spline);
                 }
             }
             Element::Bulge { apex_x, .. } => {
                 let (start, mid, end) = bulge_arc(start, end, apex_x)?;
-                curves.push(RouteCurve {
+                let curve = RouteCurve {
                     start,
                     mid,
                     end,
                     layer,
                     net: net.to_string(),
-                    is_active: true,
-                });
+                    is_active,
+                };
+                for part in curve.tessellate(clearance::CHORD_MM) {
+                    reached = run(&mut pieces, part.start, part.end, layer)?;
+                }
+                curves.push(curve);
             }
         }
         previous = Some((end, layer));
     }
-    Ok(SensorNetGeometry {
+    let geometry = SensorNetGeometry {
         name: net.to_string(),
         segments,
         curves,
         splines,
         vias,
-        trace_width_mm: c.trace_width_mm,
-        via_size_mm: c.via_size_mm,
-        via_drill_mm: c.via_drill_mm,
+        trace_width_mm: copper.trace_width_mm,
+        via_size_mm: copper.via_size_mm,
+        via_drill_mm: copper.via_drill_mm,
         via_plating_um: c.via_plating_um,
         arc_step_mm: c.arc_step_mm,
-    })
+    };
+    Ok((geometry, pieces))
 }
 
-fn generate_tx(c: &SensorConfig) -> (Vec<RouteSegment>, Vec<Via>, Vec<(String, Point)>) {
-    let x1 = c.tx_x1();
-    let x2 = c.tx_x2();
-    let x3 = c.tx_x3();
-    let xr = c.tx_xr();
-    let xri = c.tx_xri();
-    let lead_x = c.x_start_mm - c.chip_lead_in_mm;
-    let y_out = c.tx_y_outer();
-    let y_in = c.tx_y_inner();
-    let y_l1 = c.tx_y_l1();
-    let y_f = c.tx_y_f();
-    let y_p1 = c.tx_y_p1();
-    let y_u1 = c.tx_y_u1();
-    let y_j2 = c.tx_y_j2();
+/// OSC1 to the centre tap to OSC2. Clockwise throughout.
+fn make_tx_elements(c: &SensorConfig) -> Vec<Element> {
+    let t = TxLayout::new(c);
+    let runs: [(u32, &[(f64, f64)]); 4] = [
+        // Two turns inward on F.Cu, through the tap and past the leads.
+        (
+            F_CU,
+            &[
+                (t.lead_x, t.osc1_y),
+                (t.outer_x, t.osc1_y),
+                (t.outer_x, t.outer_y),
+                (t.right_x, t.outer_y),
+                (t.right_x, -t.outer_y),
+                (t.second_x, -t.outer_y),
+                (t.second_x, t.inner_y),
+                (t.inner_right_x, t.inner_y),
+                (t.inner_right_x, -t.inner_y),
+                (t.tap_x, -t.inner_y),
+                (t.tap_x, t.tap_y),
+                (t.tap_x, t.above_y),
+            ],
+        ),
+        // One inner turn on B.Cu, a hop past the leads, and one outer turn.
+        (
+            B_CU,
+            &[
+                (t.tap_x, t.above_y),
+                (t.tap_x, t.inner_y),
+                (t.inner_right_x, t.inner_y),
+                (t.inner_right_x, -t.inner_y),
+                (t.hop_x, -t.inner_y),
+                (t.hop_x, t.below_y),
+            ],
+        ),
+        (F_CU, &[(t.hop_x, t.below_y), (t.hop_x, t.above_y)]),
+        (
+            B_CU,
+            &[
+                (t.hop_x, t.above_y),
+                (t.hop_x, t.outer_y),
+                (t.right_x, t.outer_y),
+                (t.right_x, -t.outer_y),
+                (t.second_x, -t.outer_y),
+                (t.second_x, t.osc2_y),
+                (t.lead_x, t.osc2_y),
+            ],
+        ),
+    ];
+    runs.iter()
+        .flat_map(|(layer, points)| points.windows(2).map(|p| connector(p[0], p[1], *layer)))
+        .collect()
+}
 
-    let tagged = [
-        ((lead_x, y_p1), (x1, y_p1), F_CU),
-        ((x1, y_p1), (x1, y_out), F_CU),
-        ((x1, y_out), (xr, y_out), F_CU),
-        ((xr, y_out), (xr, -y_out), F_CU),
-        ((xr, -y_out), (x1, -y_out), F_CU),
-        ((x1, -y_out), (x1, y_l1), F_CU),
-        ((x1, y_l1), (x1, -y_out), B_CU),
-        ((x1, -y_out), (xr, -y_out), B_CU),
-        ((xr, -y_out), (xr, y_out), B_CU),
-        ((xr, y_out), (x2, y_out), B_CU),
-        ((x2, y_out), (x2, y_u1), B_CU),
-        ((x2, y_u1), (x2, -y_in), F_CU),
-        ((x2, -y_in), (xri, -y_in), F_CU),
-        ((xri, -y_in), (xri, y_in), F_CU),
-        ((xri, y_in), (x2, y_in), F_CU),
-        ((x2, y_in), (x2, y_j2), F_CU),
-        ((x2, y_j2), (x3, y_j2), B_CU),
-        ((x3, y_j2), (x3, y_in), B_CU),
-        ((x3, y_in), (xri, y_in), B_CU),
-        ((xri, y_in), (xri, -y_in), B_CU),
-        ((xri, -y_in), (x2, -y_in), B_CU),
-        ((x2, -y_in), (x2, y_f), B_CU),
-        ((x2, y_f), (lead_x, y_f), B_CU),
+fn emit_tx(c: &SensorConfig) -> Result<(SensorNetGeometry, Vec<Piece>), String> {
+    let copper = Copper {
+        trace_width_mm: c.tx_trace_width_mm,
+        via_size_mm: c.tx_via_size_mm,
+        via_drill_mm: c.tx_via_drill_mm,
+        is_active: false,
+    };
+    let t = TxLayout::new(c);
+    let tap = point(t.tap_x, t.tap_y);
+    let (mut net, mut pieces) = emit_chain(c, &make_tx_elements(c), "OSC", copper)?;
+    // The centre tap leaves on B.Cu, below the receiver leads.
+    let lead = [connector((tap.x, tap.y), (t.lead_x, t.tap_y), B_CU)];
+    let (tap_net, tap_pieces) = emit_chain(c, &lead, "OSC", copper)?;
+    let along = pieces
+        .iter()
+        .filter(|p| p.layer == F_CU && p.a.x == tap.x && p.b.x == tap.x)
+        .min_by(|p, q| tap.distance_to(p.a).total_cmp(&tap.distance_to(q.a)))
+        .map_or(0.0, |p| p.along);
+    pieces.extend([F_CU, B_CU].map(|layer| Piece {
+        a: tap,
+        b: tap,
+        layer,
+        half_width: c.tx_via_size_mm / 2.0,
+        along,
+        branch: 0.0,
+    }));
+    pieces.extend(tap_pieces.into_iter().map(|p| Piece {
+        along,
+        branch: p.along,
+        ..p
+    }));
+    net.segments.extend(tap_net.segments);
+    net.vias.push(Via {
+        position: tap,
+        from_layer: F_CU,
+        to_layer: B_CU,
+        net: "OSC".into(),
+    });
+    Ok((net, pieces))
+}
+
+fn terminals(c: &SensorConfig) -> Vec<SensorTerminal> {
+    let lead_x = c.x_start_mm - c.chip_lead_in_mm;
+    let mut leads = vec![
+        ("CL1", "CL1", c.top_lead_y()),
+        ("CL2", "CL2", c.lead_y()),
+        ("GND", "CL2", -c.lead_y()),
     ];
-    let segments = tagged
+    if c.tx_enabled {
+        let t = TxLayout::new(c);
+        leads.extend([
+            ("VIN", "OSC", t.tap_y),
+            ("OSC1", "OSC", t.osc1_y),
+            ("OSC2", "OSC", t.osc2_y),
+        ]);
+    }
+    leads
         .into_iter()
-        .map(|((x1, y1), (x2, y2), layer)| RouteSegment {
-            start: point(x1, y1),
-            end: point(x2, y2),
-            layer,
-            net: "OSC".into(),
-            is_active: false,
+        .map(|(name, net, y)| SensorTerminal {
+            name: name.into(),
+            net: net.into(),
+            position: point(lead_x, y),
         })
-        .collect();
-    let vias = [(x1, y_l1), (x2, y_u1), (x2, y_j2)]
-        .into_iter()
-        .map(|(x, y)| Via {
-            position: point(x, y),
-            from_layer: F_CU,
-            to_layer: B_CU,
-            net: "OSC".into(),
-        })
-        .collect();
-    let terminals = vec![
-        ("OSC".to_string(), point(lead_x, y_p1)),
-        ("OSC".to_string(), point(lead_x, y_f)),
-    ];
-    (segments, vias, terminals)
+        .collect()
 }
 
 /// Generate the cosine (CL1), sine (CL2), and optional transmitter (OSC).
 pub fn generate_sensor(c: &SensorConfig) -> Result<SensorGeometry, String> {
     validate(c)?;
-    let cosine = make_cosine_elements(c)?;
-    let sine = make_sine_elements(c)?;
-    let mut nets = vec![emit_chain(c, &cosine, "CL1")?, emit_chain(c, &sine, "CL2")?];
-    let mut terminal_markers = Vec::new();
+    let receiver = Copper {
+        trace_width_mm: c.trace_width_mm,
+        via_size_mm: c.via_size_mm,
+        via_drill_mm: c.via_drill_mm,
+        is_active: true,
+    };
+    let mut coils = vec![
+        emit_chain(c, &make_cosine_elements(c), "CL1", receiver)?,
+        emit_chain(c, &make_sine_elements(c), "CL2", receiver)?,
+    ];
     if c.tx_enabled {
-        let (segments, vias, terminals) = generate_tx(c);
-        terminal_markers = terminals;
-        nets.push(SensorNetGeometry {
-            name: "OSC".into(),
-            segments,
-            curves: vec![],
-            splines: vec![],
-            vias,
-            trace_width_mm: c.tx_trace_width_mm,
-            via_size_mm: c.tx_via_size_mm,
-            via_drill_mm: c.tx_via_drill_mm,
-            via_plating_um: c.via_plating_um,
-            arc_step_mm: c.arc_step_mm,
-        });
+        coils.push(emit_tx(c)?);
     }
+    let (nets, copper): (Vec<_>, Vec<_>) = coils
+        .into_iter()
+        .map(|(net, pieces)| {
+            let name = match net.name.as_str() {
+                "CL1" => "CL1",
+                "CL2" => "CL2",
+                _ => "the transmitter",
+            };
+            (net, (name, pieces))
+        })
+        .unzip();
+    clearance::check(
+        &copper,
+        &clearance::Rules {
+            min_gap_mm: c.min_clearance_mm,
+            same_bend_mm: c.lambda_mm / 8.0,
+            joint: (
+                return_joint(c),
+                2.0 * (c.trace_width_mm + c.min_clearance_mm),
+            ),
+        },
+    )?;
+    let terminal_markers = terminals(c);
 
     let mut bounds = [
         f64::INFINITY,
@@ -1164,7 +1222,7 @@ pub fn generate_sensor(c: &SensorConfig) -> Result<SensorGeometry, String> {
             bounds[3] = bounds[3].max(p.y);
         }
     }
-    for (_, p) in &terminal_markers {
+    for p in terminal_markers.iter().map(|t| &t.position) {
         bounds[0] = bounds[0].min(p.x);
         bounds[1] = bounds[1].min(p.y);
         bounds[2] = bounds[2].max(p.x);
@@ -1202,7 +1260,9 @@ fn validate_copper(
     }
     // The motor model also measures plating outward from the finished hole.
     if drill + 2.0 * c.via_plating_um / 1000.0 > diameter + 1e-9 {
-        return Err(format!("{label} via plating exceeds the annular ring width"));
+        return Err(format!(
+            "{label} via plating exceeds the annular ring width"
+        ));
     }
     Ok(())
 }
@@ -1227,8 +1287,6 @@ fn validate(c: &SensorConfig) -> Result<(), String> {
         || c.trace_gap_mm < 0.0
         || !c.min_clearance_mm.is_finite()
         || c.min_clearance_mm <= 0.0
-        || !c.end_inset_mm.is_finite()
-        || c.end_inset_mm < 0.0
         || !c.bulge_apex_offset_mm.is_finite()
     {
         return Err(
@@ -1250,18 +1308,29 @@ fn validate(c: &SensorConfig) -> Result<(), String> {
         return Err("Sensor turns must be between 1 and 8".into());
     }
 
-    let max_offset = f64::from(c.turns - 1) * c.dy();
+    sample_count(c.lambda_mm / 0.01)?;
+    let max_offset = c.max_offset();
     let min_radius = c.lambda_mm.powi(2) / (4.0 * std::f64::consts::PI.powi(2) * c.amplitude_mm);
     if max_offset >= min_radius {
         return Err(format!(
             "Sensor turn offset ({max_offset:.3} mm) reaches the minimum wave curvature radius ({min_radius:.3} mm)"
         ));
     }
-    if max_offset >= c.amplitude_mm {
-        return Err("Sensor strand offset is too large for the sine axis crossing".into());
+    if max_offset + c.dy() >= c.amplitude_mm / 2.0 {
+        return Err("The turns do not fit within the amplitude. Use fewer turns, a smaller trace gap or a larger amplitude.".into());
     }
-    if c.lead_y() >= c.amplitude_mm {
-        return Err("Sensor lead-in height is outside the sine wave range".into());
+    // A turn with neighbours on both sides has its vias on the trace itself.
+    let via_gap = (c.via_size_mm - c.trace_width_mm) / 2.0 + c.min_clearance_mm;
+    if c.turns > 2 && c.trace_gap_mm + EPSILON < via_gap {
+        return Err(format!(
+            "More than 2 turns need an RX trace gap of at least {via_gap:.3} mm, so the vias of the middle turns clear the turns beside them. Increase the gap or use smaller vias."
+        ));
+    }
+    if c.bulge_apex_offset_mm <= c.dy() {
+        return Err(format!(
+            "The bulge apex offset must be more than {:.3} mm to go around the last vertical trace",
+            c.dy()
+        ));
     }
 
     if c.tx_enabled {
@@ -1287,15 +1356,20 @@ fn validate(c: &SensorConfig) -> Result<(), String> {
         if !c.tx_corner_offset_mm.is_finite() || c.tx_corner_offset_mm <= 0.0 {
             return Err("TX corner offset must be positive and finite".into());
         }
-        let offset = c.tx_via_offset();
-        if c.rx_tx_gap_mm <= c.tx_strand_pitch_mm + offset {
-            return Err("RX/TX gap is too small for the cosine lead-in via".into());
+        let layout = TxLayout::new(c);
+        let min_gap = layout.min_rx_tx_gap(c);
+        if c.rx_tx_gap_mm + EPSILON < min_gap {
+            return Err(format!(
+                "RX/TX gap must be at least {min_gap:.2} mm to fit the transmitter vias"
+            ));
         }
-        if c.rx_tx_gap_mm >= c.chip_lead_in_mm {
+        if c.rx_tx_gap_mm + c.min_clearance_mm + c.tx_trace_width_mm >= c.chip_lead_in_mm {
             return Err("RX/TX gap must stay below chip lead-in length".into());
         }
-        if c.tx_y_u1() < c.tx_y_cont() + offset || c.tx_y_j2() < c.tx_y_cont() + offset {
-            return Err("TX upper left-side vias do not clear the cosine lead-in".into());
+        if layout.above_y + c.tx_via_offset() > layout.inner_y
+            || c.tx_via_offset() - layout.osc2_y > layout.inner_y
+        {
+            return Err("The leads do not fit inside the transmitter. Use a larger amplitude, smaller vias or a smaller trace gap.".into());
         }
     }
     Ok(())
@@ -1348,37 +1422,28 @@ mod tests {
         );
     }
 
-    fn push_hash_value(hash: &mut u64, value: i64) {
-        for byte in value.to_le_bytes() {
-            *hash ^= u64::from(byte);
-            *hash = hash.wrapping_mul(0x100000001b3);
-        }
+    /// Signed area of a coil, closed by a straight line between its terminals.
+    fn signed_area(pieces: &[Piece], extra: &[Point]) -> f64 {
+        let mut path: Vec<Point> = pieces
+            .iter()
+            .filter(|p| p.branch == 0.0 && p.a != p.b)
+            .flat_map(|p| [p.a, p.b])
+            .collect();
+        path.extend(extra);
+        let next = path.iter().cycle().skip(1);
+        path.iter()
+            .zip(next)
+            .map(|(a, b)| (a.x * b.y - b.x * a.y) / 2.0)
+            .sum()
     }
 
-    fn segment_hash(segments: &[RouteSegment]) -> u64 {
-        let mut hash = 0xcbf29ce484222325;
-        for segment in segments {
-            for value in [
-                segment.start.x,
-                segment.start.y,
-                segment.end.x,
-                segment.end.y,
-            ] {
-                push_hash_value(&mut hash, (value * 1_000_000.0).round() as i64);
-            }
-            push_hash_value(&mut hash, i64::from(segment.layer));
+    fn receiver(c: &SensorConfig) -> Copper {
+        Copper {
+            trace_width_mm: c.trace_width_mm,
+            via_size_mm: c.via_size_mm,
+            via_drill_mm: c.via_drill_mm,
+            is_active: true,
         }
-        hash
-    }
-
-    fn via_hash(vias: &[Via]) -> u64 {
-        let mut hash = 0xcbf29ce484222325;
-        for via in vias {
-            for value in [via.position.x, via.position.y] {
-                push_hash_value(&mut hash, (value * 1_000_000.0).round() as i64);
-            }
-        }
-        hash
     }
 
     #[test]
@@ -1393,16 +1458,16 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["CL1", "CL2", "OSC"]
         );
-        assert_eq!(geometry.nets[0].segments.len(), 33);
-        assert_eq!(geometry.nets[0].curves.len(), 2);
-        assert_eq!(geometry.nets[0].splines.len(), 12);
-        assert_eq!(geometry.nets[0].vias.len(), 12);
-        assert_eq!(geometry.nets[1].segments.len(), 27);
-        assert_eq!(geometry.nets[1].splines.len(), 16);
-        assert_eq!(geometry.nets[1].vias.len(), 12);
-        assert_eq!(geometry.nets[2].segments.len(), 23);
-        assert_eq!(geometry.nets[2].vias.len(), 3);
-        assert_eq!(geometry.terminal_markers.len(), 2);
+        for (net, segments, curves, splines, vias) in [
+            (&geometry.nets[0], 34, 2, 12, 12),
+            (&geometry.nets[1], 26, 0, 16, 12),
+            (&geometry.nets[2], 24, 0, 0, 4),
+        ] {
+            assert_eq!(net.segments.len(), segments, "{}", net.name);
+            assert_eq!(net.curves.len(), curves, "{}", net.name);
+            assert_eq!(net.splines.len(), splines, "{}", net.name);
+            assert_eq!(net.vias.len(), vias, "{}", net.name);
+        }
         for net in &geometry.nets[..2] {
             assert_eq!(net.trace_width_mm, config.trace_width_mm);
             assert_eq!(net.via_size_mm, config.via_size_mm);
@@ -1431,10 +1496,11 @@ mod tests {
 
     fn assert_receiver_chains(config: &SensorConfig) {
         let geometry = generate_sensor(config).unwrap();
-        for (net, elements) in geometry.nets.iter().zip([
-            make_cosine_elements(config).unwrap(),
-            make_sine_elements(config).unwrap(),
-        ]) {
+        for (net, elements) in geometry
+            .nets
+            .iter()
+            .zip([make_cosine_elements(config), make_sine_elements(config)])
+        {
             let mut segments = net.segments.iter();
             let mut arcs = net.curves.iter();
             let mut splines = net.splines.iter();
@@ -1470,32 +1536,237 @@ mod tests {
         }
     }
 
+    /// Copper settings of the Microchip reference boards, two layers each.
+    fn reference_boards() -> [SensorConfig; 3] {
+        let fine = SensorConfig {
+            min_trace_mm: 0.12,
+            min_clearance_mm: 0.13,
+            trace_width_mm: 0.127,
+            via_drill_mm: 0.203,
+            via_size_mm: 0.406,
+            tx_trace_width_mm: 0.203,
+            tx_strand_pitch_mm: 0.38,
+            tx_via_drill_mm: 0.203,
+            tx_via_size_mm: 0.406,
+            ..Default::default()
+        };
+        [
+            SensorConfig {
+                lambda_mm: 120.18,
+                trace_gap_mm: 0.143,
+                ..fine.clone()
+            },
+            SensorConfig {
+                lambda_mm: 240.0,
+                amplitude_mm: 2.2,
+                trace_width_mm: 0.152,
+                trace_gap_mm: 0.158,
+                ..fine.clone()
+            },
+            // The 14W50 has three turns. Ours need a wider gap for the vias.
+            SensorConfig {
+                lambda_mm: 70.0,
+                amplitude_mm: 5.62,
+                turns: 3,
+                trace_gap_mm: 0.27,
+                ..fine
+            },
+        ]
+    }
+
+    fn working_configs() -> Vec<SensorConfig> {
+        let mut configs = reference_boards().to_vec();
+        configs.push(SensorConfig::default());
+        for turns in [1, 3, 4, 5] {
+            let mut c = SensorConfig {
+                turns,
+                trace_gap_mm: 0.45,
+                ..Default::default()
+            };
+            if turns == 5 {
+                c.amplitude_mm = 8.0;
+            }
+            configs.push(c);
+        }
+        configs
+    }
+
     #[test]
-    fn default_geometry_matches_reference_terminals_and_tx_vias() {
-        let geometry = generate_sensor(&SensorConfig::default()).unwrap();
-        let cl1 = &geometry.nets[0];
-        let cl2 = &geometry.nets[1];
-        assert_point_near(cl1.segments[0].start, point(-10.0, 0.825));
-        assert_point_near(cl2.segments[0].start, point(-10.0, 0.275));
-        assert_point_near(cl2.segments.last().unwrap().end, point(-10.0, -0.275));
-        for (via, expected) in geometry.nets[2].vias.iter().zip([
-            point(-4.0, -0.85),
-            point(-3.55, 1.4),
-            point(-3.55, 1.95),
-        ]) {
-            assert_point_near(via.position, expected);
+    fn transmitter_turns_all_wind_the_same_way() {
+        for c in working_configs() {
+            let t = TxLayout::new(&c);
+            let area = signed_area(&emit_tx(&c).unwrap().1, &[]);
+            let turn = |x: f64, right: f64, y: f64| (right - x) * 2.0 * y;
+            let turns = 2.0 * turn(t.second_x, t.right_x, t.outer_y)
+                + 2.0 * turn(t.tap_x, t.inner_right_x, t.inner_y);
+            // Clockwise, so negative. The leads and side steps add a little.
+            assert!((area + turns).abs() < 0.01 * turns, "{area} for {turns}");
         }
     }
 
     #[test]
-    fn default_geometry_matches_python_reference_coordinate_fingerprints() {
-        let geometry = generate_sensor(&SensorConfig::default()).unwrap();
-        // Fingerprints are generated from the Python prototype, rounding
-        // coordinates to 1 nm before hashing to ignore libm last-bit noise.
-        assert_eq!(via_hash(&geometry.nets[0].vias), 0x4f9274dfa19241b8);
-        assert_eq!(via_hash(&geometry.nets[1].vias), 0xce2415f56dddbbec);
-        assert_eq!(segment_hash(&geometry.nets[2].segments), 0xc5ddd3f717ccfb40);
-        assert_eq!(via_hash(&geometry.nets[2].vias), 0xf7a47817bc5c7a2f);
+    fn the_centre_tap_splits_the_transmitter_evenly() {
+        let c = SensorConfig::default();
+        let geometry = generate_sensor(&c).unwrap();
+        let find = |name: &str| {
+            geometry
+                .terminal_markers
+                .iter()
+                .find(|t| t.name == name)
+                .unwrap()
+        };
+        for name in ["OSC1", "VIN", "OSC2"] {
+            let terminal = find(name);
+            assert_eq!(terminal.net, "OSC");
+            assert!(geometry.nets[2]
+                .segments
+                .iter()
+                .any(|s| s.start == terminal.position || s.end == terminal.position));
+        }
+        let (_, pieces) = emit_tx(&c).unwrap();
+        let end = pieces
+            .iter()
+            .filter(|p| p.branch == 0.0)
+            .map(|p| p.along)
+            .fold(0.0, f64::max);
+        let tap = pieces.iter().find(|p| p.branch > 0.0).unwrap().along;
+        assert!((tap / end - 0.5).abs() < 0.01, "{tap} of {end}");
+    }
+
+    #[test]
+    fn receiver_loops_of_opposite_sign_are_equal() {
+        for c in working_configs() {
+            let joint = return_joint(&c);
+            for (elements, extra) in [
+                (
+                    make_cosine_elements(&c),
+                    vec![
+                        joint,
+                        point(joint.x, -c.lead_y()),
+                        terminals(&c)[2].position,
+                    ],
+                ),
+                (make_sine_elements(&c), vec![]),
+            ] {
+                let (_, pieces) = emit_chain(&c, &elements, "test", receiver(&c)).unwrap();
+                let area = signed_area(&pieces, &extra).abs();
+                let leads = c.chip_lead_in_mm * (c.top_lead_y() + c.lead_y());
+                let one_loop = 2.0 / std::f64::consts::PI * c.amplitude_mm * c.lambda_mm;
+                assert!(
+                    area < leads + 0.05 * one_loop,
+                    "{area} mm2 left over, leads {leads}, one loop {one_loop}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_turn_count_keeps_its_clearance_or_says_why_not() {
+        for c in working_configs() {
+            assert_receiver_chains(&c);
+        }
+        let error = |c: SensorConfig| generate_sensor(&c).unwrap_err();
+        assert!(error(SensorConfig {
+            turns: 3,
+            ..Default::default()
+        })
+        .contains("at least 0.425 mm"));
+        assert!(error(SensorConfig {
+            lambda_mm: 30.0,
+            ..Default::default()
+        })
+        .contains("near x ="));
+        assert!(error(SensorConfig {
+            rx_tx_gap_mm: 2.0,
+            ..Default::default()
+        })
+        .contains("at least"));
+        assert!(error(SensorConfig {
+            amplitude_mm: 1.2,
+            turns: 1,
+            ..Default::default()
+        })
+        .contains("leads do not fit"));
+        // Flat waves with many turns, whose ends have to be cut short.
+        generate_sensor(&SensorConfig {
+            turns: 4,
+            trace_gap_mm: 0.45,
+            lambda_mm: 240.0,
+            ..Default::default()
+        })
+        .unwrap();
+        // Turns spaced at exactly the minimum gap are allowed.
+        let limit = SensorConfig {
+            trace_gap_mm: 0.2,
+            ..Default::default()
+        };
+        generate_sensor(&limit).unwrap();
+        // Short periods must not make the check compare a lead with itself.
+        for lambda_mm in [50.0, 70.0] {
+            generate_sensor(&SensorConfig {
+                lambda_mm,
+                via_size_mm: 0.4,
+                tx_via_size_mm: 0.4,
+                ..Default::default()
+            })
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn copper_that_touches_itself_or_another_coil_is_reported() {
+        let run = |points: &[(f64, f64)], from: f64| {
+            let mut pieces = Vec::new();
+            let mut along = from;
+            for p in points.windows(2) {
+                let (a, b) = (point(p[0].0, p[0].1), point(p[1].0, p[1].1));
+                clearance::push_run(&mut pieces, (a, b), F_CU, 0.1, along).unwrap();
+                along += a.distance_to(b);
+            }
+            pieces
+        };
+        let rules = clearance::Rules {
+            min_gap_mm: 0.2,
+            same_bend_mm: 10.0,
+            joint: (point(0.0, 50.0), 1.0),
+        };
+        let check = |coils: &[(&str, Vec<Piece>)]| clearance::check(coils, &rules);
+        // A coil that comes back over its own start, like the old transmitter.
+        let ring = [
+            (0.0, 0.0),
+            (0.0, 20.0),
+            (30.0, 20.0),
+            (30.0, -20.0),
+            (0.0, -20.0),
+            (0.0, 5.0),
+        ];
+        assert!(check(&[("OSC", run(&ring, 0.0))])
+            .unwrap_err()
+            .contains("Two turns of OSC touch"));
+        let open = [
+            (0.0, 0.0),
+            (0.0, 20.0),
+            (30.0, 20.0),
+            (30.0, -20.0),
+            (0.0, -20.0),
+            (0.0, -1.0),
+        ];
+        check(&[("OSC", run(&open, 0.0))]).unwrap();
+        // Two coils: crossing, too close, and joined on purpose.
+        let line = |y: f64| run(&[(-20.0, y), (20.0, y)], 0.0);
+        let across = run(&[(0.3, -20.0), (0.3, 20.0)], 0.0);
+        assert!(check(&[("A", line(0.0)), ("B", across)])
+            .unwrap_err()
+            .contains("A and B touch near x = 0.3, y = 0.0"));
+        assert!(check(&[("A", line(0.0)), ("B", line(0.3))])
+            .unwrap_err()
+            .contains("only 0.100 mm apart"));
+        check(&[("A", line(0.0)), ("B", line(0.4))]).unwrap();
+        check(&[
+            ("A", line(50.0)),
+            ("B", run(&[(0.0, 50.0), (0.0, 60.0)], 0.0)),
+        ])
+        .unwrap();
     }
 
     #[test]
@@ -1504,17 +1775,20 @@ mod tests {
         config.tx_enabled = false;
         let geometry = generate_sensor(&config).unwrap();
         assert_eq!(geometry.nets.len(), 2);
-        assert!(geometry.terminal_markers.is_empty());
-    }
-
-    #[test]
-    fn one_and_three_turn_configurations_generate_contiguous_chains() {
-        for turns in [1, 3] {
-            let config = SensorConfig {
-                turns,
-                ..SensorConfig::default()
-            };
-            assert_receiver_chains(&config);
+        let names: Vec<_> = geometry
+            .terminal_markers
+            .iter()
+            .map(|t| t.name.as_str())
+            .collect();
+        assert_eq!(names, ["CL1", "CL2", "GND"]);
+        let ends = |net: usize, p: Point| {
+            geometry.nets[net]
+                .segments
+                .iter()
+                .any(|s| s.start == p || s.end == p)
+        };
+        for (marker, net) in geometry.terminal_markers.iter().zip([0, 1, 1]) {
+            assert!(ends(net, marker.position), "{}", marker.name);
         }
     }
 
@@ -1522,6 +1796,7 @@ mod tests {
     fn rejects_offset_curve_self_intersection() {
         let mut config = SensorConfig::default();
         config.turns = 8;
+        config.trace_gap_mm = 0.8;
         config.lambda_mm = 30.0;
         config.amplitude_mm = 8.0;
         assert!(generate_sensor(&config)
@@ -1623,12 +1898,12 @@ mod tests {
                 assert_point_near(b.position, point(a.position.x + offset, a.position.y));
             }
         }
-        for ((_, a), (_, b)) in original
+        for (a, b) in original
             .terminal_markers
             .iter()
             .zip(&shifted.terminal_markers)
         {
-            assert_point_near(*b, point(a.x + offset, a.y));
+            assert_point_near(b.position, point(a.position.x + offset, a.position.y));
         }
     }
 }

@@ -14,7 +14,6 @@ export interface SensorConfig {
   via_size_mm: number;
   arc_step_mm: number;
   chip_lead_in_mm: number;
-  end_inset_mm: number;
   bulge_apex_offset_mm: number;
   tx_enabled: boolean;
   rx_tx_gap_mm: number;
@@ -57,10 +56,17 @@ export interface SensorNetGeometry {
   via_size_mm: number;
 }
 
+/** A lead to the sensor chip. CL1 and CL2 share the GND return. */
+export interface SensorTerminal {
+  name: string;
+  net: string;
+  position: SensorPoint;
+}
+
 export interface SensorGeometry {
   nets: SensorNetGeometry[];
-  /** Prototype terminal coordinates, not physical KiCad pads. */
-  terminal_markers: [string, SensorPoint][];
+  /** Ends of the leads, not physical KiCad pads. */
+  terminal_markers: SensorTerminal[];
   board_bounds_mm: [number, number, number, number];
 }
 
@@ -77,13 +83,12 @@ export const DEFAULT_SENSOR_CONFIG: SensorConfig = {
   via_plating_um: 25,
   via_size_mm: 0.6,
   arc_step_mm: 0.25,
-  chip_lead_in_mm: 10,
-  end_inset_mm: 1,
+  chip_lead_in_mm: 22,
   bulge_apex_offset_mm: 2,
   tx_enabled: true,
-  rx_tx_gap_mm: 4,
+  rx_tx_gap_mm: 16,
   tx_strand_pitch_mm: 0.45,
-  tx_corner_offset_mm: 3,
+  tx_corner_offset_mm: 16,
   tx_trace_width_mm: 0.15,
   tx_via_drill_mm: 0.2,
   tx_via_size_mm: 0.6,

@@ -149,7 +149,7 @@ pub fn io_elements_to_board_items(
 /// The sensor's layer IDs are F.Cu=0/B.Cu=1, while the shared writer uses
 /// board indices B.Cu=0/F.Cu=1, so this adapter explicitly reverses them.
 /// Per-net trace widths are retained and terminal markers are deliberately
-/// omitted (the prototype does not define physical footprints or pads).
+/// omitted (the sensor does not define physical footprints or pads).
 pub fn sensor_geometry_to_board_items(
     geometry: &SensorGeometry,
     rules: &DesignRules,
@@ -515,9 +515,9 @@ mod tests {
                 net_name
             );
         }
-        // The two prototype terminal coordinates are visual/reference
-        // markers only; they must not become footprints or pads.
-        assert_eq!(geometry.terminal_markers.len(), 2);
+        // The terminal coordinates are visual/reference markers only; they
+        // must not become footprints or pads.
+        assert_eq!(geometry.terminal_markers.len(), 6);
         assert!(items.iter().all(|item| {
             !item
                 .type_url

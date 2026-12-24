@@ -48,9 +48,11 @@
         {/if}
       {/if}
       {#if view.showTerminals && scene.layers.some(({idx}) => visible(net.name, idx))}
-        {#each geometry.terminal_markers as [name, point] (point)}
-          {#if name === net.name}
-            <circle cx={point.x} cy={point.y} r="0.38" fill="rgb(var(--slate-900))" stroke={color} stroke-width="0.16" />
+        {#each geometry.terminal_markers as terminal (terminal.name)}
+          {#if terminal.net === net.name}
+            {@const { x, y } = terminal.position}
+            <circle cx={x} cy={y} r="0.22" fill="rgb(var(--slate-900))" stroke={color} stroke-width="0.1" />
+            <text transform={`translate(${x - 0.45} ${y}) scale(1 -1)`} font-size="0.5" text-anchor="end" dominant-baseline="central" fill={color}>{terminal.name}</text>
           {/if}
         {/each}
       {/if}
