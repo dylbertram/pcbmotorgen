@@ -217,6 +217,18 @@ test("storage failures leave appearance and current design unchanged", async ({ 
   await expect(dialog.getByLabel("Minimum trace gap (mm)")).toHaveValue("0.127");
 });
 
+test("save errors remain visible when saving from Driver library or Pattern library tabs", async ({ page }) => {
+  await gotoDesignApp(page);
+  const dialog = await settings(page);
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error("QuotaExceededError"); }; });
+  for (const tab of ["Driver library", "Pattern library"]) {
+    await dialog.getByRole("tab", { name: tab, exact: true }).click();
+    await dialog.getByRole("button", { name: "Save settings", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(dialog.getByRole("alert")).toContainText("Could not save settings: QuotaExceededError");
+  }
+});
+
 test("rule edits are validated, applied, and used by new designs", async ({ page }) => {
   await gotoDesignApp(page);
   let dialog = await settings(page);

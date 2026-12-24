@@ -1,5 +1,11 @@
 <script lang="ts">
-  let { message, onDismiss, class: extra = "" }: { message: string; onDismiss: () => void; class?: string } = $props();
+  let { message, onDismiss, bottomOffset = 0, height = $bindable(0), class: extra = "" }: {
+    message: string;
+    onDismiss: () => void;
+    bottomOffset?: number;
+    height?: number;
+    class?: string;
+  } = $props();
 
   function autoDismiss(node: HTMLDivElement): () => void {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -32,6 +38,8 @@
 
 <div
   {@attach autoDismiss}
+  bind:offsetHeight={height}
+  style:bottom={bottomOffset > 0 ? `calc(3.5rem + ${bottomOffset}px)` : undefined}
   role="status"
   aria-live="polite"
   aria-atomic="true"

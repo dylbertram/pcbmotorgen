@@ -53,8 +53,8 @@
   import ProjectVersionsDialog from "./lib/components/layout/ProjectVersionsDialog.svelte";
   import PreferencesDialog from "./lib/components/layout/PreferencesDialog.svelte";
 
-  let { session, view = session, active, focused = true, inSplit = false, onOpenDriverCalculator }: {
-    session: DocumentSession; view?: DocumentView; active: boolean; focused?: boolean; inSplit?: boolean; onOpenDriverCalculator?: () => void;
+  let { session, view = session, active, focused = true, inSplit = false, toastOffset = 0, onOpenDriverCalculator }: {
+    session: DocumentSession; view?: DocumentView; active: boolean; focused?: boolean; inSplit?: boolean; toastOffset?: number; onOpenDriverCalculator?: () => void;
   } = $props();
   // A keyed editor owns one session for its lifetime. Switching tabs never
   // swaps stores under mounted controls or in-flight requests.
@@ -525,7 +525,7 @@
 
       {#if projects.notice}
         {#key projects.notice}
-          <ProjectNotification message={projects.notice} onDismiss={() => (projects.notice = null)} />
+          <ProjectNotification message={projects.notice} bottomOffset={toastOffset} onDismiss={() => (projects.notice = null)} />
         {/key}
       {/if}
 

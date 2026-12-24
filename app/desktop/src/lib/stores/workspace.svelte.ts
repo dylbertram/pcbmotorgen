@@ -88,7 +88,7 @@ export class WorkspaceStore {
   private async approveLeaving(): Promise<boolean> {
     const unsaved = this.documents.filter(d => d.projects.isDirty || d.projects.currentPath === null);
     if (!this.isDirty && unsaved.length === 0) return true;
-    const label = unsaved.length ? `${this.label} and ${unsaved.length} unsaved ${unsaved.length === 1 ? "file" : "files"}` : this.label;
+    const label = unsaved.length ? `${this.label} and ${unsaved.length} ${unsaved.length === 1 ? "file" : "files"}` : this.label;
     const choice = await this.resolveUnsaved(label);
     if (choice === "cancel") return false;
     if (choice === "save") {

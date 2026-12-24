@@ -159,7 +159,13 @@
       </div>
     </nav>
 
-    <div data-settings-pane class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {#if error}
+        <div class="shrink-0 border-b border-slate-700 px-4 py-3 sm:px-5">
+          <Notice level="error">{error}</Notice>
+        </div>
+      {/if}
+      <div data-settings-pane class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
       <div id={`${formId}-panel-rules`} role="tabpanel" aria-labelledby={`${formId}-tab-rules`} hidden={section !== "rules"} class="space-y-4">
         <Field label="Appearance" note="Auto matches your system theme." wide>
           <div class="flex justify-end">
@@ -228,8 +234,6 @@
           {#if rulesetError}<Notice level="error">{rulesetError}</Notice>{/if}
           {#if !drcRulesets.storageAvailable}<Notice level="warning">Browser storage is unavailable; saved rulesets clear when you close the app.</Notice>{/if}
         </PanelSection>
-
-        {#if error}<Notice level="error">{error}</Notice>{/if}
       </div>
 
       <div id={`${formId}-panel-drivers`} role="tabpanel" aria-labelledby={`${formId}-tab-drivers`} hidden={section !== "drivers"} class="space-y-3">
@@ -240,6 +244,7 @@
       <div id={`${formId}-panel-patterns`} role="tabpanel" aria-labelledby={`${formId}-tab-patterns`} hidden={section !== "patterns"} class="space-y-3">
         <p class="text-xs text-slate-400">Generator removals apply immediately.</p>
         <CoilPatternLibrarySection {config} {disabled} />
+      </div>
       </div>
     </div>
   </form>

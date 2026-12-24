@@ -42,6 +42,12 @@
   let renameTarget = $state<ProjectStore | null>(null);
   let drag = $state<{ id: number; side: EditorSide } | null>(null);
   let dropTarget = $state<EditorSide | null>(null);
+  let errorHeight = $state(0);
+  let workspaceNoticeHeight = $state(0);
+  const workspaceNoticeOffset = $derived(workspace.error && errorHeight > 0 ? errorHeight + 8 : 0);
+  const documentToastOffset = $derived(
+    workspaceNoticeOffset + (workspace.notice && workspaceNoticeHeight > 0 ? workspaceNoticeHeight + 8 : 0),
+  );
   let openingCalculator = false;
   const blocked = $derived(!!(newFileOpen || unsaved || renameTarget || preferencesConfig || updateState.phase !== "idle" || workspace.busy));
   const openPaths = $derived(workspace.documents.map(d => d.projects.currentPath).filter((p): p is string => p !== null));
@@ -173,7 +179,7 @@
     {#if source}
       {#key source.id}
         <div id={`document-${side}-${source.id}`} role="tabpanel" aria-labelledby={`file-tab-${side}-${source.id}`} inert={workspace.busy} aria-busy={workspace.busy} class="flex min-h-0 flex-1 flex-col">
-          <DocumentEditor session={source} view={groups.view(source, side)} active={!blocked} focused={groups.focusedGroup === side} inSplit={groups.splitOpen} onOpenDriverCalculator={() => void calculator()}
+          <DocumentEditor session={source} view={groups.view(source, side)} active={!blocked} focused={groups.focusedGroup === side} inSplit={groups.splitOpen} toastOffset={documentToastOffset} onOpenDriverCalculator={() => void calculator()}
             bind:this={() => editors[side], value => { editors[side] = value; }} />
         </div>
       {/key}
@@ -210,11 +216,12 @@
   {/if}
   {#if workspace.error}
     <div
+      bind:offsetHeight={errorHeight}
       role="alert"
       aria-live="assertive"
       aria-atomic="true"
       aria-label="Workspace error"
-      class="fixed bottom-14 right-4 z-[145] flex w-fit max-w-[min(28rem,calc(100vw-2rem))] items-start gap-3 rounded-lg border border-rose-500/60 bg-slate-900 px-4 py-3 text-sm text-rose-200 shadow-xl"
+      class="fixed bottom-14 right-4 z-[145] flex max-h-[calc(100dvh-8rem)] w-fit max-w-[min(28rem,calc(100vw-2rem))] items-start gap-3 overflow-y-auto rounded-lg border border-rose-500/60 bg-slate-900 px-4 py-3 text-sm text-rose-200 shadow-xl"
     >
       <p class="min-w-0 flex-1 break-words">{workspace.error}</p>
       <Button variant="link" onclick={() => (workspace.error = null)} class="shrink-0">Dismiss</Button>
@@ -222,14 +229,14 @@
   {/if}
   {#if workspace.notice}
     {#key workspace.notice}
-      <ProjectNotification message={workspace.notice} onDismiss={() => (workspace.notice = null)} class={workspace.error ? "bottom-36" : ""} />
+      <ProjectNotification message={workspace.notice} bottomOffset={workspaceNoticeOffset} bind:height={workspaceNoticeHeight} onDismiss={() => (workspace.notice = null)} />
     {/key}
   {/if}
   {#if newFileOpen}<NewFileDialog busy={workspace.pending} directories={workspace.directories} {openPaths} onCreate={(kind, source) => void create(kind, source)} onOpenFile={path => void openFromDialog(path)} onClose={() => newFileOpen = false} />{/if}
   {#if renameTarget}<ProjectLocationDialog projects={renameTarget} onClose={() => renameTarget = null} />{/if}
   {#if preferencesConfig}<PreferencesDialog config={preferencesConfig} disabled={workspace.pending} onClose={() => preferencesConfig = null} />{/if}
   <UpdateDialog state={updateState} onInstall={() => void updater.install()} onRetry={() => void updater.check()} onClose={() => void updater.close()} />
-  <ModalDialog open={unsaved !== null} onClose={() => decide("cancel")} size="sm" zIndex={150} title="Save changes?" description={`${unsaved?.label} has unsaved changes.`}>
+  <ModalDialog open={unsaved !== null} onClose={() => decide("cancel")} size="sm" zIndex={150} title="Save changes?" description={unsaved ? `Unsaved changes in ${unsaved.label}.` : undefined}>
     {#snippet footer()}
       <Button variant="danger" class="mr-auto" onclick={() => decide("discard")}>Discard</Button>
       <Button onclick={() => decide("cancel")}>Cancel</Button>

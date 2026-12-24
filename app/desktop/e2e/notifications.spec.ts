@@ -181,6 +181,7 @@ test.describe("updates popup and workspace messages", () => {
     // Untitled motor triggers unsaved-changes confirmation before install.
     const unsavedDialog = page.getByRole("dialog", { name: "Save changes?", exact: true });
     await expect(unsavedDialog).toBeVisible();
+    await expect(unsavedDialog).toContainText("Unsaved changes in Untitled project and 1 file.");
     await unsavedDialog.getByRole("button", { name: "Discard", exact: true }).click();
 
     await expect(dialog).toContainText("Installed pcbmotorgen 0.2.0. Quit and reopen the app to use it.");
@@ -236,5 +237,55 @@ test.describe("updates popup and workspace messages", () => {
     expect((await nav.boundingBox())!.y).toBe(0);
     await errorAlert.getByRole("button", { name: "Dismiss", exact: true }).click();
     await expect(errorAlert).toHaveCount(0);
+  });
+
+  test("multi-line workspace error stacks cleanly below workspace and document notices without overlap", async ({ page }) => {
+    await installFileActionMenu(page);
+    await page.route("**/src/lib/files.ts", route => route.fulfill({
+      contentType: "application/javascript",
+      body: `export async function saveTextToFile() { return '/exports/motor-coil.dxf'; }`,
+    }));
+    await page.route(/\/src\/lib\/ipc\/project\.ts(?:\?t=\d+)?$/, route => route.fulfill({
+      contentType: "application/javascript",
+      body: `export * from '/src/lib/ipc/project.ts?original';
+        export async function pickWorkspaceSavePath() { return '/workspace/project.pmproj'; }
+        export async function pickProjectSavePath() { return '/workspace/coil.pmmotor'; }
+        export async function resolveDocumentPath(path) { return path; }
+        export async function saveProject(path) {
+          return { path, versions: [{ id: 1, description: '', created_at_unix_ms: 1, last_edited_at_unix_ms: 1 }], active_version_id: 1, format_version: 2, saved_at_unix_ms: 1 };
+        }
+        export async function saveWorkspace() {}
+        export async function pickProjectOpenPath() {
+          throw new Error('Could not open /Users/designer/very/long/project/directory/path/that/wraps/across/multiple/lines/motor-assembly.pmproj: permission denied by operating system.');
+        }`,
+    }));
+
+    await gotoDesignApp(page);
+    const errorAlert = page.getByRole("alert", { name: "Workspace error", exact: true });
+    const wsNotice = page.getByRole("status", { name: "Project notification" }).filter({ hasText: "Saved project.pmproj." });
+    const docNotice = page.getByRole("status", { name: "Project notification" }).filter({ hasText: "Exported DXF to /exports/motor-coil.dxf." });
+
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("test-file-action", { detail: "saveWorkspace" })));
+    await expect(wsNotice).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("test-file-action", { detail: "exportDxf" })));
+    await expect(docNotice).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("test-file-action", { detail: "open" })));
+    await expect(errorAlert).toBeVisible();
+    await expect(wsNotice).toBeVisible();
+    await expect(docNotice).toBeVisible();
+
+    await expect.poll(async () => {
+      const [errBox, wsBox, docBox] = await Promise.all([
+        errorAlert.boundingBox(),
+        wsNotice.boundingBox(),
+        docNotice.boundingBox(),
+      ]);
+      if (!errBox || !wsBox || !docBox) return false;
+      return wsBox.y + wsBox.height <= errBox.y && docBox.y + docBox.height <= wsBox.y;
+    }).toBe(true);
+
+    await expectClearOfWindowButtons(errorAlert);
+    await expectClearOfWindowButtons(wsNotice);
+    await expectClearOfWindowButtons(docNotice);
   });
 });
