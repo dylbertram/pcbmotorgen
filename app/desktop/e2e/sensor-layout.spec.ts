@@ -51,6 +51,10 @@ test("each split sensor workspace has its own routing drawer and CAD controls", 
     const settings = (await group.locator("#sensor-settings-scroll").boundingBox())!;
     expect(settings.x + settings.width).toBeLessThan(preview.x + preview.width - 44);
     const last = group.getByRole("spinbutton", { name: "TX annular ring width (mm)", exact: true });
+    const truncatedStats = await group.locator('[aria-label="Derived sensor dimensions"] dt > span').evaluateAll((els) =>
+      els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent?.trim()),
+    );
+    expect(truncatedStats).toEqual([]);
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport();
     expect(await group.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);

@@ -51,7 +51,7 @@ test("sensor is a design type with its own editor workflow", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "Sensor dimensions" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Prepare 3D DXF" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Preview and export" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Write tracks and vias" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Write to board" })).toHaveCount(0);
   // Sensor IPC intentionally requires Tauri rather than browser mock geometry.
   await expect(page.getByRole("alert")).toContainText("require the desktop app");
   await page.locator("#sensor-travel").fill("48");

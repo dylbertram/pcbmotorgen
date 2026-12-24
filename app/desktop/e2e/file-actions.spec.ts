@@ -27,9 +27,25 @@ test("Send to KiCad opens details without replacing the design workspace", async
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Connect" })).toBeVisible();
   await expect(dialog.getByRole("checkbox", { name: "Override DRC" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(dialog.getByText("Browser preview cannot connect to KiCad. Use the desktop app to write to a board.")).toBeVisible();
+  await expect(dialog.getByText(/No KiCad board open/)).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("region", { name: "Coil design workspace", exact: true })).toBeVisible();
+});
+
+test("Send to KiCad shows DRC-failure retry copy when DRC errors", async ({ page }) => {
+  await page.route(/\/src\/lib\/ipc\/drc\.ts(?:\?t=\d+)?$/, (route) => route.fulfill({
+    contentType: "application/javascript",
+    body: `export async function checkCoilInterference() { throw new Error("DFM worker crashed"); }`,
+  }));
+  await gotoDesignApp(page);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("test-file-action", { detail: "sendKicad" })));
+  const dialog = page.getByRole("dialog", { name: "Send to KiCad", exact: true });
+  await expect(dialog.getByText("DRC failed: DFM worker crashed. Run DRC again or check Override DRC to export.")).toBeVisible();
+  await expect(dialog.getByText(/Fix violations/)).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox", { name: "Override DRC" })).toBeVisible();
 });
 
 test("Send to KiCad formats dry runs honestly and surfaces sensor partial rejections", async ({ page }) => {

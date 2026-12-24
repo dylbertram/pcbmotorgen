@@ -3,10 +3,9 @@
   import PanelSection from "../ui/PanelSection.svelte";
   import Stat from "../ui/Stat.svelte";
   import StatGrid from "../ui/StatGrid.svelte";
-  import type { KicadConnection, BoardDiagnostics } from "../../types";
+  import type { BoardDiagnostics } from "../../types";
 
   let {
-    connection,
     connected,
     boardName,
     copperLayers,
@@ -16,7 +15,6 @@
     onConnect,
     onRefresh,
   }: {
-    connection: KicadConnection | null;
     connected: boolean;
     boardName: string;
     copperLayers: number;
@@ -75,10 +73,6 @@
           <Stat label="Copper layers" value={copperLayers} />
         </StatGrid>
       </div>
-    {:else if connection && !connection.connected}
-      <p class="text-xs text-slate-400">
-        No KiCad board open. Open a board in KiCad 10 and enable its IPC API.
-      </p>
     {/if}
   </div>
 </PanelSection>

@@ -63,7 +63,7 @@
   }
 </script>
 
-<div class="space-y-4" aria-label="Sensor KiCad export">
+<section class="space-y-4" aria-label="Sensor KiCad export">
   <PanelSection title="Board connection">
     {#snippet actions()}
       <div class="flex items-center gap-1.5 text-xs">
@@ -149,4 +149,4 @@
       {/if}
     </div>
   </PanelSection>
-</div>
+</section>

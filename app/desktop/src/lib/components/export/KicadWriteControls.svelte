@@ -45,6 +45,10 @@
   let rejectedCount = $derived(
     writeResult ? Math.max(0, writeResult.items_attempted - writeResult.items_created) : 0,
   );
+  let gateSentence = $derived.by(() => {
+    const text = drcGateMessage.trim();
+    return /[.!?]$/.test(text) ? text : `${text}.`;
+  });
 </script>
 
 <PanelSection title="Write">
@@ -60,13 +64,17 @@
         </Notice>
       {:else if drcGateBlocked}
         <Notice level="warning" urgent={!!drcError}>
-          {drcGateMessage}
-          {!drcReady && !drcError
-            ? "Wait for DRC to finish or check Override DRC to export."
-            : "Fix violations or check Override DRC to export."}
+          {gateSentence}
+          {#if drcError}
+            Run DRC again or check Override DRC to export.
+          {:else if !drcReady}
+            Wait for DRC to finish or check Override DRC to export.
+          {:else}
+            Fix violations or check Override DRC to export.
+          {/if}
         </Notice>
       {:else}
-        <Notice level="success" live={false}>{drcGateMessage}</Notice>
+        <Notice level="success" live={false}>{gateSentence}</Notice>
       {/if}
 
       {#if drcGateBlocked || overrideDrc}

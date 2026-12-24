@@ -106,7 +106,7 @@
 
 <style>
   .sensor-settings { container-type: inline-size; }
-  @container (min-width: 240px) {
+  @container (min-width: 300px) {
     .sensor-derived-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 </style>

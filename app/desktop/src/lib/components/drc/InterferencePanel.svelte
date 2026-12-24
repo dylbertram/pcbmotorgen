@@ -48,7 +48,7 @@
   }
 </script>
 
-<div class="space-y-3" aria-label="Design rule check results">
+<section class="space-y-3" aria-label="Design rule check results">
   <div class="flex items-start justify-between gap-3">
     <div class="min-w-0 flex-1">
       {#if loading}
@@ -100,4 +100,4 @@
       </ul>
     </ScrollArea>
   {/if}
-</div>
+</section>

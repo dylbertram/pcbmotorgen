@@ -66,7 +66,10 @@
   let drcGateBlocked = $derived(!drcReady || drcViolationCount > 0);
   let drcGateMessage = $derived.by(() => {
     if (drcLoading) return "DRC is checking this layout.";
-    if (drcError) return `DRC failed: ${drcError}`;
+    if (drcError) {
+      const detail = drcError.trim();
+      return /[.!?]$/.test(detail) ? `DRC failed: ${detail}` : `DRC failed: ${detail}.`;
+    }
     if (!drcReady) return "DRC has not finished for this layout.";
     if (drcViolationCount > 0) {
       return `${drcViolationCount} DRC ${drcViolationCount === 1 ? "violation blocks" : "violations block"} export.`;
@@ -185,7 +188,6 @@
 
 <div class="space-y-4">
   <KicadConnectionCard
-    {connection}
     {connected}
     {boardName}
     {copperLayers}
