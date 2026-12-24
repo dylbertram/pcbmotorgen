@@ -109,7 +109,7 @@ test(`CAD import retains spline-only geometry in its preview and the ${kind} des
   }
   if (kind === "motor") await selectDesignPanel(page, "Routing");
   await page.getByRole("button", { name: "Routing source", exact: true }).click();
-  await page.getByRole("option", { name: kind === "motor" ? "Import DXF…" : "Load design from file…" }).click();
+  await page.getByRole("option", { name: "Import DXF…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import CAD", exact: true });
   await dialog.getByRole("button", { name: "Choose DXF…" }).click();
   await expect(dialog.locator('path[d*=" C "]')).toHaveCount(1);

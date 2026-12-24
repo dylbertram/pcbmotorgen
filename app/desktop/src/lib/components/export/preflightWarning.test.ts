@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { warningClasses, warningLabel } from "./preflightWarning";
+import { warningClasses, warningFieldLabel, warningLabel } from "./preflightWarning";
 
 describe("warningClasses", () => {
   it("returns a distinct tailwind triple per severity", () => {
@@ -15,9 +15,21 @@ describe("warningClasses", () => {
 });
 
 describe("warningLabel", () => {
-  it("uppercases the severity", () => {
-    expect(warningLabel("error")).toBe("ERROR");
-    expect(warningLabel("warning")).toBe("WARNING");
-    expect(warningLabel("info")).toBe("INFO");
+  it("formats each severity in sentence case", () => {
+    expect(warningLabel("error")).toBe("Error");
+    expect(warningLabel("warning")).toBe("Warning");
+    expect(warningLabel("info")).toBe("Info");
+  });
+});
+
+describe("warningFieldLabel", () => {
+  it("maps backend field keys to plain labels", () => {
+    expect(warningFieldLabel("num_layers")).toBe("Copper layers");
+    expect(warningFieldLabel("active_area_length_m")).toBe("Active length");
+    expect(warningFieldLabel("board_width_m")).toBe("Board width");
+    expect(warningFieldLabel("design_rules")).toBe("Design rules");
+    expect(warningFieldLabel("trace_width_mm")).toBe("Trace width");
+    expect(warningFieldLabel("custom_field")).toBe("Custom field");
+    expect(warningFieldLabel(null)).toBeNull();
   });
 });

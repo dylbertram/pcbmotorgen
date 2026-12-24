@@ -9,7 +9,7 @@ import type {
 /** Fixed browser-only board snapshot; no real KiCad board is queried. */
 export function mockBoardDiagnostics(): BoardDiagnostics {
   return {
-    board_name: "(mock board — backend not connected)",
+    board_name: "Mock board (browser preview)",
     copper_layer_count: 4,
     board_x_min_mm: 0.0,
     board_x_max_mm: 0.0,
@@ -21,7 +21,7 @@ export function mockBoardDiagnostics(): BoardDiagnostics {
 
 /** No board is open in browser mode. */
 export function mockKicadConnection(): KicadConnection {
-  return { connected: false, board_name: "(not connected)", copper_layers: 0 };
+  return { connected: false, board_name: "Not connected", copper_layers: 0 };
 }
 
 /** Make the absence of a backend visible rather than reporting a successful write. */
@@ -29,7 +29,7 @@ export function mockKicadWrite(): KicadWriteResult {
   return {
     items_attempted: 0,
     items_created: 0,
-    failures: ["Backend not available — open the Tauri shell to write to KiCad"],
+    failures: ["Writing to KiCad requires the desktop app."],
     failure_summary: [],
     commit_id: "",
   };

@@ -10,7 +10,7 @@ import {
 describe("browser KiCad mocks", () => {
   it("returns a disconnected placeholder board", () => {
     const diagnostics = mockBoardDiagnostics();
-    expect(diagnostics.board_name).toContain("mock");
+    expect(diagnostics.board_name).toContain("Mock board");
     expect(diagnostics.copper_layer_count).toBeGreaterThan(0);
     expect(diagnostics.available_net_classes).toEqual([]);
   });
@@ -19,7 +19,7 @@ describe("browser KiCad mocks", () => {
     expect(mockKicadConnection()).toMatchObject({ connected: false, copper_layers: 0 });
     const result = mockKicadWrite();
     expect(result).toMatchObject({ items_attempted: 0, items_created: 0 });
-    expect(result.failures).toContain("Backend not available — open the Tauri shell to write to KiCad");
+    expect(result.failures).toContain("Writing to KiCad requires the desktop app.");
   });
 
   it("tallies tracks as conductors and end-turns × phases × layers", () => {

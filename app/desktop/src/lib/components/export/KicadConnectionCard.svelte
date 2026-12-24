@@ -1,5 +1,8 @@
 <script lang="ts">
   import Button from "../ui/Button.svelte";
+  import PanelSection from "../ui/PanelSection.svelte";
+  import Stat from "../ui/Stat.svelte";
+  import StatGrid from "../ui/StatGrid.svelte";
   import type { KicadConnection, BoardDiagnostics } from "../../types";
 
   let {
@@ -23,61 +26,59 @@
     onConnect: () => void;
     onRefresh: () => void;
   } = $props();
+
+  let edgeCuts = $derived(
+    diagnostics && diagnostics.board_x_max_mm > 0
+      ? `${diagnostics.board_x_min_mm.toFixed(1)}–${diagnostics.board_x_max_mm.toFixed(1)} mm × ${diagnostics.board_y_min_mm.toFixed(1)}–${diagnostics.board_y_max_mm.toFixed(1)} mm`
+      : "Unavailable in KiCad 10 IPC",
+  );
 </script>
 
-<div class="space-y-3">
-  <!-- Board info when connected -->
-  {#if connected}
-    <div class="text-xs text-slate-400 font-mono">
-      Board: <span class="text-slate-200">{boardName}</span>
-      · {copperLayers} copper layer{copperLayers === 1 ? "" : "s"}
-      {#if diagnostics && diagnostics.board_x_max_mm > 0}
-        · {Math.round(diagnostics.board_x_max_mm - diagnostics.board_x_min_mm)} mm
-          × {Math.round(diagnostics.board_y_max_mm - diagnostics.board_y_min_mm)} mm
-      {/if}
+<PanelSection title="Board connection">
+  {#snippet actions()}
+    <div class="flex items-center gap-1.5 text-xs">
+      <span
+        class="inline-block size-2 rounded-full {connected
+          ? 'bg-emerald-400'
+          : 'bg-rose-500'}"
+        aria-hidden="true"
+      ></span>
+      <span class={connected ? "text-emerald-300" : "text-rose-300"}>
+        {connected ? "Connected" : "Disconnected"}
+      </span>
     </div>
-  {:else if connection && !connection.connected}
-    <div class="text-xs text-slate-400">
-      No KiCad board open. Connect to a running KiCad 10 instance to write coils.
-    </div>
-  {/if}
+  {/snippet}
 
-  <!-- Diagnostics card (from get_board_diagnostics) -->
-  {#if diagnostics}
-    <div
-      class="rounded-md border border-slate-700 bg-slate-900/40 px-3 py-2 text-xs text-slate-300"
-    >
-      <div class="font-semibold text-slate-200 mb-1">Board diagnostics</div>
-      <div class="font-mono text-[11px] leading-snug text-slate-400">
-        board_name: <span class="text-slate-200">{diagnostics.board_name}</span><br />
-        copper_layer_count: <span class="text-slate-200">{diagnostics.copper_layer_count}</span><br />
-        {#if diagnostics.board_x_max_mm > 0}
-          edge cuts: <span class="text-slate-200">
-            {diagnostics.board_x_min_mm.toFixed(1)}…{diagnostics.board_x_max_mm.toFixed(1)} mm
-            × {diagnostics.board_y_min_mm.toFixed(1)}…{diagnostics.board_y_max_mm.toFixed(1)} mm
-          </span><br />
-        {:else}
-          edge cuts: <span class="text-slate-400">(not yet queryable in KiCad 10 IPC)</span><br />
-        {/if}
-        net_classes: <span class="text-slate-200">{diagnostics.available_net_classes.length}</span>
+  <div class="space-y-2.5">
+    <div class="flex flex-wrap items-center gap-2">
+      <Button onclick={onConnect} disabled={connecting}>
+        {connecting ? "Connecting…" : connected ? "Reconnect" : "Connect"}
+      </Button>
+      <Button onclick={onRefresh} disabled={refreshingDiag}>
+        {refreshingDiag ? "Refreshing…" : "Refresh diagnostics"}
+      </Button>
+    </div>
+
+    {#if diagnostics}
+      <div class="rounded-md border border-slate-700 bg-slate-800/40 p-2.5">
+        <StatGrid ariaLabel="Board diagnostics">
+          <Stat label="Board" value={diagnostics.board_name} />
+          <Stat label="Copper layers" value={diagnostics.copper_layer_count} />
+          <Stat label="Edge cuts" value={edgeCuts} />
+          <Stat label="Net classes" value={diagnostics.available_net_classes.length} />
+        </StatGrid>
       </div>
-    </div>
-  {/if}
-
-  <!-- Connection action buttons -->
-  <div class="flex flex-wrap items-center gap-2">
-    <Button
-      onclick={onConnect}
-      disabled={connecting}
-    >
-      {connecting ? "Connecting…" : connected ? "Reconnect" : "Connect to KiCad"}
-    </Button>
-
-    <Button
-      onclick={onRefresh}
-      disabled={refreshingDiag}
-    >
-      {refreshingDiag ? "Refreshing…" : "Refresh Diagnostics"}
-    </Button>
+    {:else if connected}
+      <div class="rounded-md border border-slate-700 bg-slate-800/40 p-2.5">
+        <StatGrid ariaLabel="Connected board">
+          <Stat label="Board" value={boardName} />
+          <Stat label="Copper layers" value={copperLayers} />
+        </StatGrid>
+      </div>
+    {:else if connection && !connection.connected}
+      <p class="text-xs text-slate-400">
+        No KiCad board open. Open a board in KiCad 10 and enable its IPC API.
+      </p>
+    {/if}
   </div>
-</div>
+</PanelSection>

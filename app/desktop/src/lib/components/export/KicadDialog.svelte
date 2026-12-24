@@ -15,12 +15,17 @@
     drc: DrcController;
     sensor?: SensorStore;
   } = $props();
+
+  let description = $derived(
+    projects.kind === "sensor"
+      ? "Write generated sensor tracks and vias to an open two-layer KiCad board."
+      : "Connect to an open KiCad board, check compatibility, then write coils.",
+  );
 </script>
 
-<ModalDialog bind:open closable size="lg" zIndex={121} title="Send to KiCad"
-  description="Connect to an open board, review the placement details, then write the geometry.">
+<ModalDialog bind:open closable size="md" zIndex={121} title="Send to KiCad" {description}>
   {#if projects.kind === "sensor" && sensor?.cadGeometry}
-    <Notice level="warning">Imported sensor geometry can't be sent to KiCad yet. Use File &gt; Export as… &gt; DXF to export it.</Notice>
+    <Notice level="warning">Imported sensor CAD cannot be written to KiCad yet. Use File › Export as… › DXF.</Notice>
   {:else if projects.kind === "sensor" && sensor}
     <SensorKicadPanel {sensor} />
   {:else}

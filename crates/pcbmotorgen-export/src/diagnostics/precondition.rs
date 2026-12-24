@@ -98,9 +98,9 @@ pub fn validate_write_preconditions(
         out.push(PreconditionWarning::error(
             Some("num_layers"),
             format!(
-                "Your config requests {} layer(s) but the board '{}' only has {}. \
-                 Reduce num_layers to {} to match the board.",
+                "Design uses {} {}, but '{}' only has {}. Set Copper layers to {} or fewer.",
                 num_layers,
+                if num_layers == 1 { "layer" } else { "layers" },
                 diagnostics.board_name,
                 diagnostics.copper_layer_count,
                 diagnostics.copper_layer_count,
@@ -112,7 +112,7 @@ pub fn validate_write_preconditions(
     if num_layers == 0 {
         out.push(PreconditionWarning::error(
             Some("num_layers"),
-            "num_layers is 0 — no coils can be generated. Set at least 2.",
+            "Copper layers is 0; no coils can be generated. Set at least 2.",
         ));
     }
 
@@ -124,9 +124,8 @@ pub fn validate_write_preconditions(
             out.push(PreconditionWarning::warn(
                 Some("active_area_length_m"),
                 format!(
-                    "Your active area is {:.1} mm but the board edge-cut is only {:.1} mm wide. \
-                     Either reduce active_area_length, use a larger board, or expand the \
-                     board's edge cuts.",
+                    "Active length is {:.1} mm, but board edge cuts are {:.1} mm wide. \
+                     Reduce active length or expand the board edge cuts.",
                     active_mm, board_w,
                 ),
             ));
@@ -141,8 +140,8 @@ pub fn validate_write_preconditions(
             out.push(PreconditionWarning::warn(
                 Some("board_width_m"),
                 format!(
-                    "Your board_width is {:.1} mm but the board edge-cut is only {:.1} mm tall. \
-                     Either reduce board_width, or expand the board's edge cuts.",
+                    "Board width is {:.1} mm, but board edge cuts are {:.1} mm tall. \
+                     Reduce board width or expand the board edge cuts.",
                     cfg_board_w_mm, board_h,
                 ),
             ));
@@ -155,8 +154,7 @@ pub fn validate_write_preconditions(
         out.push(PreconditionWarning::error(
             Some("design_rules"),
             format!(
-                "Design rules are not positive (min_trace_mm={}, min_space_mm={}). \
-                 Cannot produce manufacturable geometry.",
+                "Minimum trace width ({} mm) and minimum trace gap ({} mm) must be positive.",
                 rules.min_trace_mm, rules.min_space_mm
             ),
         ));
@@ -167,9 +165,8 @@ pub fn validate_write_preconditions(
         out.push(PreconditionWarning::error(
             Some("trace_width_mm"),
             format!(
-                "Nominal trace width ({:.4} mm) is below the minimum trace width \
-                  ({:.4} mm). Increase the trace width or lower \
-                 the minimum rule.",
+                "Trace width ({:.4} mm) is below minimum trace width ({:.4} mm). \
+                 Increase trace width or lower the minimum rule.",
                 rules.trace_width_mm, rules.min_trace_mm
             ),
         ));
@@ -282,7 +279,7 @@ fn test_validate_layer_mismatch_reports_user_num_layers() {
     assert_eq!(layer_errs.len(), 1, "expected exactly one layer-count error");
     let msg = &layer_errs[0].message;
     assert!(
-        msg.contains("6 layer(s)"),
+        msg.contains("6 layers"),
         "error must report the user-selected num_layers (6), got: {}",
         msg
     );
@@ -297,7 +294,7 @@ fn test_validate_zero_layers_is_error() {
         .filter(|w| w.level == PreconditionLevel::Error)
         .collect();
     assert!(!errs.is_empty());
-    assert!(errs[0].message.to_lowercase().contains("num_layers"));
+    assert!(errs[0].message.to_lowercase().contains("copper layers"));
 }
 
 // --- validate_write_preconditions: dimensions ---

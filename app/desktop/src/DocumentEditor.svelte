@@ -88,7 +88,7 @@
   let coilPreviewExpanded = $state(false);
   let motorWorkspaceHeight = $state(0);
   let motorStatusHeight = $state(0);
-  let previewPanel = $derived<PreviewPanelId | null>(inSplit ? null : "routing");
+  let previewPanel = $derived<PreviewPanelId | null>(inSplit && designType === "motor" ? null : "routing");
   let coilPreview: CoilPreview | undefined = $state();
   let loading = $state(false);
   let error = $state<string | null>(null);

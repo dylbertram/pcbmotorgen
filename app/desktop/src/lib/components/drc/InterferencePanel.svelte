@@ -18,7 +18,23 @@
     onCheck: () => void;
   } = $props();
 
+  const KIND_LABELS: Record<string, string> = {
+    clearance: "Trace clearance",
+    via_clearance: "Via clearance",
+    io_pad_clearance: "IO pad clearance",
+    series_via_clearance: "Series via clearance",
+    series_via_pad_clearance: "Series via pad clearance",
+    not_checked: "Not checked",
+  };
+
   let shown = $derived(violations.slice(0, 50));
+
+  function formatKind(kind: string): string {
+    const known = KIND_LABELS[kind];
+    if (known) return known;
+    const plain = kind.replaceAll("_", " ").trim();
+    return plain ? plain[0].toUpperCase() + plain.slice(1) : kind;
+  }
 
   function violationKey(violation: InterferenceViolation): string {
     return [
@@ -32,12 +48,26 @@
   }
 </script>
 
-<div class="space-y-3" aria-labelledby="interference-heading">
-  <div class="flex items-center justify-between">
-    <h2 id="interference-heading" class="text-xs font-semibold text-slate-300">
-      Core interference check (DRC)
-    </h2>
-    <Button variant="primary"
+<div class="space-y-3" aria-label="Design rule check results">
+  <div class="flex items-start justify-between gap-3">
+    <div class="min-w-0 flex-1">
+      {#if loading}
+        <Notice level="info">Checking layout…</Notice>
+      {:else if error}
+        <Notice level="error" class="whitespace-pre-wrap break-words">DRC failed: {error}</Notice>
+      {:else if !ready}
+        <Notice level="warning">Layout changed; waiting for DRC to finish.</Notice>
+      {:else if violations.length === 0}
+        <Notice level="success">No violations. Layout is clear.</Notice>
+      {:else}
+        <Notice level="warning" urgent>
+          {violations.length} {violations.length === 1 ? "violation" : "violations"}{violations.length > shown.length ? ` · showing first ${shown.length}` : ""}
+        </Notice>
+      {/if}
+    </div>
+    <Button
+      class="shrink-0"
+      variant={!ready || !!error ? "primary" : "secondary"}
       onclick={onCheck}
       disabled={loading}
     >
@@ -45,45 +75,25 @@
     </Button>
   </div>
 
-  {#if loading}
-    <Notice level="info">
-      Checking the current layout…
-    </Notice>
-  {:else if error}
-    <Notice level="error" class="whitespace-pre-wrap break-words">
-      DRC could not complete: {error}
-    </Notice>
-  {:else if !ready}
-    <Notice level="warning">
-      DRC is waiting for a completed check of the current layout.
-    </Notice>
-  {:else if violations.length === 0}
-    <Notice level="success">
-      No clearance violations &mdash; current layout is clean.
-    </Notice>
-  {:else}
-    <Notice level="warning" urgent>
-      {violations.length} violation{violations.length === 1 ? "" : "s"} detected
-      {violations.length > shown.length ? ` · showing first ${shown.length}` : ""}
-    </Notice>
+  {#if !loading && !error && ready && violations.length > 0}
     <ScrollArea class="max-h-64" viewportClass="pr-1">
       <ul class="space-y-2 pr-1" aria-label="DRC violations">
         {#each shown as violation (violationKey(violation))}
           <li
-            class="rounded-md bg-slate-800/60 border border-amber-500/40 px-3 py-2 text-xs"
+            class="rounded-md border border-amber-500/40 bg-slate-800/60 px-3 py-2 text-xs"
             title={violation.message}
           >
             <div class="flex items-center justify-between gap-2 text-amber-200">
               <span class="font-mono">
                 L{violation.layer} &middot; {violation.net_a} ↔ {violation.net_b}
               </span>
-              <span class="font-mono whitespace-nowrap">{violation.gap_mm.toFixed(2)} mm</span>
+              <span class="font-mono tabular-nums whitespace-nowrap">{violation.gap_mm.toFixed(2)} mm</span>
             </div>
-            <div class="mt-1 text-slate-300">
-              <span class="text-[11px] text-amber-400/80">
-                {violation.kind}
+            <div class="mt-1.5 flex flex-wrap items-baseline gap-1.5 text-slate-300">
+              <span class="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-200">
+                {formatKind(violation.kind)}
               </span>
-              <span class="text-slate-400"> &middot; {violation.message}</span>
+              <span class="text-slate-400">{violation.message}</span>
             </div>
           </li>
         {/each}

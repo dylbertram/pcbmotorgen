@@ -16,7 +16,7 @@
   let color = $derived(drc.loading || !drc.ready ? "text-amber-300" : drc.violations.length ? "text-rose-300" : "text-emerald-300");
 </script>
 
-<ModalDialog closable zIndex={121} title="Design rule check" description="Clearance and via-pad checks for the current generated layout.">
+<ModalDialog closable zIndex={121} title="Design rule check (DRC)" description="Copper clearance and via-pad checks for this layout.">
   {#snippet trigger()}
     <Dialog.Trigger class={["min-h-7 rounded-md px-2 text-[11px] hover:bg-slate-800", FOCUS_RING, color]} aria-label="Design rule check: {label}">
       {label}
