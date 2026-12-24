@@ -21,7 +21,7 @@ test("driver library edits persist and feed the driver selectors", async ({ page
   await gotoDesignApp(page);
   let dialog = await settings(page);
   await dialog.getByRole("tab", { name: "Driver library", exact: true }).click();
-  await expect(dialog.getByText("Saved drivers are shared with Driver settings and the driver calculator.")).toBeVisible();
+  await expect(dialog.getByText("Shared with Driver settings and the calculator. Bundled drivers can be edited or removed.")).toBeVisible();
 
   await dialog.getByRole("button", { name: "Add driver…", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "Add driver", exact: true });
@@ -31,7 +31,7 @@ test("driver library edits persist and feed the driver selectors", async ({ page
   await modal.getByLabel("Max supply (V)", { exact: true }).fill("30");
   await modal.getByLabel("Peak / OCP (A)").fill("6");
   await modal.getByLabel("Continuous (A RMS)").fill("2");
-  await modal.getByLabel("R_DS(on) HS+LS (mΩ)").fill("150");
+  await modal.getByLabel("On-resistance (mΩ)").fill("150");
   await modal.getByLabel("Max PWM (kHz)").fill("200");
   await modal.getByRole("button", { name: "Add driver", exact: true }).click();
   await expect(modal).toBeHidden();
@@ -48,7 +48,7 @@ test("driver library edits persist and feed the driver selectors", async ({ page
   await dialog.getByRole("button", { name: "Edit Settings driver v2", exact: true }).click();
   await dialog.getByLabel("Driver maximum supply (V)").fill("1");
   await dialog.getByRole("button", { name: "Save driver", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Maximum supply must be greater");
+  await expect(dialog.getByRole("alert")).toContainText("Max supply must be greater");
   await dialog.getByRole("button", { name: "Cancel driver edit", exact: true }).click();
   await expect(dialog.getByText("3–48 V", { exact: false })).toBeVisible();
 

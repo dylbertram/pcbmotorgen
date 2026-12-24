@@ -12,11 +12,11 @@ export function usesDeltaConnection(config: Pick<LinearMotorConfig, "routing_pat
 
 export function driverConnectionError(driver: DriverSpec, delta: boolean): string | null {
   if (!delta) return null;
-  const location = "Choose a Star (Wye) routing source in Routing. For uploaded copper, set Winding connection in Coil ends.";
+  const location = "Choose a Star (wye) routing source in Routing, or set Winding connection in Coil ends for imported copper.";
   if (!driver.supports_delta) {
-    return `${driver.name} has no declared built-in delta handling. Star (wye) configuration is required. ${location}`;
+    return `${driver.name} requires Star (wye) wiring. ${location}`;
   }
   // Hardware compatibility does not make the current star-only voltage,
   // line-current and ripple equations valid for a delta winding.
-  return `Delta handling is declared for ${driver.name}, but delta electrical analysis is not yet available. ${location}`;
+  return `${driver.name} supports delta, but delta electrical analysis is not yet available. ${location}`;
 }

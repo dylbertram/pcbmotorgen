@@ -26,12 +26,14 @@ test("calculator imports saved drive assumptions without writing its edits back"
   const panel = page.getByRole("dialog", { name: "Preview driver settings", exact: true });
   const driverSelector = panel.getByRole("combobox", { name: "Driver to evaluate" });
   await driverSelector.selectOption("DRV8316");
-  await expect(panel).toContainText("Adding inductance can reduce PWM current ripple");
+  await panel.getByRole("button", { name: "About series inductance", exact: true }).focus();
+  await expect(page.getByRole("tooltip")).toContainText("Lowers PWM ripple");
   const inductor = preview.getByRole("spinbutton", { name: "Series inductor per phase (µH)", exact: true });
   await expect(inductor).toHaveValue("0");
   await inductor.fill("47");
   await inductor.press("Enter");
-  const simulationInductor = calculator.getByRole("spinbutton", { name: "External series inductance per phase (µH)", exact: true });
+  await expect(inductor).toHaveValue("47");
+  const simulationInductor = calculator.getByRole("spinbutton", { name: "Series inductance (µH)", exact: true });
   await expect(simulationInductor).toHaveValue("0");
   await expect(page.getByLabel("Simulation run controls")).toContainText("Up to date.");
   await calculator.getByRole("button", { name: "Import active motor", exact: true }).click();
@@ -49,10 +51,10 @@ test("calculator imports saved drive assumptions without writing its edits back"
 test("a defined series inductor tames the PWM ripple estimate", async ({ page }) => {
   await gotoDesignApp(page);
   const calculator = await simulation(page, "driver");
-  const ripple = calculator.getByRole("row").filter({ hasText: "PWM ripple, peak-to-peak" }).getByRole("cell").first();
+  const ripple = calculator.getByRole("row").filter({ hasText: "PWM ripple (p–p, 50% duty)" }).getByRole("cell").first();
   await expect(ripple).not.toHaveText("Not evaluated");
   const initial = Number((await ripple.innerText()).split(" ")[0]);
-  const inductor = calculator.getByRole("spinbutton", { name: "External series inductance per phase (µH)", exact: true });
+  const inductor = calculator.getByRole("spinbutton", { name: "Series inductance (µH)", exact: true });
   await inductor.fill("100");
   await inductor.press("Enter");
   await expect.poll(async () => Number((await ripple.innerText()).split(" ")[0])).toBeLessThan(initial);
@@ -74,7 +76,7 @@ test("voltage updates driver results even when the force sweep fails", async ({ 
   await page.getByRole("spinbutton", { name: "Bus voltage (V)", exact: true }).press("Enter");
   await calculator.getByRole("button", { name: "Import active motor", exact: true }).click();
   await expect(bus).toHaveValue("12");
-  await expect(calculator.getByRole("spinbutton", { name: "Force constant, optional (N/A)", exact: true })).toHaveValue("");
+  await expect(calculator.getByRole("spinbutton", { name: "Force constant (Kf) (N/A)", exact: true })).toHaveValue("");
   await calculator.close();
 });
 
@@ -109,7 +111,7 @@ test("pending or failed source analysis cannot overwrite calculator inputs, and 
   await expect(calculator.getByRole("button", { name: "Importing…", exact: true })).toBeDisabled();
   await expect(bus).toHaveValue("5");
   await page.evaluate(() => (window as unknown as { __failPendingDriver: () => void }).__failPendingDriver());
-  await expect(calculator.getByRole("alert")).toContainText("No current motor winding analysis");
+  await expect(calculator.getByRole("alert")).toContainText("No motor winding analysis");
   await expect(bus).toHaveValue("5");
 
   await voltage.fill("24");
@@ -233,11 +235,11 @@ test("select drivers and add validated custom parameters in the calculator", asy
   await modal.getByLabel("Max supply (V)", { exact: true }).fill("24");
   await modal.getByLabel("Peak / OCP (A)").fill("6");
   await modal.getByLabel("Continuous (A RMS)").fill("2");
-  await modal.getByLabel("R_DS(on) HS+LS (mΩ)").fill("150");
+  await modal.getByLabel("On-resistance (mΩ)").fill("150");
   await modal.getByLabel("Max PWM (kHz)").fill("200");
-  await expect(modal.getByRole("checkbox", { name: /^Built-in delta handling/ })).not.toBeChecked();
+  await expect(modal.getByRole("checkbox", { name: /^Supports delta/ })).not.toBeChecked();
   await modal.getByRole("button", { name: "Add driver", exact: true }).click();
-  await expect(modal.getByRole("alert")).toContainText("Maximum supply must be greater");
+  await expect(modal.getByRole("alert")).toContainText("Max supply must be greater");
   await modal.getByLabel("Min supply (V)", { exact: true }).fill("3");
   await modal.getByRole("button", { name: "Add driver", exact: true }).click();
   await expect(modal).toBeHidden();
@@ -260,7 +262,7 @@ test("unsupported source topology cannot silently replace a calculator snapshot"
   await page.getByRole("button", { name: "Set coil terminals", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Coil terminals", exact: true })).toBeVisible();
   await calculator.getByRole("button", { name: "Import active motor", exact: true }).click();
-  await expect(calculator.getByRole("alert")).toContainText("No current motor winding analysis");
+  await expect(calculator.getByRole("alert")).toContainText("No motor winding analysis");
   await expect(bus).toHaveValue("5");
   await selectRoutingConnection(page, "star");
   await expect(page.getByLabel("Simulation run controls")).toContainText("Up to date.");

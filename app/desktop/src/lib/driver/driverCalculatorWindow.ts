@@ -11,7 +11,7 @@ export async function openDriverCalculator(snapshot: DriverCalculatorSnapshot | 
   if (popup && !popup.closed) { popup.focus(); return; }
   sessionStorage.setItem(SEED, JSON.stringify(snapshot));
   popup = window.open("/?tool=driver-calculator", "pcbmotorgen-driver-calculator", "popup,width=1100,height=800");
-  if (!popup) throw new Error("The calculator window was blocked. Allow pop-up windows for this app.");
+  if (!popup) throw new Error("Calculator window was blocked. Allow pop-ups for this app.");
 }
 export async function calculatorSeed(): Promise<DriverCalculatorSnapshot | null> {
   if (isTauriAvailable()) return invoke("driver_calculator_seed");
@@ -21,15 +21,15 @@ export async function calculatorSeed(): Promise<DriverCalculatorSnapshot | null>
 }
 export async function requestDriverImport(requestId: string): Promise<void> {
   if (isTauriAvailable()) { await invoke("request_driver_calculator_import", { requestId }); return; }
-  if (!window.opener || window.opener.closed) throw new Error("The motor window is closed. Calculator inputs are still editable.");
+  if (!window.opener || window.opener.closed) throw new Error("Motor window is closed. You can still edit inputs here.");
   window.opener.postMessage({ type: "driver-calculator:import", requestId }, window.location.origin);
 }
 export async function bindDriverImports(getSnapshot: () => Promise<DriverCalculatorSnapshot | null> | null): Promise<() => void> {
   const result = async () => {
     try {
       const snapshot = await getSnapshot();
-      return { snapshot, error: snapshot ? null : "No current motor winding analysis is available. Select a motor or enter winding values manually." };
-    } catch (e) { return { snapshot: null, error: `No current motor winding analysis is available. ${errorMessage(e)}` }; }
+      return { snapshot, error: snapshot ? null : "No motor winding analysis available. Open a motor or enter values manually." };
+    } catch (e) { return { snapshot: null, error: `No motor winding analysis available. ${errorMessage(e)}` }; }
   };
   if (isTauriAvailable()) return listen<string>("driver-calculator:import", async event => { await invoke("provide_driver_calculator_import", { result: { requestId: event.payload, ...await result() } }); });
   const handler = async (event: MessageEvent) => {

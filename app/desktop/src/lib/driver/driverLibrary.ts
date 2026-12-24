@@ -15,14 +15,14 @@ const STORAGE_KEY = "pcbmotorgen.drivers.v1";
 export function driverValidationError(driver: DriverSpec): string | null {
   if (!driver.name.trim()) return "Enter a driver name.";
   if (driver.supports_delta !== undefined && typeof driver.supports_delta !== "boolean")
-    return "Delta handling must be explicitly enabled or disabled.";
+    return "Delta support must be true or false.";
   const values = [driver.min_supply_v, driver.max_supply_v, driver.peak_current_a,
     driver.continuous_rms_a, driver.rds_on_ohm, driver.max_pwm_hz];
-  if (!values.every(Number.isFinite)) return "Enter a finite number for every parameter.";
+  if (!values.every(Number.isFinite)) return "Enter a valid number for every field.";
   if (driver.min_supply_v < 0 || driver.max_supply_v <= driver.min_supply_v)
-    return "Maximum supply must be greater than minimum supply.";
+    return "Max supply must be greater than min supply.";
   if (driver.peak_current_a <= 0 || driver.continuous_rms_a <= 0 || driver.max_pwm_hz <= 0)
-    return "Current ratings and maximum PWM frequency must be greater than zero.";
+    return "Peak current, continuous RMS, and max PWM must be greater than zero.";
   if (driver.rds_on_ohm < 0) return "On-resistance cannot be negative.";
   return null;
 }

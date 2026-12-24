@@ -4,26 +4,26 @@ import { emptyDriverInput } from "../src/lib/driver/driverCalculator";
 test("screens back-EMF with measured Ke, loaded limits and missing constants", async ({ page }) => {
   await page.goto("/?tool=driver-calculator");
   await page.getByRole("spinbutton", { name: "Hot phase resistance (Ω)", exact: true }).fill("2");
-  await page.getByRole("spinbutton", { name: "Synchronous winding inductance (µH)", exact: true }).fill("100");
+  await page.getByRole("spinbutton", { name: "Winding inductance (µH)", exact: true }).fill("100");
   await page.getByRole("spinbutton", { name: "Target speed (m/s)", exact: true }).fill("5");
   const assessment = page.getByRole("region", { name: "Back-EMF assessment", exact: true });
   const table = page.getByRole("table", { name: "Driver checks", exact: true });
   const emf = table.getByRole("row").filter({ hasText: "Open-circuit back-EMF" });
   const loaded = table.getByRole("row").filter({ hasText: "Voltage at target speed" });
   await expect(emf).toContainText("Not evaluated");
-  const ke = page.getByRole("spinbutton", { name: "Phase-peak back-EMF constant, optional (V·s/m)", exact: true });
+  const ke = page.getByRole("spinbutton", { name: "Back-EMF constant (Ke) (V·s/m)", exact: true });
   await ke.fill("1");
-  await expect(assessment).toContainText("entered phase-peak constant");
+  await expect(assessment).toContainText("entered phase-peak Ke");
   await expect(emf).toContainText("Pass");
   await expect(loaded).toContainText("Not evaluated");
-  await page.getByRole("spinbutton", { name: "Electrical period, optional (mm)", exact: true }).fill("12");
+  await page.getByRole("spinbutton", { name: "Electrical period (mm)", exact: true }).fill("12");
   await expect(loaded).toContainText("Fail");
   await page.getByRole("spinbutton", { name: "Target speed (m/s)", exact: true }).fill("10");
   await expect(emf).toContainText("Fail");
   await ke.fill("");
   await expect(emf).toContainText("Not evaluated");
-  await page.getByRole("spinbutton", { name: "Force constant, optional (N/A)", exact: true }).fill("1.5");
-  await expect(assessment).toContainText("estimated from force constant");
+  await page.getByRole("spinbutton", { name: "Force constant (Kf) (N/A)", exact: true }).fill("1.5");
+  await expect(assessment).toContainText("estimated from Kf");
   await expect(emf).toContainText("Fail");
   await ke.fill("-1");
   await expect(assessment).toHaveCount(0);
@@ -42,8 +42,8 @@ test("exports the current calculation and handles save cancellation and failure"
   }));
   await page.goto("/?tool=driver-calculator");
   await page.getByRole("spinbutton", { name: "Hot phase resistance (Ω)", exact: true }).fill("2");
-  await page.getByRole("spinbutton", { name: "Synchronous winding inductance (µH)", exact: true }).fill("100");
-  await page.getByRole("spinbutton", { name: "Force constant, optional (N/A)", exact: true }).fill("1.5");
+  await page.getByRole("spinbutton", { name: "Winding inductance (µH)", exact: true }).fill("100");
+  await page.getByRole("spinbutton", { name: "Force constant (Kf) (N/A)", exact: true }).fill("1.5");
   await page.getByRole("spinbutton", { name: "Target speed (m/s)", exact: true }).fill("0.5");
   const json = page.getByRole("button", { name: "Export JSON", exact: true });
   const report = page.getByRole("button", { name: "Save report", exact: true });
@@ -79,7 +79,7 @@ test("the standalone calculator works without a motor and clears invalid checks"
   await expect(page.getByRole("table", { name: "Driver checks", exact: true })).toHaveCount(0);
   const resistance = page.getByRole("spinbutton", { name: "Hot phase resistance (Ω)", exact: true });
   await resistance.fill("2");
-  await page.getByRole("spinbutton", { name: "Synchronous winding inductance (µH)", exact: true }).fill("100");
+  await page.getByRole("spinbutton", { name: "Winding inductance (µH)", exact: true }).fill("100");
   const table = page.getByRole("table", { name: "Driver checks", exact: true });
   await expect(table).toBeVisible();
   const bus = page.getByRole("spinbutton", { name: "Bus voltage (V)", exact: true });
@@ -92,11 +92,11 @@ test("the standalone calculator works without a motor and clears invalid checks"
   await bus.fill("12"); await expect(table).toBeVisible();
   await page.getByRole("spinbutton", { name: "Target speed (m/s)", exact: true }).fill("0.5");
   await expect(table.getByRole("row").filter({ hasText: "Voltage at target speed" })).toContainText("Not evaluated");
-  await page.getByRole("spinbutton", { name: "Force constant, optional (N/A)", exact: true }).fill("1.5");
-  await page.getByRole("spinbutton", { name: "Electrical period, optional (mm)", exact: true }).fill("12");
+  await page.getByRole("spinbutton", { name: "Force constant (Kf) (N/A)", exact: true }).fill("1.5");
+  await page.getByRole("spinbutton", { name: "Electrical period (mm)", exact: true }).fill("12");
   await expect(table.getByRole("row").filter({ hasText: "Voltage at target speed" })).not.toContainText("Not evaluated");
   await page.getByRole("button", { name: "Import active motor", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("motor window is closed");
+  await expect(page.getByRole("alert")).toContainText(/motor window is closed/i);
   await expect(resistance).toHaveValue("2");
   for (const width of [1100, 390]) {
     await page.setViewportSize({ width, height: 800 });
@@ -108,7 +108,7 @@ test("the standalone calculator works without a motor and clears invalid checks"
 test("calculator panes scroll independently with the wheel and keyboard", async ({ page }) => {
   await page.goto("/?tool=driver-calculator");
   await page.getByRole("spinbutton", { name: "Hot phase resistance (Ω)", exact: true }).fill("2");
-  await page.getByRole("spinbutton", { name: "Synchronous winding inductance (µH)", exact: true }).fill("100");
+  await page.getByRole("spinbutton", { name: "Winding inductance (µH)", exact: true }).fill("100");
   const calculator = page.getByRole("main", { name: "Driver calculator", exact: true });
   const left = page.getByRole("region", { name: "Calculator input pane", exact: true });
   const right = page.getByRole("region", { name: "Driver suitability checks", exact: true });
@@ -132,7 +132,7 @@ test("calculator panes scroll independently with the wheel and keyboard", async 
       await page.mouse.wheel(0, 400);
       await expect.poll(() => other.evaluate(el => el.scrollTop)).toBe(otherOffset);
     }
-    await expect(page.getByRole("spinbutton", { name: "Trace ampacity, optional (A)", exact: true })).toBeInViewport();
+    await expect(page.getByRole("spinbutton", { name: "Trace ampacity (A)", exact: true })).toBeInViewport();
     expect(await calculator.evaluate(el => el.scrollTop)).toBe(0);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   }
@@ -153,9 +153,14 @@ test("stacked calculator content still scrolls at narrow widths", async ({ page 
     await calculator.focus();
     await page.keyboard.press("Control+End");
     await expect.poll(() => calculator.evaluate(el => Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop))).toBeLessThan(2);
-    await expect(page.getByLabel("Calculator model limits").getByText(/Supply-current demand/)).toBeInViewport();
-    await page.getByRole("spinbutton", { name: "Trace ampacity, optional (A)", exact: true }).scrollIntoViewIfNeeded();
-    await expect(page.getByRole("spinbutton", { name: "Trace ampacity, optional (A)", exact: true })).toBeInViewport();
+    const limits = page.getByLabel("Calculator model limits");
+    await expect(limits.getByText(/not hardware qualification/)).toBeInViewport();
+    const disclosure = limits.getByText("Model assumptions and limits", { exact: true });
+    if (await limits.locator("details").getAttribute("open") === null) await disclosure.click();
+    await limits.getByText(/Supply-current demand/).scrollIntoViewIfNeeded();
+    await expect(limits.getByText(/Supply-current demand/)).toBeInViewport();
+    await page.getByRole("spinbutton", { name: "Trace ampacity (A)", exact: true }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole("spinbutton", { name: "Trace ampacity (A)", exact: true })).toBeInViewport();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   }
 });

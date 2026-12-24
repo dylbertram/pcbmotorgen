@@ -244,7 +244,7 @@ test("driver results update from the target panel even when the thrust sweep fai
   await expect(calculatorVoltage).toHaveValue("5");
   await calculator.getByRole("button", { name: "Import active motor", exact: true }).click();
   await expect(calculatorVoltage).toHaveValue("12");
-  await expect(calculator.getByRole("spinbutton", { name: "Force constant, optional (N/A)", exact: true })).toHaveValue("");
+  await expect(calculator.getByRole("spinbutton", { name: "Force constant (Kf) (N/A)", exact: true })).toHaveValue("");
   await calculator.close();
   await expect(page.getByRole("region", { name: "Coil design workspace", exact: true })).toBeVisible();
 });

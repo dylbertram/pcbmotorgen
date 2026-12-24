@@ -47,9 +47,9 @@ export function snapshotFromAnalysis(source: string, analysis: DriveAnalysis, se
       connection: delta ? "delta" : "star",
     },
     notes: [
-      "Imported hot winding resistance, synchronous inductance and ampacity are frozen coefficients, not a live geometry analysis.",
-      ...(analysis.backplane ? ["This calculator does not recompute frequency-dependent backplane or housing effects. Imported low-frequency inductance is a constant approximation."] : []),
-      ...(!native ? ["Browser preview winding values are demo estimates, not native copper measurements."] : []),
+      "Imported hot R, synchronous L, and ampacity are frozen snapshots, not a live geometry solve.",
+      ...(analysis.backplane ? ["Backplane and housing frequency effects are not recomputed; imported low-frequency L is treated as constant."] : []),
+      ...(!native ? ["Browser preview values are demo estimates, not native copper measurements."] : []),
     ],
   };
 }
@@ -79,18 +79,23 @@ export function calculateDriver(input: DriverCalculatorInput): { errors: string[
     const value = input[key];
     if (!finite(value) || (positive ? value <= 0 : value < 0)) errors.push(`${label} must be ${positive ? "positive" : "zero or positive"}.`);
   }
-  for (const key of ["forceConstant", "electricalPeriodM", "ampacityA"] as const) {
-    if (input[key] !== null && (!finite(input[key]) || input[key]! <= 0)) errors.push(`${key} must be blank or positive.`);
+  for (const [key, label] of [
+    ["forceConstant", "Force constant"], ["electricalPeriodM", "Electrical period"], ["ampacityA", "Trace ampacity"],
+  ] as const) {
+    if (input[key] !== null && (!finite(input[key]) || input[key]! <= 0)) errors.push(`${label} must be blank or positive.`);
   }
   if (input.backEmfConstant != null && (!finite(input.backEmfConstant) || input.backEmfConstant <= 0)) errors.push("Phase-peak back-EMF constant must be blank or positive.");
   if (input.headroom !== null && input.headroom > 1) errors.push("Usable bus share cannot exceed 100%.");
-  if (input.connection !== "star") errors.push("This calculator models balanced three-phase star wiring. Delta requires a topology-specific circuit model; no star substitution is made.");
-  if (input.phaseCount !== 3) errors.push("This calculator requires three phases. No conversion from other phase counts is made.");
+  if (input.connection !== "star") errors.push("Delta wiring is not modeled here. This calculator only evaluates balanced 3-phase star windings (no star substitution is made).");
+  if (input.phaseCount !== 3) errors.push("Requires 3 phases (no conversion from other phase counts).");
   const driver = input.driver;
-  for (const key of ["min_supply_v", "max_supply_v", "peak_current_a", "continuous_rms_a", "rds_on_ohm", "max_pwm_hz"] as const) {
-    if (!Number.isFinite(driver[key]) || driver[key] < 0 || (key !== "rds_on_ohm" && driver[key] === 0)) errors.push(`Invalid driver limit: ${key}.`);
+  for (const [key, label] of [
+    ["min_supply_v", "Min supply"], ["max_supply_v", "Max supply"], ["peak_current_a", "Peak current"],
+    ["continuous_rms_a", "Continuous RMS"], ["rds_on_ohm", "On-resistance"], ["max_pwm_hz", "Max PWM"],
+  ] as const) {
+    if (!Number.isFinite(driver[key]) || driver[key] < 0 || (key !== "rds_on_ohm" && driver[key] === 0)) errors.push(`Invalid driver limit: ${label}.`);
   }
-  if (driver.min_supply_v > driver.max_supply_v) errors.push("Driver supply-voltage limits are reversed.");
+  if (driver.min_supply_v > driver.max_supply_v) errors.push("Driver max supply must exceed min supply.");
   const r = input.resistanceOhm!, l = input.inductanceH! + input.seriesInductanceH!;
   if (!(l > 0)) errors.push("Total phase inductance must be positive.");
   if (errors.length) return { errors, checks: [] };
@@ -130,12 +135,12 @@ export function calculateDriver(input: DriverCalculatorInput): { errors: string[
     { label: "Driver supply range", value: bus, limit: driver.max_supply_v, unit: "V", status: bus >= driver.min_supply_v && bus <= driver.max_supply_v ? "pass" : "fail" },
     check("PWM frequency", pwm, driver.max_pwm_hz, "Hz"),
     check("Voltage to hold phase current", holding, available, "V"),
-    check("Open-circuit back-EMF, line-to-line peak", lineBackEmfV, available, "V"),
+    check("Open-circuit back-EMF (L–L peak)", lineBackEmfV, available, "V"),
     check("Voltage at target speed", speedV, available, "V"),
-    check("PWM ripple, peak-to-peak at 50% duty", ripple, i * input.rippleFraction!, "A"),
+    check("PWM ripple (p–p, 50% duty)", ripple, i * input.rippleFraction!, "A"),
     check("Terminal peak including ripple", i + ripple / 2, driver.peak_current_a, "A"),
-    check("Phase RMS, triangular-ripple approximation", Math.hypot(i / Math.sqrt(2), ripple / Math.sqrt(12)), driver.continuous_rms_a, "A"),
-    check("Trace ampacity at imported assumptions", i, input.ampacityA, "A"),
+    check("Phase RMS (triangular ripple)", Math.hypot(i / Math.sqrt(2), ripple / Math.sqrt(12)), driver.continuous_rms_a, "A"),
+    check("Trace ampacity (entered limit)", i, input.ampacityA, "A"),
   ];
   return { errors, checks, rippleA: ripple, holdingV: holding, speedV, copperW: 1.5 * r * i * i, effectiveH: l, minPwmHz: requiredFL / l, addedInductanceH: Math.max(0, requiredFL / pwm - l), forceN, phaseBackEmfV, lineBackEmfV,
     backEmfConstant: ke, backEmfSource: input.backEmfConstant != null ? "entered" : ke !== null ? "force constant" : "unavailable",

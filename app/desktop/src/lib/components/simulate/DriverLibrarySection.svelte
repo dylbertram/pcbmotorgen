@@ -78,7 +78,7 @@
     }
     const name = driver.name.toLowerCase();
     if (driverLibrary.drivers.some((saved, i) => i !== editingIndex && saved.name.trim().toLowerCase() === name)) {
-      error = "A driver with this name already exists. Choose another name.";
+      error = `A driver named "${driver.name}" already exists. Use another name.`;
       return;
     }
     driverLibrary.update(editingIndex, driver);
@@ -98,45 +98,38 @@
 
 <fieldset disabled={disabled}>
   <legend class="text-sm font-semibold">Driver library</legend>
-  <div class="mt-2 flex items-center justify-between gap-3">
+  <div class="mb-3 mt-1.5 flex items-center justify-between gap-3">
     <p class="text-xs leading-relaxed text-slate-400">
-      Saved drivers are shared with Driver settings and the driver calculator.
+      Shared with Driver settings and the calculator. Bundled drivers can be edited or removed.
     </p>
-    <Button
-      onclick={() => (adding = true)}
-    >
-      Add driver…
-    </Button>
+    <Button class="shrink-0" onclick={() => (adding = true)}>Add driver…</Button>
   </div>
-  <p class="mb-3 mt-1 text-xs leading-relaxed text-slate-400">
-    Bundled drivers can be edited or removed. Choose a driver in Driver settings or the calculator.
-  </p>
 
   {#if driverLibrary.drivers.length === 0}
-    <p class="text-xs text-slate-500">No saved drivers yet. Add one here or from Driver settings.</p>
+    <p class="text-xs text-slate-500">No saved drivers. Add one here or in Driver settings.</p>
   {/if}
 
   <ul class="space-y-2">
     {#each driverLibrary.drivers as driver, index (index)}
-      <li class="rounded-md border border-slate-700 bg-slate-800/40 p-3">
+      <li class={["rounded-md border p-3", editingIndex === index ? "border-emerald-500/40 bg-slate-800/70" : "border-slate-700 bg-slate-800/40"]}>
         {#if editingIndex === index && draft}
           <div class="space-y-2">
-            <Field label="Name" for="{id}-name" wide><TextField id="{id}-name" bind:value={draft.name} maxlength={100} aria-label="Driver name" /></Field>
+            <Field label="Driver name" for="{id}-name" wide><TextField id="{id}-name" bind:value={draft.name} maxlength={100} aria-label="Driver name" /></Field>
             <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
               <Field label="Min supply" for="{id}-min_supply_v"><TextField id="{id}-min_supply_v" type="number" mono unit="V" min="0" step="any" bind:value={draft.min_supply_v} aria-label="Driver minimum supply (V)" /></Field>
               <Field label="Max supply" for="{id}-max_supply_v"><TextField id="{id}-max_supply_v" type="number" mono unit="V" min="0.001" step="any" bind:value={draft.max_supply_v} aria-label="Driver maximum supply (V)" /></Field>
               <Field label="Peak / OCP" for="{id}-peak_current_a"><TextField id="{id}-peak_current_a" type="number" mono unit="A" min="0.001" step="any" bind:value={draft.peak_current_a} aria-label="Driver peak current (A)" /></Field>
               <Field label="Continuous RMS" for="{id}-continuous_rms_a"><TextField id="{id}-continuous_rms_a" type="number" mono unit="A" min="0.001" step="any" bind:value={draft.continuous_rms_a} aria-label="Driver continuous current (A RMS)" /></Field>
-              <Field label="R_DS(on) HS+LS" for="{id}-rds_on_mohm"><TextField id="{id}-rds_on_mohm" type="number" mono unit="mΩ" min="0" step="any" bind:value={draft.rds_on_mohm} aria-label="Driver on-resistance (mΩ)" /></Field>
+              <Field label="On-resistance" for="{id}-rds_on_mohm" help="High-side + low-side on-resistance in the current path."><TextField id="{id}-rds_on_mohm" type="number" mono unit="mΩ" min="0" step="any" bind:value={draft.rds_on_mohm} aria-label="Driver on-resistance (mΩ)" /></Field>
               <Field label="Max PWM" for="{id}-max_pwm_khz"><TextField id="{id}-max_pwm_khz" type="number" mono unit="kHz" min="0.001" step="any" bind:value={draft.max_pwm_khz} aria-label="Driver maximum PWM frequency (kHz)" /></Field>
             </div>
-            <Checkbox bind:checked={draft.supports_delta} label="Built-in delta handling"
-              help="Enable only when the driver/controller documentation confirms support. Delta electrical analysis is not yet available in this app." />
+            <Checkbox bind:checked={draft.supports_delta} label="Supports delta"
+              help="Enable only if the driver datasheet confirms delta support. Delta analysis is not yet available." />
           </div>
           {#if error}<Notice level="error" class="mt-2">{error}</Notice>{/if}
-          <div class="mt-3 flex justify-end gap-2">
+          <div class="mt-3 flex justify-end gap-2 border-t border-slate-700 pt-2.5">
             <Button aria-label="Cancel driver edit" onclick={cancel}>Cancel</Button>
-            <Button variant="primary" onclick={save}>Save driver</Button>
+            <Button class="border-emerald-500/60 text-emerald-200 hover:bg-emerald-500/15" onclick={save}>Save driver</Button>
           </div>
         {:else}
           <div class="flex items-start justify-between gap-3">
@@ -145,8 +138,8 @@
                 <span class="truncate" title={driver.name}>{driver.name}</span>
                 {#if bundledNames.has(driver.name)}<span class="shrink-0 rounded-full border border-slate-600 px-1.5 py-0.5 text-[11px] text-slate-400">Bundled</span>{/if}
               </p>
-              <p class="mt-0.5 text-[11px] text-slate-400">
-                {driver.min_supply_v}–{driver.max_supply_v} V · {driver.continuous_rms_a} A RMS · {driver.peak_current_a} A peak · {driver.supports_delta ? "delta declared" : "star only"}
+              <p class="mt-0.5 text-[11px] tabular-nums text-slate-400">
+                {driver.min_supply_v}–{driver.max_supply_v} V · {driver.continuous_rms_a} A RMS · {driver.peak_current_a} A peak · {driver.supports_delta ? "Supports delta" : "Star (wye) only"}
               </p>
             </div>
             <div class="flex shrink-0 gap-2">
@@ -160,7 +153,7 @@
   </ul>
 
   {#if !driverLibrary.storageAvailable}
-    <p role="status" class="mt-2 text-xs text-amber-200">Library storage is unavailable, so saved drivers will not persist across restarts.</p>
+    <Notice level="warning" live={true} class="mt-2">Library storage unavailable; driver changes clear on restart.</Notice>
   {/if}
 </fieldset>
 
