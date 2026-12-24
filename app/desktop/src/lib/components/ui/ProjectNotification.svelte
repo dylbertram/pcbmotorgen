@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { message, onDismiss }: { message: string; onDismiss: () => void } = $props();
+  let { message, onDismiss, class: extra = "" }: { message: string; onDismiss: () => void; class?: string } = $props();
 
   function autoDismiss(node: HTMLDivElement): () => void {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -36,7 +36,7 @@
   aria-live="polite"
   aria-atomic="true"
   aria-label="Project notification"
-  class="fixed bottom-14 right-4 z-[140] flex w-fit max-w-[min(24rem,calc(100vw-2rem))] items-start gap-3 rounded-lg border border-slate-600 bg-slate-900 px-4 py-3 text-sm text-slate-100 shadow-xl"
+  class={["fixed bottom-14 right-4 z-[140] flex w-fit max-w-[min(24rem,calc(100vw-2rem))] items-start gap-3 rounded-lg border border-slate-600 bg-slate-900 px-4 py-3 text-sm text-slate-100 shadow-xl", extra]}
 >
   <svg aria-hidden="true" class="mt-0.5 shrink-0 text-emerald-400" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="m3 8 3 3 7-7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
   <p class="min-w-0 break-words">{message}</p>

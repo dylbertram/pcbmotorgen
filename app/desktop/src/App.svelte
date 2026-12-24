@@ -3,6 +3,7 @@
   import Button from "./lib/components/ui/Button.svelte";
   import IconButton from "./lib/components/ui/IconButton.svelte";
   import ModalDialog from "./lib/components/ui/ModalDialog.svelte";
+  import ProjectNotification from "./lib/components/ui/ProjectNotification.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { invoke } from "@tauri-apps/api/core";
@@ -10,6 +11,7 @@
   import DocumentEditor from "./DocumentEditor.svelte";
   import NewFileDialog from "./lib/components/layout/NewFileDialog.svelte";
   import ProjectLocationDialog from "./lib/components/layout/ProjectLocationDialog.svelte";
+  import UpdateDialog from "./lib/components/layout/UpdateDialog.svelte";
   import FileTabs from "./lib/components/layout/FileTabs.svelte";
   import EditorSplit from "./lib/components/layout/EditorSplit.svelte";
   import { WorkspaceStore, type UnsavedChoice } from "./lib/stores/workspace.svelte";
@@ -19,7 +21,7 @@
   import { recentFiles } from "./lib/stores/recentFiles.svelte";
   import { isTauriAvailable, revealInFinder } from "./lib/ipc";
   import { bindProjectMenuActions } from "./lib/menu/projectMenu";
-  import { checkForUpdates } from "./lib/menu/updates";
+  import { UpdateController, type UpdateState } from "./lib/menu/updates";
   import type { DocumentKind } from "./lib/types";
   import PreferencesDialog from "./lib/components/layout/PreferencesDialog.svelte";
   import { ConfigStore } from "./lib/stores/config.svelte";
@@ -29,6 +31,8 @@
 
   let unsaved = $state<{ label: string; resolve: (choice: UnsavedChoice) => void } | null>(null);
   const workspace = new WorkspaceStore(recentFiles, label => new Promise(resolve => { unsaved = { label, resolve }; }));
+  let updateState = $state<UpdateState>({ phase: "idle" });
+  const updater = new UpdateController(workspace, next => { updateState = next; });
   const groups = new EditorGroups();
   let newFileOpen = $state(false);
   let recentLoading = $state(true);
@@ -39,7 +43,7 @@
   let drag = $state<{ id: number; side: EditorSide } | null>(null);
   let dropTarget = $state<EditorSide | null>(null);
   let openingCalculator = false;
-  const blocked = $derived(!!(newFileOpen || unsaved || renameTarget || preferencesConfig || workspace.busy));
+  const blocked = $derived(!!(newFileOpen || unsaved || renameTarget || preferencesConfig || updateState.phase !== "idle" || workspace.busy));
   const openPaths = $derived(workspace.documents.map(d => d.projects.currentPath).filter((p): p is string => p !== null));
 
   $effect(() => {
@@ -138,7 +142,7 @@
       if (last && !workspace.pending && !workspace.documents.length) await workspace.openPath(last);
     }).catch(() => undefined).finally(() => (recentLoading = false));
     const unbind = bindProjectMenuActions({
-      checkUpdates: () => void checkForUpdates(workspace),
+      checkUpdates: () => void updater.check(),
       simulate: command => { if (!workspace.pending) { if (command === "driver") void calculator(); else editor?.handleSimulationAction(command); } },
       newFile: () => { if (!workspace.pending) newFileOpen = true; }, newProject: () => { void workspace.newProject(); },
       open: () => { void workspace.open(); }, save: () => saveFile(), saveAs: () => saveFile(true),
@@ -151,7 +155,7 @@
     const unimports = bindDriverImports(() => editor?.driverCalculatorSnapshot() ?? null);
     const unclose = isTauriAvailable() ? getCurrentWindow().onCloseRequested(async event => { event.preventDefault(); await approveQuit(); }) : Promise.resolve(() => {});
     const unquit = isTauriAvailable() ? listen("app:request-quit", () => { void approveQuit(); }) : Promise.resolve(() => {});
-    return () => { void unbind.then(f => f()); void unimports.then(f => f()); void unclose.then(f => f()); void unquit.then(f => f()); };
+    return () => { void updater.close(); void unbind.then(f => f()); void unimports.then(f => f()); void unclose.then(f => f()); void unquit.then(f => f()); };
   });
 </script>
 
@@ -182,8 +186,6 @@
 {/snippet}
 
 <main class="flex h-dvh min-h-0 flex-col overflow-hidden bg-slate-900 text-slate-100">
-  {#if workspace.error}<div role="alert" class="flex shrink-0 items-start justify-between gap-3 border-b border-rose-500/40 bg-rose-500/10 px-5 py-2.5 text-xs text-rose-200"><p>{workspace.error}</p><Button variant="link" onclick={() => workspace.error = null}>Dismiss</Button></div>{/if}
-  {#if workspace.notice}<div role="status" class="flex shrink-0 items-center justify-between gap-3 border-b border-emerald-500/40 bg-emerald-500/10 px-5 py-2 text-xs text-emerald-200"><p>{workspace.notice}</p><Button variant="link" onclick={() => workspace.notice = null}>Dismiss</Button></div>{/if}
   {#if workspace.documents.length}
     <EditorSplit state={groups}>
       {#snippet left()}{@render group("left")}{/snippet}
@@ -206,9 +208,27 @@
       </div>
     </section>
   {/if}
+  {#if workspace.error}
+    <div
+      role="alert"
+      aria-live="assertive"
+      aria-atomic="true"
+      aria-label="Workspace error"
+      class="fixed bottom-14 right-4 z-[145] flex w-fit max-w-[min(28rem,calc(100vw-2rem))] items-start gap-3 rounded-lg border border-rose-500/60 bg-slate-900 px-4 py-3 text-sm text-rose-200 shadow-xl"
+    >
+      <p class="min-w-0 flex-1 break-words">{workspace.error}</p>
+      <Button variant="link" onclick={() => (workspace.error = null)} class="shrink-0">Dismiss</Button>
+    </div>
+  {/if}
+  {#if workspace.notice}
+    {#key workspace.notice}
+      <ProjectNotification message={workspace.notice} onDismiss={() => (workspace.notice = null)} class={workspace.error ? "bottom-36" : ""} />
+    {/key}
+  {/if}
   {#if newFileOpen}<NewFileDialog busy={workspace.pending} directories={workspace.directories} {openPaths} onCreate={(kind, source) => void create(kind, source)} onOpenFile={path => void openFromDialog(path)} onClose={() => newFileOpen = false} />{/if}
   {#if renameTarget}<ProjectLocationDialog projects={renameTarget} onClose={() => renameTarget = null} />{/if}
   {#if preferencesConfig}<PreferencesDialog config={preferencesConfig} disabled={workspace.pending} onClose={() => preferencesConfig = null} />{/if}
+  <UpdateDialog state={updateState} onInstall={() => void updater.install()} onRetry={() => void updater.check()} onClose={() => void updater.close()} />
   <ModalDialog open={unsaved !== null} onClose={() => decide("cancel")} size="sm" zIndex={150} title="Save changes?" description={`${unsaved?.label} has unsaved changes.`}>
     {#snippet footer()}
       <Button variant="danger" class="mr-auto" onclick={() => decide("discard")}>Discard</Button>
