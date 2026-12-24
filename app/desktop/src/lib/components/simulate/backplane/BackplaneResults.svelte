@@ -44,7 +44,7 @@
   <h3 id={headingId} class="font-semibold text-slate-100">Backplane and housing</h3>
   <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] items-start gap-x-6 gap-y-4">
     <section class="min-w-0 space-y-2" aria-label="Backplane estimates">
-      <h4 class="font-medium text-slate-200">Estimates from the last run</h4>
+      <h4 class="font-medium text-slate-200">Last run estimates</h4>
       {#if analysis}
         <StatGrid ariaLabel="Backplane estimates">
           <Stat label="Image strength R" value={analysis.image_strength.toFixed(3)}
@@ -69,12 +69,12 @@
             {#each analysis.layer_states as state, i (i)}
               <li class="flex justify-between gap-2">
                 <span>Layer {i + 1}, {layerMaterialLabel(layers[i].material)}</span>
-                <span class="text-right font-mono" class:text-amber-200={state.flux_overload > 1}>{stateSummary(state)}</span>
+                <span class="text-right font-mono tabular-nums" class:text-amber-200={state.flux_overload > 1}>{stateSummary(state)}</span>
               </li>
             {/each}
           {/if}
           {#if housing && analysis.housing_state && analysis.housing_state.mu_initial > 1}
-            <li class="flex justify-between gap-2"><span>Housing</span><span class="text-right font-mono">{stateSummary(analysis.housing_state)}</span></li>
+            <li class="flex justify-between gap-2"><span>Housing</span><span class="text-right font-mono tabular-nums">{stateSummary(analysis.housing_state)}</span></li>
           {/if}
         </ul>
         {#if analysis.warnings.length}
@@ -83,12 +83,11 @@
           </ul>
         {/if}
         <p class="text-[11px] leading-relaxed text-amber-200" role="note">
-          Screening estimates for infinite flat layers, not the finite housing shape. Edges, slots and current return
-          paths need a 3D solve. Near-knee saturation, drag and operating speed need independent
-          validation before choosing material thickness or bearing loads. May lag recent edits.
+          Screening estimate for infinite flat layers, not finite 3D housing (edges, slots, and return paths need 3D).
+          Validate near-knee saturation, drag, and speed independently before choosing thickness or bearing loads. May lag recent edits.
         </p>
       {:else}
-        <p class="text-[11px] text-slate-400">Results appear after the next simulation run.</p>
+        <p class="text-[11px] text-slate-400">Run simulations to see backplane estimates.</p>
       {/if}
     </section>
     {#if housing}<HousingMotionPanel {config} {cadGeometry} {active} />{/if}

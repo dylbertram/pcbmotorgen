@@ -101,7 +101,7 @@ export function moveFormIssues(form: MoveFormInput, design: MoveDesignDefaults):
   const issues: string[] = [];
   const { fromMm, toMm, durationS, massG, frictionN, advanced } = form;
   if (!finite(fromMm) || !finite(toMm)) issues.push("Enter both move positions in mm.");
-  else if (Math.abs(toMm - fromMm) < 1e-6) issues.push("The end position must differ from the start position.");
+  else if (Math.abs(toMm - fromMm) < 1e-6) issues.push("From and To positions must differ.");
   if (finite(fromMm) && finite(toMm)) {
     for (const [name, value] of [["start", fromMm], ["end", toMm]] as const) {
       if (value < -1e-6 || value > design.fullTravelMm + 1e-6)
@@ -118,7 +118,7 @@ export function moveFormIssues(form: MoveFormInput, design: MoveDesignDefaults):
   const step = advanced.timeStepS ?? (finite(durationS) ? automaticTimeStep(durationS) : null);
   if (step !== null && (!finite(step) || step <= 0)) issues.push("Set a positive time step, or leave it automatic.");
   else if (step !== null && finite(durationS) && durationS / step > 200_000)
-    issues.push("The move exceeds 200,000 intervals. Increase the time step or shorten the move.");
+    issues.push("Exceeds 200,000 steps. Increase time step or shorten duration.");
   for (const [label, value] of [["initial speed", advanced.initialVelocityMPerS], ["final speed", advanced.finalVelocityMPerS],
     ["damping", advanced.dampingNsPerM], ["external load", advanced.externalLoadN]] as const) {
     if (!finite(value)) issues.push(`Set ${label} to a finite number.`);

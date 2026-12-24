@@ -47,7 +47,7 @@ test("periodic reference is explicit, scoped and hidden after settings change", 
   await expect(panel).toContainText("84.665 kPa");
   await expect(panel).toContainText("1.1070× / 1.5825×");
   await expect(panel).toContainText("not your winding");
-  await expect(panel).toContainText("not finite-motor force or a bearing load");
+  await expect(panel).toContainText("not finite-motor force or bearing load");
   await page.evaluate(() => { delete (window as any).__TAURI_INTERNALS__; });
   await page.getByRole("spinbutton", { name: "Layer 1 thickness (mm)", exact: true }).fill("1.5");
   await page.getByRole("spinbutton", { name: "Layer 1 thickness (mm)", exact: true }).press("Enter");
@@ -65,7 +65,7 @@ test("late reference completion cannot attach old physics to new settings", asyn
     } };
   });
   await panel.getByRole("button", { name: "Run periodic reference", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "Checking periodic reference…", exact: true })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Running reference…", exact: true })).toBeDisabled();
   await page.evaluate(() => { delete (window as any).__TAURI_INTERNALS__; });
   const thickness = page.getByRole("spinbutton", { name: "Layer 1 thickness (mm)", exact: true });
   await thickness.fill("1.5");

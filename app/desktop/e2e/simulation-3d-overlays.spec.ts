@@ -86,10 +86,10 @@ test("manual simulations rerun active geometry with auto-run disabled and reject
   await run.click();
   await expect.poll(() => page.evaluate(() => (window as any).simulationCalls.length)).toBe(count + 1);
   expect(await page.evaluate(() => (window as any).simulationCalls.at(-1).config.max_current_a)).toBe(2);
-  await expect(page.getByLabel("Simulation run controls")).toContainText("Results for the active geometry");
+  await expect(page.getByLabel("Simulation run controls")).toContainText("Up to date.");
   await page.evaluate(() => { (window as any).delaySweep = true; });
   await run.click();
-  await expect(page.getByRole("button", { name: "Running simulations…", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Running…", exact: true })).toBeDisabled();
   await expect.poll(() => page.evaluate(() => typeof (window as any).resolveSweep)).toBe("function");
   await selectDesignPanel(page, "Drive & force targets");
   const current = page.getByRole("spinbutton", { name: "Phase current (A)", exact: true });

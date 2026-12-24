@@ -33,7 +33,7 @@ test("calculator imports saved drive assumptions without writing its edits back"
   await inductor.press("Enter");
   const simulationInductor = calculator.getByRole("spinbutton", { name: "External series inductance per phase (µH)", exact: true });
   await expect(simulationInductor).toHaveValue("0");
-  await expect(page.getByLabel("Simulation run controls")).toContainText("Results for the active geometry");
+  await expect(page.getByLabel("Simulation run controls")).toContainText("Up to date.");
   await calculator.getByRole("button", { name: "Import active motor", exact: true }).click();
   await expect(simulationInductor).toHaveValue("47");
   const simulationDriver = calculator.getByRole("combobox", { name: "Driver to evaluate" });
@@ -67,7 +67,7 @@ test("voltage updates driver results even when the force sweep fails", async ({ 
   }));
   await gotoDesignApp(page);
   const calculator = await simulation(page, "driver", "drive");
-  await expect(page.getByRole("alert").filter({ hasText: "Computation error: Test sweep failure" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Simulation failed: Test sweep failure" })).toBeVisible();
   const bus = calculator.getByRole("spinbutton", { name: "Bus voltage (V)", exact: true });
   await expect(bus).toHaveValue("5");
   await page.getByRole("spinbutton", { name: "Bus voltage (V)", exact: true }).fill("12");
@@ -114,7 +114,7 @@ test("pending or failed source analysis cannot overwrite calculator inputs, and 
 
   await voltage.fill("24");
   await voltage.press("Enter");
-  await expect(page.getByLabel("Simulation run controls")).toContainText("Results for the active geometry");
+  await expect(page.getByLabel("Simulation run controls")).toContainText("Up to date.");
   await calculator.getByRole("button", { name: "Import active motor", exact: true }).click();
   await expect(bus).toHaveValue("24");
   await expect(calculator.getByRole("alert")).toHaveCount(0);
@@ -144,7 +144,7 @@ test("a rejected new model clears the previous sweep and driver Kf", async ({ pa
   await expect(plot.locator("polyline")).toHaveCount(1);
   const voltage = page.getByRole("spinbutton", { name: "Bus voltage (V)", exact: true });
   await voltage.fill("12"); await voltage.press("Enter");
-  await expect(page.getByRole("alert").filter({ hasText: "Computation error: Copper layer is below the first magnetic/conducting stack surface" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Simulation failed: Copper layer is below the first magnetic/conducting stack surface" })).toBeVisible();
   await expect(plot.locator("polyline")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as {
     __placementDriverInputs: { voltage: number; kf: number | null }[];
@@ -214,7 +214,7 @@ test("pending replacement sweeps never send an old Kf with new settings", async 
   await expect.poll(() => page.evaluate(() => (window as any).__pendingDriverInputs?.at(-1))).toEqual({ voltage: 12, kf: null });
   expect(await page.evaluate(() => (window as any).__pendingDriverInputs.filter((input: any) => input.voltage === 12 && input.kf != null))).toEqual([]);
   await page.evaluate(() => (window as any).__rejectPendingForce(new Error("Pending replacement rejected")));
-  await expect(page.getByRole("alert").filter({ hasText: "Computation error: Pending replacement rejected" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Simulation failed: Pending replacement rejected" })).toBeVisible();
 });
 
 test("select drivers and add validated custom parameters in the calculator", async ({ page: workspace }) => {
@@ -263,7 +263,7 @@ test("unsupported source topology cannot silently replace a calculator snapshot"
   await expect(calculator.getByRole("alert")).toContainText("No current motor winding analysis");
   await expect(bus).toHaveValue("5");
   await selectRoutingConnection(page, "star");
-  await expect(page.getByLabel("Simulation run controls")).toContainText("Results for the active geometry");
+  await expect(page.getByLabel("Simulation run controls")).toContainText("Up to date.");
   await calculator.getByRole("button", { name: "Import active motor", exact: true }).click();
   await expect(calculator.getByRole("alert")).toHaveCount(0);
   await calculator.getByRole("combobox", { name: "Calculator winding connection", exact: true }).selectOption("delta");

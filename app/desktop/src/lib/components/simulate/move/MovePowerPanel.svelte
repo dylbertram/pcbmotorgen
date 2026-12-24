@@ -1,5 +1,6 @@
 <script lang="ts">
   import Checkbox from "../../ui/Checkbox.svelte";
+  import HelpTag from "../../ui/HelpTag.svelte";
   import Notice from "../../ui/Notice.svelte";
   import TextField from "../../ui/TextField.svelte";
   import Button from "../../ui/Button.svelte";
@@ -123,13 +124,13 @@
     const generation = ++attempt;
     job.setInputs(null);
     preparing = true;
-    preparingLabel = "Reading the active winding";
+    preparingLabel = "Reading winding…";
     try {
       const request = buildMoveRequest(form, { design });
       const cfg = analysisConfig;
       const analysis = await analyzeDrive(cfg, input.driveSettings, null, input.cadGeometry);
       if (generation !== attempt) return;
-      preparingLabel = "Building the move estimate";
+      preparingLabel = "Building estimate…";
       try {
         request.loss_model = practicalMoveEstimate(cfg, input.driveSettings, analysis);
       } catch (estimateError) {
@@ -219,43 +220,38 @@
 
 </script>
 
-<section class="min-w-0 space-y-4" aria-label="Move and power">
-  <header class="space-y-1">
-    <h2 class="text-base font-semibold text-slate-100">Move &amp; power</h2>
-    <p class="max-w-3xl text-xs leading-relaxed text-slate-400">
-      Calculate peak and average power, energy and supply current from the active copper. The move uses the design load and zero start and end speeds by default. Calculate saves the move settings.
-    </p>
-  </header>
-
+<section class="min-w-0 space-y-2.5" aria-label="Move and power">
   {#if !input.native}
-    <Notice level="warning">Demo mode. Move power needs the desktop app and the active design; browser results are not available.</Notice>
+    <Notice level="warning">Demo mode: move power requires the desktop app. Browser results are unavailable.</Notice>
   {/if}
   {#if input.topology !== "linear"}
-    <Notice level="warning">Move power supports one linear track. Rotary motion is not supported.</Notice>
+    <Notice level="warning">Linear tracks only; rotary motion is not supported.</Notice>
   {/if}
 
-  <div class="space-y-3">
+  <div class="space-y-2.5">
     <div class="flex flex-wrap items-end gap-3">
       <div class="w-28 space-y-1">
         <div class="flex items-center justify-between text-xs text-slate-300"><label for="{id}-from">From</label>
           <Button variant="link" aria-label="Set move start to minimum" onclick={() => { form.fromMm = 0; }}>min</Button></div>
-        <TextField id="{id}-from" type="number" mono unit="mm" min="0" step="0.1" aria-label="Move start in millimetres" bind:value={form.fromMm} />
+        <TextField id="{id}-from" type="number" mono unit="mm" min="0" step="0.1" aria-label="Move start in millimeters" bind:value={form.fromMm} />
       </div>
       <div class="w-28 space-y-1">
         <div class="flex items-center justify-between text-xs text-slate-300"><label for="{id}-to">To</label>
           <Button variant="link" aria-label="Set move end to maximum" onclick={() => { form.toMm = Number(design.fullTravelMm.toFixed(6)); }}>max</Button></div>
-        <TextField id="{id}-to" type="number" mono unit="mm" min="0" step="0.1" aria-label="Move end in millimetres" bind:value={form.toMm} />
+        <TextField id="{id}-to" type="number" mono unit="mm" min="0" step="0.1" aria-label="Move end in millimeters" bind:value={form.toMm} />
       </div>
       <div class="w-28 space-y-1">
         <label for="{id}-time" class="block text-xs text-slate-300">Travel time</label>
         <TextField id="{id}-time" type="number" mono unit="s" min="0.001" step="0.01" aria-label="Move duration in seconds" bind:value={form.durationS} />
       </div>
-      <div class="flex items-center gap-2">
-        <Button variant="primary" disabled={!canCalculate} onclick={calculate}
-         >
+      <div class="flex flex-wrap items-center gap-2 pb-0.5">
+        <Button variant="primary" disabled={!canCalculate} onclick={calculate}>
           {pending ? (preparingLabel || "Calculating…") : "Calculate power"}
         </Button>
         {#if pending}<Button onclick={cancelCalculation}>Cancel</Button>{/if}
+        <HelpTag label="About move and power"
+          tip="Peak and average power, energy, and supply current from active copper. Defaults to the design load and zero start/end speeds." />
+        <span class="text-xs text-slate-400">Saves move settings.</span>
       </div>
     </div>
 
@@ -276,9 +272,15 @@
 
     {#if hasStack}
       <Notice level="warning" live={false}>
-        <p>This design has a backplane or housing. The move model cannot include their dynamic losses.</p>
-        <Checkbox bind:checked={excludeStack} label="Calculate this move without them. The saved design is not changed and the report records the exclusion." />
-        {#if !excludeStack}<p>Unchecked: calculate is unavailable because results would leave out material effects.</p>{/if}
+        <p>Backplane and housing dynamic losses are not modeled in move power.</p>
+        <Checkbox bind:checked={excludeStack} label="Exclude backplane and housing for this run (saved design unchanged; noted in report)" />
+        {#if !excludeStack}<p>Check above to run; otherwise Calculate stays disabled because material effects are omitted.</p>{/if}
+      </Notice>
+    {/if}
+
+    {#if savedCustomLoss}
+      <Notice level="warning" live={false}>
+        This move has a saved custom loss declaration. Calculate will overwrite it; export data first to keep it.
       </Notice>
     {/if}
 
@@ -289,38 +291,38 @@
     {/if}
     {#if error}<p class="text-xs text-rose-300" role="alert">{error}</p>{/if}
     {#if jobError}<p class="text-xs text-rose-300" role="alert">{jobError}</p>{/if}
-    {#if fallbackNote}<p class="text-xs text-amber-300">Complete loss estimate unavailable. {fallbackNote} Showing motor and FET conduction only.</p>{/if}
+    {#if fallbackNote}<p class="text-xs text-amber-300">Partial estimate only (motor and FET conduction). {fallbackNote}</p>{/if}
 
-    <MoveAdvancedSettings bind:form {savedCustomLoss} {onOpenFieldSettings} />
+    <MoveAdvancedSettings bind:form {onOpenFieldSettings} />
   </div>
 
   {#if summary && matched}
-    <section class="space-y-3" aria-label="Move power results">
-      <MoveResultDetails {summary} result={matched} />
-
-      <div class="flex flex-wrap items-center gap-2">
-        <Button variant="primary" disabled={saving} onclick={() => save("html")}
-         >Save report</Button>
-        <Button aria-expanded={exportOpen} onclick={() => (exportOpen = !exportOpen)}
-         >Export data</Button>
-        {#if summary.hasCompleteModel === false}<span class="text-xs text-amber-300">Partial estimate: totals omit unknown losses.</span>{/if}
-      </div>
-      {#if exportOpen}
-        <div class="flex flex-wrap gap-2 rounded border border-slate-700 bg-slate-800/40 p-2">
-          {#each [
-            ["md", "Report (Markdown)"], ["trace", "Move time series CSV"], ["electrical", "Winding electrical CSV"],
-            ["force", "Force sweep CSV"], ["model", "Reproducibility JSON"], ["requirements", "Requirements CSV"],
-          ] as const as [kind, label] (kind)}
-            <Button disabled={saving || (kind === "force" && !reportInput?.sweep)} onclick={() => save(kind)}>{label}</Button>
-          {/each}
-        </div>
-      {/if}
-      {#if message}<p class="break-all text-xs text-emerald-300" role="status">{message}</p>{/if}
-      {#if saveFailure}<p class="text-xs text-rose-300" role="alert">{saveFailure}</p>{/if}
+    <section class="space-y-3 border-t border-slate-700 pt-3" aria-label="Move power results">
+      <MoveResultDetails {summary} result={matched}>
+        {#snippet actions()}
+          {#if summary.hasCompleteModel === false}<span class="text-xs text-amber-300">Partial estimate: omits unknown losses.</span>{/if}
+          <Button variant="primary" disabled={saving} onclick={() => save("html")}>Save report</Button>
+          <Button aria-expanded={exportOpen} onclick={() => (exportOpen = !exportOpen)}>Export data</Button>
+        {/snippet}
+        {#snippet afterHeader()}
+          {#if exportOpen}
+            <div class="flex flex-wrap gap-2 rounded border border-slate-700 bg-slate-800/40 p-2">
+              {#each [
+                ["md", "Report (Markdown)"], ["trace", "Move time series CSV"], ["electrical", "Winding electrical CSV"],
+                ["force", "Force sweep CSV"], ["model", "Reproducibility JSON"], ["requirements", "Requirements CSV"],
+              ] as const as [kind, label] (kind)}
+                <Button disabled={saving || (kind === "force" && !reportInput?.sweep)} onclick={() => save(kind)}>{label}</Button>
+              {/each}
+            </div>
+          {/if}
+          {#if message}<p class="break-all text-xs text-emerald-300" role="status">{message}</p>{/if}
+          {#if saveFailure}<p class="text-xs text-rose-300" role="alert">{saveFailure}</p>{/if}
+        {/snippet}
+      </MoveResultDetails>
     </section>
   {:else if pending}
-    <p class="text-xs text-slate-400" role="status">Calculating from the active copper. Cancellation takes effect at the next solver checkpoint.</p>
+    <p class="text-xs text-slate-400" role="status">Calculating… Cancel takes effect at the next solver checkpoint.</p>
   {:else if status === "cancelled"}
-    <p class="text-xs text-slate-400">Calculation cancelled. Define or adjust the move to calculate again.</p>
+    <p class="text-xs text-slate-400">Calculation canceled.</p>
   {/if}
 </section>

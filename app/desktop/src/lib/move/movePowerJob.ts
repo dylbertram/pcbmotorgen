@@ -61,7 +61,7 @@ export class MovePowerJob {
     const generation = this.generation, key = this.key, inputs = this.inputs;
     if (!this.deps.native() || !inputs) {
       this.status = "error";
-      this.error = !this.deps.native() ? "Move power requires native desktop simulation; no browser result is available."
+      this.error = !this.deps.native() ? "Move power requires the desktop app."
         : "Define an explicit move, load and source model before calculating power.";
       this.changed();
       return;

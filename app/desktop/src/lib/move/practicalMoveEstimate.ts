@@ -10,7 +10,7 @@ export function practicalMoveEstimate(config: LinearMotorConfig, settings: Drive
       || drive.series_inductance_h !== external || drive.phases.length !== 3 || drive.phases.some(p => !p.connected)
       || new Set(drive.phases.map(p => p.net)).size !== 3
       || config.backplane && (config.backplane.layers.length > 0 || config.backplane.housing != null)) {
-    throw new Error("The engineering estimate requires current native DRV8311 analysis at 12 V and 100 kHz with a 0.21 Ω driver path, three connected phases and no backplane or housing. External series inductance may be any finite value; unspecified inductor losses stay listed as omissions.");
+    throw new Error("Engineering estimate requires DRV8311 at 12 V, 100 kHz, 0.21 Ω driver path, 3 connected phases, and no backplane/housing. Any finite external inductance is allowed (unspecified losses stay listed as omissions).");
   }
   // Known component data exists only for the Bourns 47 µH reference. Other
   // values keep their inductance in the electrical model but leave DCR and

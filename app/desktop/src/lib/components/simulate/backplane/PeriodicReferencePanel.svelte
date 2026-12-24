@@ -39,42 +39,39 @@
 <section class="min-w-0 space-y-2" aria-label="Periodic static reference">
   <h4 class="text-xs font-medium text-slate-200">Periodic static reference</h4>
   <p class="text-[11px] leading-relaxed text-slate-400">
-    Compare thickness and saturation with a coupled vector-field model. Supports one magnetic
-    layer and a nonmagnetic housing. Runs only on request; the fast preview stays unchanged.
+    Coupled vector-field check for thickness and saturation (1 magnetic layer + nonmagnetic housing). Runs on request; preview unchanged.
   </p>
-  <Button disabled={pending} onclick={runReference}>{pending ? "Checking periodic reference…" : "Run periodic reference"}</Button>
+  <Button disabled={pending} onclick={runReference}>{pending ? "Running reference…" : "Run periodic reference"}</Button>
   <div aria-live="polite" class="space-y-2 text-[11px] leading-relaxed">
     {#if error}
       <p class="text-amber-300">{error}</p>
     {:else if stale}
-      <p class="text-amber-300">Settings changed. Run the reference again for current values.</p>
+      <p class="text-amber-300">Settings changed. Run again for current values.</p>
     {:else if current && lastRun}
       <dl class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-slate-300">
-        <dt>PCB-top field ratio at magnet centre</dt>
+        <dt>PCB-top field ratio (magnet center)</dt>
         <dd class="text-right font-mono tabular-nums">{lastRun.field_ratio_at_pm_centre_pcb_top.toFixed(4)}×</dd>
-        <dt>Periodic pressure over magnet width</dt>
+        <dt>Periodic pressure (magnet width)</dt>
         <dd class="text-right font-mono tabular-nums">{(lastRun.mean_pressure_over_magnet_width_pa / 1000).toFixed(3)} kPa</dd>
-        <dt>Sampled peak B in the layer</dt>
+        <dt>Sampled peak B in layer</dt>
         <dd class="text-right font-mono tabular-nums">{lastRun.quadrature_sampled_peak_b_t.toFixed(3)} T</dd>
-        <dt>Sampled layer fraction above the knee</dt>
+        <dt>Layer fraction above knee</dt>
         <dd class="text-right font-mono tabular-nums">{(lastRun.quadrature_saturated_fraction * 100).toFixed(1)}%</dd>
-        <dt>Isolated-sheet DC factors, two alignments</dt>
+        <dt>Isolated-sheet DC factors (2 alignments)</dt>
         <dd class="text-right font-mono tabular-nums">{lastRun.isolated_sheet_dc_factors_per_alignment[0].toFixed(4)}× / {lastRun.isolated_sheet_dc_factors_per_alignment[1].toFixed(4)}×</dd>
-        <dt>Largest static refinement change</dt>
+        <dt>Max refinement change</dt>
         <dd class="text-right font-mono tabular-nums">{(100 * Math.max(current.max_field_refinement_change, current.max_pressure_refinement_change)).toFixed(2)}%</dd>
       </dl>
-      <p class="text-slate-400">
-        Above the knee, B can exceed the saturation polarization through the μ₀H term.
-        The peak is sampled, not a resolved sharp-edge maximum.
-      </p>
-      <p class="text-slate-400">
-        DC factors compare two isolated 20 μm sinusoidal sheets at the PCB faces, not your
-        winding. They are not a minimum inductance across travel or a safe PWM ripple limit.
-      </p>
-      <p class="text-amber-300">
-        Infinite periodic array and cross-depth. This is not finite-motor force or a bearing load.
-        Your winding's AC impedance, housing eddy currents and PWM are not solved.
-      </p>
+      {#if current.warnings.length}
+        <ul class="list-disc space-y-0.5 pl-4 text-amber-200">
+          {#each current.warnings as warning (warning)}<li>{warning}</li>{/each}
+        </ul>
+      {/if}
+      <ul class="space-y-1 text-slate-400">
+        <li>Above the knee, B can exceed saturation polarization via μ₀H; peak is sampled, not a sharp-edge maximum.</li>
+        <li>DC factors use two isolated 20 µm sinusoidal sheets at the PCB faces, not your winding — not a min inductance or safe PWM ripple limit.</li>
+        <li class="text-amber-300">Infinite periodic array only — not finite-motor force or bearing load. Excludes winding AC impedance, housing eddy currents, and PWM.</li>
+      </ul>
       <Disclosure title="Resolution and model limits">
         <p class="mt-1">Reference completed in {current.elapsed_seconds.toFixed(1)} s.</p>
         <p class="mt-1">Largest DC factor refinement change: {current.max_dc_factor_absolute_refinement_change.toPrecision(3)}.</p>
@@ -82,9 +79,6 @@
           {#each current.runs as run (run.angular_samples + ":" + run.odd_modes + ":" + run.depth_cells)}
             <li>{run.depth_cells} depth cells, {run.odd_modes} odd modes, {run.angular_samples} angles;
               residual {run.relative_gradient_residual.toExponential(1)}</li>
-          {/each}
-          {#each current.warnings as warning (warning)}
-            <li>{warning}</li>
           {/each}
         </ul>
       </Disclosure>

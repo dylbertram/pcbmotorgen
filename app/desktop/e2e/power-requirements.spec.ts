@@ -21,8 +21,8 @@ test("simulation opens on the move form and keeps demo results out", async ({ pa
   const panel = await openMove(page);
   const dock = page.getByRole("region", { name: "Simulation results", exact: true });
   await expect(dock.getByRole("tab")).toHaveText(["Move & power", "Force", "Advanced"]);
-  await expect(panel.getByRole("spinbutton", { name: "Move start in millimetres", exact: true })).toHaveValue("0");
-  const end = panel.getByRole("spinbutton", { name: "Move end in millimetres", exact: true });
+  await expect(panel.getByRole("spinbutton", { name: "Move start in millimeters", exact: true })).toHaveValue("0");
+  const end = panel.getByRole("spinbutton", { name: "Move end in millimeters", exact: true });
   const full = await end.inputValue();
   expect(Number(full)).toBeGreaterThan(0);
   await end.fill("10");
@@ -119,14 +119,14 @@ test("calculate produces a readable estimate, saves an HTML report, and exports 
   await gotoDesignApp(page);
   await useTwelveVolts(page);
   const panel = await openMove(page);
-  await panel.getByRole("spinbutton", { name: "Move end in millimetres", exact: true }).fill("60");
+  await panel.getByRole("spinbutton", { name: "Move end in millimeters", exact: true }).fill("60");
   await panel.getByText("Advanced move settings", { exact: true }).click();
   await panel.getByRole("spinbutton", { name: "Time step in seconds", exact: true }).fill("0.0005");
   await panel.getByRole("button", { name: "Calculate power", exact: true }).click();
-  await expect(panel.getByText("Power for this move", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Move power", { exact: true })).toBeVisible();
   await expect(panel.getByText("Engineering estimate", { exact: true })).toBeVisible();
   await expect(panel.getByText("Peak supply draw", { exact: true }).locator("..")).toContainText("1.16 W");
-  await expect(panel.getByText("Average during the move", { exact: true }).locator("..")).toContainText("700 mW");
+  await expect(panel.getByText("Average power", { exact: true }).locator("..")).toContainText("700 mW");
   await expect(panel.getByText("Energy per move", { exact: true }).locator("..")).toContainText("350 mJ");
   await expect(panel.getByText("Peak supply current", { exact: true }).locator("..")).toContainText("96.7 mA");
   await expect(panel.getByRole("img", { name: /Power during the move/ })).toBeVisible();
@@ -156,7 +156,7 @@ test("calculate produces a readable estimate, saves an HTML report, and exports 
   // Editing any move input invalidates the previous result and its report.
   await panel.getByRole("spinbutton", { name: "Time step in seconds", exact: true }).fill("0.0006");
   await expect(panel.getByRole("button", { name: "Save report", exact: true })).toHaveCount(0);
-  await expect(panel.getByText("Power for this move", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("Move power", { exact: true })).toHaveCount(0);
 
   // The saved document is standalone and readable without the app.
   const reportPath = testInfo.outputPath("move-report.html");
@@ -175,7 +175,7 @@ test("editing a move during winding analysis discards the old request", async ({
   await page.evaluate(() => { (window as any).__holdWinding = true; });
   const calculate = panel.getByRole("button", { name: "Calculate power", exact: true });
   await calculate.click();
-  await expect(panel.getByText("Reading the active winding")).toBeVisible();
+  await expect(panel.getByText("Reading winding…")).toBeVisible();
   await panel.getByRole("spinbutton", { name: "Move duration in seconds" }).fill("0.75");
   await expect(calculate).toBeEnabled();
   await page.evaluate(() => window.dispatchEvent(new Event("release-winding")));
@@ -193,6 +193,6 @@ test("a cancelled move never publishes a late result", async ({ page }) => {
   await panel.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect.poll(() => page.evaluate(() => !!(window as any).__cancelledMove)).toBe(true);
   await page.evaluate(() => window.dispatchEvent(new Event("release-move")));
-  await expect(panel.getByText("Power for this move", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("Move power", { exact: true })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Save report", exact: true })).toHaveCount(0);
 });

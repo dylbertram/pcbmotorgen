@@ -146,7 +146,7 @@
 </script>
 
 <section bind:this={dock} id={dockId} aria-label="Simulation results" hidden={!open} onscrollcapture={rememberScroll}
-  class="relative min-h-0 shrink-0 border-t border-slate-700 bg-slate-900 {open ? 'flex flex-col' : 'hidden'}"
+  class="sim-dock relative min-h-0 shrink-0 border-t border-slate-700 bg-slate-900 {open ? 'flex flex-col' : 'hidden'}"
   style:height={collapsed ? "auto" : `${panelHeight}px`}>
   {#if !collapsed}
   <!-- WAI-ARIA window splitter: a focusable separator is an interactive range widget. -->
@@ -159,43 +159,41 @@
   </div>
   {/if}
   <Tabs.Root value={collapsed ? "" : selected} onValueChange={(value) => { if (value === "move" || value === "force" || value === "advanced") { const changed = collapsed || selected !== value; selected = value; collapsed = false; if (changed) onOpenSimulationView?.(); } }} class="flex min-h-0 flex-1 flex-col">
-    <div class="flex shrink-0 items-stretch border-slate-700 {collapsed ? 'h-9' : 'h-11 border-b'}">
-      <Tabs.List aria-label="Simulation views" class="flex min-w-0 flex-1 items-stretch overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div class={["sim-header shrink-0 border-slate-700", collapsed ? "h-9" : "border-b", !collapsed && selected !== "move" && "with-controls"]}>
+      <Tabs.List aria-label="Simulation views" class={["sim-tabs flex min-w-0 items-stretch overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", collapsed ? "h-9" : "h-11"]}>
         {#each results as result (result.id)}
           <Tabs.Trigger value={result.id} onclick={() => { collapsed = false; }} class="relative flex h-full shrink-0 items-center justify-center whitespace-nowrap px-3 text-xs text-slate-400 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent hover:text-slate-100 data-[state=active]:text-emerald-300 data-[state=active]:after:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"><span class="block leading-none">{result.label}</span></Tabs.Trigger>
         {/each}
       </Tabs.List>
-      <button type="button" aria-label={collapsed ? "Expand simulation panel" : "Collapse simulation panel"} aria-expanded={!collapsed} aria-controls={`${dockId}-content`} onclick={() => (collapsed = !collapsed)} class="flex w-11 shrink-0 items-center justify-center self-stretch text-slate-400 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">
+      {#if !collapsed && selected !== "move"}
+        <div class="sim-controls flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-slate-700 px-3 py-1.5 text-xs text-slate-300" aria-label="Simulation run controls">
+          <Button variant="primary" onclick={onRun} disabled={!active || !canRun || loading || !onRun}
+           >{loading ? "Running…" : "Run simulations"}</Button>
+          <Checkbox bind:checked={autoSimulation} label="Auto-run on edits" />
+          <p role="status" class="min-w-0">{!canRun ? "Fix design or coil-end warnings to run." : loading ? "Calculating…" : sweep ? "Up to date." : "Run to calculate thrust."}
+            {#if sweep && !powerInput.native}<span class="text-amber-300">Demo: sample forces.</span>{/if}
+          </p>
+        </div>
+      {/if}
+      <button type="button" aria-label={collapsed ? "Expand simulation panel" : "Collapse simulation panel"} aria-expanded={!collapsed} aria-controls={`${dockId}-content`} onclick={() => (collapsed = !collapsed)} class={["sim-collapse flex w-11 shrink-0 items-center justify-center text-slate-400 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400", collapsed ? "h-9" : "h-11"]}>
         {#if collapsed}<ChevronUp size={16} aria-hidden="true" />{:else}<ChevronDown size={16} aria-hidden="true" />{/if}
       </button>
     </div>
     <div id={`${dockId}-content`} hidden={collapsed} class="min-h-0 flex-1 flex-col {collapsed ? 'hidden' : 'flex'}">
-    {#if selected !== "move"}
-      <div class="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-700 px-3 py-2 text-xs text-slate-300" aria-label="Simulation run controls">
-        <Button variant="primary" onclick={onRun} disabled={!active || !canRun || loading || !onRun}
-         >{loading ? "Running simulations…" : "Run simulations"}</Button>
-        <Checkbox bind:checked={autoSimulation} label="Auto-run on edits" />
-        <p role="status">{!canRun ? "Resolve the design and coil-end warnings to run." : loading ? "Calculating the active geometry." : sweep ? "Results for the active geometry." : "Run to calculate thrust over travel."}
-          {#if sweep && !powerInput.native}<span class="text-amber-300">Browser demo uses sample forces.</span>{/if}
-        </p>
-      </div>
-    {/if}
-    <Tabs.Content value="move" data-dock-panel="move" class="min-h-0 flex-1 overflow-auto p-3">
+    <Tabs.Content value="move" data-dock-panel="move" class="min-h-0 flex-1 overflow-auto px-3 py-2.5">
       {@render warnings()}
       <MovePowerPanel input={powerInput} {config} {designName} {onOpenFieldSettings} />
     </Tabs.Content>
-    <Tabs.Content value="force" data-dock-panel="force" class="min-h-0 flex-1 overflow-auto p-3">
+    <Tabs.Content value="force" data-dock-panel="force" class="min-h-0 flex-1 overflow-auto px-3 py-2">
       {@render warnings()}
       <ForcePanel {config} {sweep} {onOpenDriverCheck} />
     </Tabs.Content>
-    <Tabs.Content value="advanced" data-dock-panel="advanced" class="min-h-0 flex-1 overflow-auto p-3">
-      <h2 class="mb-2 text-sm font-semibold text-slate-100">Advanced analysis</h2>
+    <Tabs.Content value="advanced" data-dock-panel="advanced" class="min-h-0 flex-1 overflow-auto px-3 py-2.5">
       {#if config.backplane}
         <div class="mb-4 border-b border-slate-700 pb-4">
           <BackplaneResults bind:this={backplaneResults} {config} analysis={backplaneAnalysis} drive={driveBackplane} {cadGeometry} active={advancedActive} />
         </div>
       {/if}
-      <p class="mb-2 text-xs text-slate-400">Material-coupled DC force at one fixed magnet position. Separate scope and admission from the move estimate.</p>
       <DcCouplingPanel {config} {cadGeometry} active={advancedActive} />
     </Tabs.Content>
     </div>
@@ -205,26 +203,39 @@
 {#snippet warnings()}
   {#if cadGeometry}
     {#if coilEnds && coilEnds.unresolved.length}
-      <Notice level="error" class="mb-3">
+      <Notice level="error" class="mb-2.5">
         <p class="font-semibold">Coil ends could not be inferred</p>
-        <p>Select the driver end and opposite end for {coilEnds.unresolved.join(", ")} to continue.</p>
+        <p>Pick the driver and opposite ends for {coilEnds.unresolved.join(", ")}.</p>
         {#if onSelectEnds}<Button onclick={onSelectEnds} class="mt-2">Select coil ends</Button>{/if}
       </Notice>
     {:else if coilEnds && coilEnds.pending.length}
-      <Notice level="warning" class="mb-3" ariaLabel="Inferred coil ends">
+      <Notice level="warning" class="mb-2.5" ariaLabel="Inferred coil ends">
         <p class="font-semibold">Coil ends inferred</p>
-        <p>Use these ends, or review which end connects to the driver.</p>
+        <p>Accept these ends or pick the driver end.</p>
         <div class="mt-2 flex gap-2">
           {#if onUseInferredEnds}<Button onclick={onUseInferredEnds}>Use inferred ends</Button>{/if}
           {#if onSelectEnds}<Button onclick={onSelectEnds}>Review</Button>{/if}
         </div>
       </Notice>
     {:else if mappingProblems.length}
-      <Notice level="warning" urgent class="mb-3">
-        <p>Update the imported geometry before simulating.</p>
+      <Notice level="warning" urgent class="mb-2.5">
+        <p>Fix imported geometry before running.</p>
         <ul>{#each mappingProblems as problem (problem)}<li>{problem}</li>{/each}</ul>
       </Notice>
     {/if}
   {/if}
-  {#if error}<Notice level="error" class="mb-3">Computation error: {error}</Notice>{/if}
+  {#if error}<Notice level="error" class="mb-2.5">Simulation failed: {error}</Notice>{/if}
 {/snippet}
+
+<style>
+  .sim-dock { container-type: inline-size; }
+  .sim-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
+  .sim-header :global(.sim-tabs) { grid-column: 1; grid-row: 1; }
+  .sim-collapse { grid-column: 2; grid-row: 1; }
+  .sim-controls { grid-column: 1 / -1; grid-row: 2; }
+  @container (min-width: 780px) {
+    .sim-header.with-controls { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .sim-header.with-controls .sim-controls { grid-column: 2; grid-row: 1; justify-content: flex-end; border-top: 0; padding: 0 0.5rem; flex-wrap: nowrap; }
+    .sim-header.with-controls .sim-collapse { grid-column: 3; }
+  }
+</style>

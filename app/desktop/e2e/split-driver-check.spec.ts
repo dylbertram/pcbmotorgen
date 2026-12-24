@@ -30,8 +30,8 @@ test("unified workspace, min/max links and consistently underlined Advanced", as
   const toolbar = page.getByRole("toolbar", { name: "Coil preview tools", exact: true });
   await expect(toolbar.getByRole("button", { name: /^Design rule check:/ })).toBeVisible();
   const move = page.getByRole("region", { name: "Move and power", exact: true });
-  const from = move.getByRole("spinbutton", { name: "Move start in millimetres", exact: true });
-  const to = move.getByRole("spinbutton", { name: "Move end in millimetres", exact: true });
+  const from = move.getByRole("spinbutton", { name: "Move start in millimeters", exact: true });
+  const to = move.getByRole("spinbutton", { name: "Move end in millimeters", exact: true });
   const max = await to.inputValue();
   await from.fill("10"); await to.fill("20");
   await move.getByRole("button", { name: "Set move start to minimum", exact: true }).click();
@@ -113,7 +113,7 @@ test("split views share source edits but keep their simulation selection indepen
 test("driver calculator opens in a separate window and imports only on request", async ({ page }) => {
   await gotoDesignApp(page);
   await page.getByRole("tab", { name: "Force", exact: true }).click();
-  await expect(page.getByLabel("Simulation run controls")).toContainText("Results for the active geometry");
+  await expect(page.getByLabel("Simulation run controls")).toContainText("Up to date.");
   const popupPromise = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Open driver calculator", exact: true }).click();
   const tool = await popupPromise;
@@ -125,7 +125,7 @@ test("driver calculator opens in a separate window and imports only on request",
   const sourceBus = page.getByRole("spinbutton", { name: "Bus voltage (V)", exact: true });
   await expect(sourceBus).toHaveValue("5");
   await sourceBus.fill("12"); await sourceBus.press("Enter");
-  await expect(page.getByLabel("Simulation run controls")).toContainText("Results for the active geometry");
+  await expect(page.getByLabel("Simulation run controls")).toContainText("Up to date.");
   await expect(bus).toHaveValue("24");
   await tool.getByRole("button", { name: "Import active motor", exact: true }).click();
   await expect(bus).toHaveValue("12");

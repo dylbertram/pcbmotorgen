@@ -94,7 +94,7 @@ export function summariseMove(result: NativeMoveResult, options: MoveSummaryOpti
       status: voltageLimited ? "fail" : "pass",
       reading: `${volts(peakLineV)} required of ${volts(demand.electrical.source_voltage_v)} available`,
       detail: voltageLimited
-        ? "The imposed move needs more line voltage than the bus provides. Demand is still calculated; achieved tracking is not claimed."
+        ? "Needs more line voltage than the bus provides. Demand is calculated, but tracking is not achieved."
         : "Sampled phase-command span stays within the declared DC link for this imposed move.",
     },
   ];
@@ -110,31 +110,31 @@ export function summariseMove(result: NativeMoveResult, options: MoveSummaryOpti
     label: "Copper and magnet overlap",
     status: partialOverlap ? "warn" : "pass",
     reading: partialOverlap
-      ? `Move reaches outside the ${(overlapMin * 1000).toFixed(1)} to ${(overlapMax * 1000).toFixed(1)} mm full-overlap interval`
-      : `Move stays within ${(overlapMin * 1000).toFixed(1)} to ${(overlapMax * 1000).toFixed(1)} mm`,
-    detail: "Full overlap is a magnetic observation from this model, not a mechanical end stop. Force is evaluated at partial overlap without extending copper.",
+      ? `Reaches outside ${(overlapMin * 1000).toFixed(1)}–${(overlapMax * 1000).toFixed(1)} mm full overlap`
+      : `Within ${(overlapMin * 1000).toFixed(1)}–${(overlapMax * 1000).toFixed(1)} mm full overlap`,
+    detail: "Magnetic observation, not a mechanical stop. Force is evaluated at partial overlap without extending copper.",
   });
   const peakRatio = settings.driver.peak_current_a > 0 ? phasePeak / settings.driver.peak_current_a : 0;
   checks.push({
     label: "Peak phase current",
     status: peakRatio > 1 ? "fail" : peakRatio > 0.8 ? "warn" : "pass",
     reading: `${amps(phasePeak)} against ${amps(settings.driver.peak_current_a)} ${settings.driver.name} peak`,
-    detail: "Includes the declared PWM ripple envelope when a loss model is present. This is phase current, not supply current.",
+    detail: "Includes declared PWM ripple when a loss model is active. Phase current, not supply current.",
   });
   const phaseRms = Math.max(...(demand.phase_rms_including_declared_ripple_a ?? demand.phase_rms_a));
   const continuousRatio = settings.driver.continuous_rms_a > 0 ? phaseRms / settings.driver.continuous_rms_a : 0;
   checks.push({
-    label: "Average phase current over the move",
+    label: "Phase RMS (single move)",
     status: continuousRatio > 1 ? "warn" : "pass",
     reading: `${amps(phaseRms)} RMS against ${amps(settings.driver.continuous_rms_a)} ${settings.driver.name} continuous`,
-    detail: "A single move is not a sustained thermal duty. Repeating moves needs a thermal analysis that this model does not provide.",
+    detail: "One move is not sustained thermal duty. Repeated moves need a thermal model not included here.",
   });
   if (regenerates) {
     checks.push({
       label: "Returned energy",
       status: demand.electrical.source_accepts_regeneration ? "pass" : "fail",
       reading: demand.electrical.source_accepts_regeneration ? "Source declared able to absorb return" : "Source declared unable to absorb return",
-      detail: "Negative demand occurs during braking in this imposed move. No capacitor or clamp transient is modelled.",
+      detail: "Braking returns energy. Capacitor and clamp transients are not modeled.",
     });
   }
   const ampacity = phaseCheck(result.result.drive.checks.find(c => c.id === "ampacity"));
@@ -142,15 +142,15 @@ export function summariseMove(result: NativeMoveResult, options: MoveSummaryOpti
   checks.push({
     label: "Winding temperature rise",
     status: "unknown",
-    reading: "Not modelled",
-    detail: `Colour and loss values are not temperature. The move assumes ${formatSi(settings.winding_temp_c, "°C")} copper; no cooling or duty-cycle model is applied.`,
+    reading: "Not modeled",
+    detail: `Color and loss are not temperature. Assumes ${formatSi(settings.winding_temp_c, "°C")} copper with no cooling or duty-cycle model.`,
   });
   if (settings.series_inductance_h > 0 && !(Math.abs(settings.series_inductance_h - 47e-6) < 1e-12)) {
     checks.push({
       label: "External inductor losses",
       status: "unknown",
       reading: `${formatSi(settings.series_inductance_h, "H")} per phase, component unspecified`,
-      detail: "DCR and core loss are excluded. Peak and average power omit this contribution and are not a complete hardware total.",
+      detail: "DCR and core loss excluded; power totals are not a complete hardware total.",
     });
   }
 
@@ -158,10 +158,10 @@ export function summariseMove(result: NativeMoveResult, options: MoveSummaryOpti
   return {
     scope,
     scopeText: scope === "Engineering estimate"
-      ? "Estimated from the active copper and the documented driver/ripple assumptions. Sampled peak, not a guaranteed maximum."
+      ? "Estimated from active copper and driver/ripple assumptions. Sampled peak, not a guaranteed maximum."
       : scope === "Partial estimate"
-        ? source ? "The declared scenario omits losses. Its values are not total supply demand."
-          : "The trace shows motor and FET conduction demand, not total supply demand. The model returned no supply totals."
+        ? source ? "Declared scenario omits losses; values are not total supply demand."
+          : "Shows motor and FET conduction only, not total supply demand."
         : "No usable move result is available.",
     headline: {
       peakPower: source ? watts(source.sampled_positive_peak_power_w) : "Unknown",

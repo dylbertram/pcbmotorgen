@@ -1,5 +1,6 @@
 <script lang="ts">
   import Checkbox from "../ui/Checkbox.svelte";
+  import Notice from "../ui/Notice.svelte";
   import SelectSetting from "../ui/SelectSetting.svelte";
   import Button from "../ui/Button.svelte";
   import { onMount, onDestroy, untrack } from "svelte";
@@ -117,100 +118,123 @@
   }
 </script>
 
-<section aria-label="Audited DC force at one pose" class="max-w-4xl space-y-3 text-xs text-slate-300">
-  <div class="space-y-1">
-    <h3 class="font-semibold text-slate-100">DC force at one fixed magnet position</h3>
-    <p class="max-w-3xl leading-relaxed">Calculates the force on the magnet array at one DC loop current and one lateral offset, including the declared magnetic materials. It is not a holding-force curve over travel. Use "Thrust vs. position" for the general routed-geometry force sweep. That sweep uses its configured commutation and does not calculate closed-loop holding stiffness.</p>
-    <p class="max-w-3xl leading-relaxed text-amber-200">Restricted to designs individually qualified on this host and their sampled current/pose states. Any other design is rejected as needing qualification, not approximated. The reversible ferrite law is provisional. No temperature, hardware rating, reversal cycle or differential inductance prediction.</p>
-  </div>
-  {#if !capability.available}
-    <p role="status" class="text-slate-400">{capability.reason}</p>
-  {:else if capability.qualified_cases?.length}
-    <div class="space-y-1">
-      <p class="text-slate-400">Qualified designs on this host. The active design must match one exactly; nothing is matched approximately.</p>
-      <ul aria-label="Qualified DC designs" class="space-y-1">
-        {#each capability.qualified_cases as entry (entry.case_id)}
-          <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-700 px-2 py-1">
-            <span class="text-slate-200">{entry.label}</span>
-            <Button onclick={() => useDeclaration(entry)} disabled={busy || inspecting}
-             >Use audited placement</Button>
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
-  <div class="grid gap-3 sm:grid-cols-2">
-    <SelectSetting label="Loop current (A)" options={[-0.5, -0.1, 0, 0.1, 0.5].map((value) => ({ value, label: String(value) }))}
-      value={current} onChange={(value) => (current = value)} />
-    <SelectSetting label="PM lateral offset (µm)" options={[-0.0001, 0, 0.0001].map((value) => ({ value, label: String(value * 1e6) }))}
-      value={offset} onChange={(value) => (offset = value)} />
-  </div>
-  <label class="block space-y-1">
-    <span>Explicit material placement and finite return (JSON, SI units)</span>
-    <textarea bind:value={declaration} rows="5" spellcheck="false" placeholder={'{"material_model": {...}, "return_geometry": {...}}'}
-      class="w-full rounded border border-slate-600 bg-slate-950 p-2 font-mono text-xs text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"></textarea>
-  </label>
-  <p class="text-slate-400">Provide the full explicit physical model and finite return. Copper is rebuilt from the active design, not this JSON. No automatic clearance correction or invented return. Source preparation alone does not qualify a force; unlisted designs still need complete refinement and magnetic qualification.</p>
-  <Checkbox bind:checked={acknowledged} label="I acknowledge this explicit physical material placement and finite return. This does not modify the saved design or approve corrections for other designs." />
-  <div class="flex flex-wrap items-center gap-3">
-    <Button disabled={(!capability.available && !capability.preparation_available) || !acknowledged || !declaration.trim() || busy || inspecting || !active} onclick={inspectDesign}
-     >Check this design</Button>
-    <Button variant="primary" disabled={!capability.available || !acknowledged || !declaration.trim() || busy || inspecting || !active || (applicability !== null && applicability.state !== "qualified")} onclick={() => calculate()}
-     >Calculate static DC force</Button>
-    {#if busy}
-      <Button onclick={() => { void controller.cancel(); }} disabled={view.phase === "cancelling"}
-       >Cancel DC job</Button>
-      <p role="status" class="text-slate-400">{view.phase === "cancelling" ? "Waiting for the desktop worker to stop. No force is displayed." : operation === "preparation"
-        ? "Preparing actual copper and a fresh current source. This separate job can take hours, stops at 14,400 s and remains unqualified for force."
-        : "Calculating fresh fields. Qualified-design solves take about 1–2 minutes; the whole job is capped at 360 s."}</p>
-      {#if operation === "preparation" && view.job?.preparation_progress}
-        <p role="status" class="text-slate-400">Current stage: {preparationStages[view.job.preparation_progress.stage]}. Stage hard limit: {view.job.preparation_progress.stage_timeout_s} s.</p>
+<section aria-label="Audited DC force at one pose" class="dc-panel space-y-2.5 text-xs text-slate-300">
+  <header class="space-y-0.5">
+    <h3 class="font-semibold text-slate-100">Audited DC force (single pose)</h3>
+    <p class="max-w-4xl leading-relaxed text-slate-400">
+      Material-coupled magnet-array force at one DC current and lateral offset — separate from move estimate; not a travel curve or closed-loop holding stiffness. Use Force → Thrust vs. position for sweeps.
+    </p>
+  </header>
+
+  <div class="dc-grid grid gap-4">
+    <div class="min-w-0 space-y-2.5">
+      {#if capability.available && capability.qualified_cases?.length}
+        <div class="space-y-1">
+          <p class="text-slate-400">Qualified host designs (active design must match exactly; no approximate matching):</p>
+          <ul aria-label="Qualified DC designs" class="space-y-1">
+            {#each capability.qualified_cases as entry (entry.case_id)}
+              <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-700 px-2 py-1">
+                <span class="text-slate-200">{entry.label}</span>
+                <Button onclick={() => useDeclaration(entry)} disabled={busy || inspecting}
+                 >Use audited placement</Button>
+              </li>
+            {/each}
+          </ul>
+        </div>
       {/if}
-    {/if}
+      <div class="grid gap-3 sm:grid-cols-2">
+        <SelectSetting label="Loop current" options={[-0.5, -0.1, 0, 0.1, 0.5].map((value) => ({ value, label: `${value} A` }))}
+          value={current} onChange={(value) => (current = value)} />
+        <SelectSetting label="Magnet lateral offset" options={[-0.0001, 0, 0.0001].map((value) => ({ value, label: `${value * 1e6} µm` }))}
+          value={offset} onChange={(value) => (offset = value)} />
+      </div>
+      <label class="block space-y-1">
+        <span>Material placement and finite return (JSON, SI)</span>
+        <textarea bind:value={declaration} rows="4" spellcheck="false" placeholder={'{"material_model": {...}, "return_geometry": {...}}'}
+          class="w-full rounded border border-slate-600 bg-slate-950 p-2 font-mono text-xs text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"></textarea>
+      </label>
+      <p class="text-[11px] leading-relaxed text-slate-400">Copper is rebuilt from the active design, not this JSON. No auto-clearance fixes or invented return. Source preparation alone does not qualify a force; unlisted designs still need full refinement and magnetic qualification.</p>
+      <Checkbox bind:checked={acknowledged} label="I confirm this material placement and finite return (does not change saved design or approve other designs)." />
+      <div class="flex flex-wrap items-center gap-3">
+        <Button disabled={(!capability.available && !capability.preparation_available) || !acknowledged || !declaration.trim() || busy || inspecting || !active} onclick={inspectDesign}
+         >Check this design</Button>
+        <Button variant="primary" disabled={!capability.available || !acknowledged || !declaration.trim() || busy || inspecting || !active || (applicability !== null && applicability.state !== "qualified")} onclick={() => calculate()}
+         >Calculate static DC force</Button>
+        {#if busy}
+          <Button onclick={() => { void controller.cancel(); }} disabled={view.phase === "cancelling"}
+           >Cancel DC job</Button>
+          <p role="status" class="text-slate-400">{view.phase === "cancelling" ? "Stopping worker… No force displayed." : operation === "preparation"
+            ? "Preparing current source (may take hours; 14,400 s cap; stays unqualified for force)."
+            : "Solving fresh fields (~1–2 min; 360 s cap)."}</p>
+          {#if operation === "preparation" && view.job?.preparation_progress}
+            <p role="status" class="text-slate-400">Stage: {preparationStages[view.job.preparation_progress.stage]} (hard limit {view.job.preparation_progress.stage_timeout_s} s).</p>
+          {/if}
+        {/if}
+      </div>
+    </div>
+
+    <div class="min-w-0 space-y-2.5">
+      <Notice level="warning" live={false}>
+        Qualified host designs and sampled states only; other designs are rejected, not approximated. Provisional reversible ferrite law. No temperature, hardware rating, reversal cycle, or differential inductance.
+      </Notice>
+      {#if !capability.available}
+        <p role="status" class="text-slate-400">{capability.reason}</p>
+      {/if}
+      {#if inspecting}
+        <p role="status" class="text-slate-400">Checking copper, return, and placement against qualified evidence… No force is calculated.</p>
+      {:else if applicability}
+        <div aria-label="Active design DC applicability" class="space-y-1 rounded border border-slate-700 p-2">
+          <p class="font-medium text-slate-200">{applicability.state === "qualified" ? "Qualified design" : applicability.state === "preparation-required" ? "Preparation required" : "Unsupported request"}</p>
+          <p class="text-slate-400">{applicability.reason}</p>
+          <p class="text-slate-400">Current source: {applicability.source_status === "qualified-exact-basis" ? "verified for this exact geometry" : "unqualified"}. Force scope: {applicability.force_status === "qualified-sampled-states" ? "sampled current and pose states only" : "unqualified"}.</p>
+          {#if applicability.qualified_case}<p class="text-slate-400">{applicability.qualified_case.label}</p>{/if}
+        </div>
+      {/if}
+      {#if applicability?.state === "preparation-required" && view.phase !== "prepared"}
+        <div aria-label="Source preparation" class="space-y-2 rounded border border-slate-700 p-2">
+          <p class="font-medium text-slate-200">Prepare the active design's current source</p>
+          <p class="text-slate-400">Generated straight-trace designs only. Runs CAD, 1 V current, local sections, independent check, and export serially. Takes hours (high uncertainty); capped at 4 h and 13 GiB sampled native memory. Edits, leaving this tab, or cancel stop the job.</p>
+          <p class="text-amber-200">Does not run full source refinements or magnetic qualification; cannot register a case or return a force.</p>
+          {#if capability.preparation_available}
+            <Checkbox bind:checked={preparationAcknowledged} disabled={busy} label="Confirm separate 14,400 s preparation budget (still requires refinement and force qualification)." />
+            <Button disabled={!preparationAcknowledged || busy || inspecting || !active || cadGeometry !== null} onclick={() => calculate("preparation")}
+             >Prepare current source</Button>
+          {:else}<p class="text-slate-400">{capability.preparation_reason ?? "A separately pinned source-preparation worker must be configured on this host."}</p>{/if}
+        </div>
+      {/if}
+      {#if view.phase === "prepared" && view.job?.preparation}
+        <div aria-label="Prepared unqualified current source" class="space-y-1 rounded border border-slate-700 p-2">
+          <p class="font-medium text-slate-200">Current source prepared. Force remains unqualified.</p>
+          <ul class="list-disc pl-4 text-slate-400">{#each view.job.preparation.remaining as remaining (remaining)}<li>{remaining}</li>{/each}</ul>
+          <p class="break-all text-slate-400">Evidence: {view.job.evidence_directory}</p>
+        </div>
+      {/if}
+      {#if inputError || view.error}
+        <p role="alert" class="break-words text-amber-200">DC coupling unavailable: {inputError ?? view.error}</p>
+      {:else if view.phase === "cancelled"}
+        <p role="status" class="text-slate-400">DC job canceled. No force displayed.</p>
+      {/if}
+      {#if force}
+        <div class="space-y-1.5 rounded border border-slate-700 p-2.5">
+          <dl aria-label="Fresh static DC force results" class="grid grid-cols-2 gap-x-4 gap-y-1">
+            {#each ["X", "Y", "Z"] as axis, index (axis)}
+              <dt>PM-array force {axis}</dt><dd class="text-right font-mono tabular-nums text-emerald-200">{force[index].toPrecision(6)} N</dd>
+            {/each}
+          </dl>
+          <p class="text-slate-400">Qualified design: {view.job?.result?.qualified_case.label}</p>
+          <p class="text-[11px] text-slate-400">Norm gates: 2% refinement, 5% independent agreement, 1e-8 N floor. Componentwise accuracy and interpolation are not qualified.</p>
+          <p class="break-all text-[11px] text-slate-400">Request SHA256: {view.job?.request_sha256}</p>
+          <p class="break-all text-[11px] text-slate-400">Evidence: {view.job?.evidence_directory}</p>
+        </div>
+      {/if}
+    </div>
   </div>
-  {#if inspecting}
-    <p role="status" class="text-slate-400">Checking the active copper, return and placement against verified evidence. No force is calculated.</p>
-  {:else if applicability}
-    <div aria-label="Active design DC applicability" class="space-y-1 rounded border border-slate-700 p-2">
-      <p class="text-slate-200">{applicability.state === "qualified" ? "Qualified design" : applicability.state === "preparation-required" ? "Preparation required" : "Unsupported request"}</p>
-      <p class="text-slate-400">{applicability.reason}</p>
-      <p class="text-slate-400">Current source: {applicability.source_status === "qualified-exact-basis" ? "verified for this exact geometry" : "unqualified"}. Force scope: {applicability.force_status === "qualified-sampled-states" ? "sampled current and pose states only" : "unqualified"}.</p>
-      {#if applicability.qualified_case}<p class="text-slate-400">{applicability.qualified_case.label}</p>{/if}
-    </div>
-  {/if}
-  {#if applicability?.state === "preparation-required" && view.phase !== "prepared"}
-    <div aria-label="Source preparation" class="space-y-2 rounded border border-slate-700 p-2">
-      <p class="text-slate-200">Prepare the active design's current source</p>
-      <p class="text-slate-400">Generated straight-trace designs only. CAD, fresh 1 V current, all local sections, independent current agreement and exact source export run serially. Estimated preparation: hours, with substantial design-dependent uncertainty. Hard limit: 4 hours and a sampled 13 GiB native-memory guard. Edits, tab departure and cancellation stop the owned job.</p>
-      <p class="text-amber-200">This stage does not run the complete source refinements or magnetic qualification. It cannot register a case or return a force.</p>
-      {#if capability.preparation_available}
-        <Checkbox bind:checked={preparationAcknowledged} disabled={busy} label="I confirm the separate 14,400 s preparation budget. Source completion will still require refinement and force qualification." />
-        <Button disabled={!preparationAcknowledged || busy || inspecting || !active || cadGeometry !== null} onclick={() => calculate("preparation")}
-         >Prepare current source</Button>
-      {:else}<p class="text-slate-400">{capability.preparation_reason ?? "A separately pinned source-preparation worker must be configured on this host."}</p>{/if}
-    </div>
-  {/if}
-  {#if view.phase === "prepared" && view.job?.preparation}
-    <div aria-label="Prepared unqualified current source" class="space-y-1 rounded border border-slate-700 p-2">
-      <p class="text-slate-200">Current source prepared. Force remains unqualified.</p>
-      <ul class="list-disc pl-4 text-slate-400">{#each view.job.preparation.remaining as remaining (remaining)}<li>{remaining}</li>{/each}</ul>
-      <p class="break-all text-slate-400">Evidence: {view.job.evidence_directory}</p>
-    </div>
-  {/if}
-  {#if inputError || view.error}
-    <p role="alert" class="break-words text-amber-200">DC coupling unavailable: {inputError ?? view.error}</p>
-  {:else if view.phase === "cancelled"}
-    <p role="status" class="text-slate-400">DC request cancelled. No force is displayed.</p>
-  {/if}
-  {#if force}
-    <dl aria-label="Fresh static DC force results" class="grid grid-cols-2 gap-x-4 gap-y-1 border-t border-slate-700 pt-3">
-      {#each ["X", "Y", "Z"] as axis, index (axis)}
-        <dt>PM-array force {axis}</dt><dd class="font-mono text-emerald-200">{force[index].toPrecision(6)} N</dd>
-      {/each}
-    </dl>
-    <p class="text-slate-400">Qualified design: {view.job?.result?.qualified_case.label}</p>
-    <p class="text-slate-400">Force-vector norm gates: 2% refinement, 5% independent agreement, 1e-8 N floor. Componentwise relative accuracy and interpolation are not qualified.</p>
-    <p class="break-all text-slate-400">Request SHA256: {view.job?.request_sha256}</p>
-    <p class="break-all text-slate-400">Evidence: {view.job?.evidence_directory}</p>
-  {/if}
 </section>
+
+<style>
+  .dc-panel { container-type: inline-size; }
+  .dc-grid { grid-template-columns: minmax(0, 1fr); }
+  @container (min-width: 820px) {
+    .dc-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); align-items: start; }
+  }
+</style>

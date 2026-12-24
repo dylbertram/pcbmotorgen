@@ -119,7 +119,7 @@ test("driver checks open in their own calculator window, outside the results doc
   await gotoDesignApp(page);
   await selectPanel(page, "Routing");
   await openSimulationView(page, "Force");
-  await expect(page.getByLabel("Simulation run controls")).toContainText("Results for the active geometry");
+  await expect(page.getByLabel("Simulation run controls")).toContainText("Up to date.");
   const calculator = await openDriverChecks(page);
   await expect(calculator.getByRole("table", { name: "Driver checks", exact: true })).toBeVisible();
   await expect(calculator.getByRole("complementary", { name: "Calculator model limits", exact: true })).toContainText("not hardware qualification");

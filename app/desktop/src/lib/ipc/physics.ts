@@ -64,7 +64,7 @@ export async function evaluateForceSweep(
   drive: DriveSettings | null = null,
 ): Promise<ForceSweepResult> {
   assertCadMapping(cadGeometry, config);
-  if (cadGeometry?.terminal_connection === "delta") throw new Error("Imported delta force analysis is not available. Select Star (wye) coil terminals.");
+  if (cadGeometry?.terminal_connection === "delta") throw new Error("Imported delta force analysis is unavailable. Select Star (wye) coil ends.");
   if (!drive) throw new Error("Force analysis requires explicit drive settings matching driver analysis.");
   if (!isTauriAvailable()) return mockForceSweep(config);
   return await invoke<ForceSweepResult>("evaluate_force_sweep", { config, cadGeometry, drive });

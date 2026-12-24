@@ -63,8 +63,8 @@
   <Checkbox label="Estimate drag and heating (experimental)" checked={enabled} onChange={enable} />
   {#if enabled}
     <Notice level="warning" live={false}>
-      Planar steady-travel screening with magnetic feedback, not finite 3D housing or temperature prediction.
-      Starts, stops, slots and finite ends are not resolved. No hardware rating.
+      Planar steady-travel screening with magnetic feedback — not 3D housing, temperature, or hardware rating.
+      Excludes starts, stops, slots, and finite ends.
     </Notice>
     <NumberSetting label="Steady exposure" unit="s" value={config.drive.housing_motion?.duration_s ?? 0.1} min={0.000001} step={0.01}
       ariaLabel="Housing steady exposure duration (s)" onCommit={duration} />
@@ -73,16 +73,15 @@
     {#if inputError || error}
       <p role="alert" class="text-[11px] text-amber-200">Housing motion estimate unavailable: {inputError ?? error}</p>
     {:else if pending}
-      <p role="status" class="text-[11px] text-slate-400">Calculating current housing motion settings. No previous estimate is reused.</p>
+      <p role="status" class="text-[11px] text-slate-400">Calculating housing motion…</p>
     {:else if result?.status === "experimental"}
       <p class="text-[11px] text-slate-300" aria-label="Housing calculation method">
         {#if result.estimate.method === "linear_planar_odd_harmonics_region_joule_v2"}
-          Linear planar travel harmonics through {result.estimate.max_travel_harmonic}.
-          Omitted travel-source power bound: {result.estimate.travel_tail_bound_w?.toPrecision(2)} W.
+          Planar harmonics through {result.estimate.max_travel_harmonic} (omitted tail ≤ {result.estimate.travel_tail_bound_w?.toPrecision(2)} W).
         {:else}
-          Effective-DC shielding, fundamental only. Higher-harmonic heating is not resolved for this stack.
+          Effective-DC shielding, fundamental only (higher-harmonic heating unresolved).
         {/if}
-        Driver drag diagnostics remain fundamental-only and can differ from housing results.
+        Driver drag uses fundamental only and may differ.
       </p>
       <StatGrid ariaLabel="Experimental housing motion results">
         <Stat label="Housing-equivalent drag" value={`${result.estimate.housing_drag_n.toPrecision(3)} N`} />
@@ -98,7 +97,7 @@
     {:else if result?.status === "unavailable"}
       <p role="alert" class="text-[11px] text-amber-200">Housing motion estimate unavailable: {result.reason}</p>
     {:else}
-      <p role="status" class="text-[11px] text-slate-400">Choose a supported housing and motion profile to calculate. No previous estimate is reused.</p>
+      <p role="status" class="text-[11px] text-slate-400">Set a supported housing and motion profile to calculate.</p>
     {/if}
   {/if}
 </section>

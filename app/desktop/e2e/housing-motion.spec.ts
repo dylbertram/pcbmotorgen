@@ -61,7 +61,7 @@ test("housing motion is opt-in and separates housing heat from stack heat", asyn
   await expect(panel.locator("dt", { hasText: "Total stack drag" }).locator("+ dd")).toHaveText("16.0 N");
   await expect(panel).toContainText("Test model scope warning");
   await expect(panel.getByLabel("Housing calculation method")).toContainText("Effective-DC shielding, fundamental only");
-  await expect(panel).toContainText("Driver drag diagnostics remain fundamental-only");
+  await expect(panel).toContainText("Driver drag uses fundamental only");
   await expect.poll(() => page.evaluate(() => (window as any).__housingRequests.at(-1).settings.housing_motion.duration_s)).toBe(0.1);
   await panel.getByRole("checkbox").uncheck();
   await expect(panel.locator("dl")).toHaveCount(0);
@@ -73,7 +73,7 @@ test("pending or failed housing requests never retain previous numerical results
   await panel.getByRole("checkbox").check(); await expect(panel.locator("dl")).toHaveCount(1);
   const duration = panel.getByRole("spinbutton", { name: "Housing steady exposure duration (s)", exact: true });
   await duration.fill("0.2");
-  await expect(panel).toContainText("Calculating current housing motion settings");
+  await expect(panel).toContainText("Calculating housing motion…");
   await expect(panel.locator("dl")).toHaveCount(0);
   await expect(panel.locator("dt", { hasText: "Housing exposure energy" }).locator("+ dd")).toHaveText("1.00 J");
   await duration.fill("0.3");
@@ -121,7 +121,7 @@ test("a coreless housing can be analyzed without adding a magnetic shielding lay
   await panel.getByRole("checkbox").check(); await expect(panel.locator("dl")).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => (window as any).__housingRequests.at(-1).config.backplane.layers.length)).toBe(0);
   await expect(panel.locator("dt", { hasText: "Total stack Joule heat" }).locator("+ dd")).toHaveText("5.00 W");
-  await expect(panel.getByLabel("Housing calculation method")).toContainText("Linear planar travel harmonics through 15");
+  await expect(panel.getByLabel("Housing calculation method")).toContainText("Planar harmonics through 15");
   await expect(panel.getByLabel("Housing calculation method")).toContainText("0.0010 W");
 });
 

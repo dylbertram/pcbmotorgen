@@ -54,7 +54,7 @@ async function openPanel(page: Page, bridge = true) {
 
 async function declare(page: Page) {
   const panel = page.getByRole("region", {name:"Audited DC force at one pose",exact:true});
-  await panel.getByRole("textbox", {name:"Explicit material placement and finite return (JSON, SI units)"})
+  await panel.getByRole("textbox", {name:"Material placement and finite return (JSON, SI)"})
     .fill('{"material_model":{},"return_geometry":{}}');
   await panel.getByRole("checkbox").check();
   return panel;
@@ -73,10 +73,10 @@ test("DC UI separates fresh vector results and clears them on current changes",a
   const panel=await openPanel(page);await declare(page);
   await panel.getByRole("button",{name:"Calculate static DC force",exact:true}).click();
   await expect(panel.getByLabel("Fresh static DC force results")).toContainText("-1.10000 N");
-  await expect(panel).toContainText("Componentwise relative accuracy and interpolation are not qualified");
+  await expect(panel).toContainText("Componentwise accuracy and interpolation are not qualified");
   await panel.getByLabel("Fresh static DC force results").scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath("dc-explicit-force-panel.png")});
-  await panel.getByRole("combobox",{name:"Loop current (A)"}).selectOption("0.1");
+  await panel.getByRole("combobox",{name:"Loop current"}).selectOption("0.1");
   await expect(panel.locator("dl")).toHaveCount(0);
   await page.evaluate(()=>{(window as any).dcMode="failed";});
   await panel.getByRole("button",{name:"Calculate static DC force",exact:true}).click();
@@ -88,8 +88,8 @@ test("a DC start arriving after edits is cancelled without publishing a force",a
   const panel=await openPanel(page);await declare(page);
   await page.evaluate(()=>{(window as any).dcMode="start-delayed";});
   await panel.getByRole("button",{name:"Calculate static DC force",exact:true}).click();
-  await expect(panel).toContainText("Calculating fresh fields");
-  await panel.getByRole("combobox",{name:"PM lateral offset (µm)"}).selectOption("0.0001");
+  await expect(panel).toContainText("Solving fresh fields");
+  await panel.getByRole("combobox",{name:"Magnet lateral offset"}).selectOption("0.0001");
   await page.evaluate(()=>{(window as any).resolveDcStart();});
   await expect.poll(()=>page.evaluate(()=>(window as any).dcCalls.filter((c:any)=>c.command==="cancel_dc_coupling").length)).toBe(1);
   await expect(panel.locator("dl")).toHaveCount(0);
@@ -101,7 +101,7 @@ test("late DC force cannot replace an edited or cancelled study",async({page})=>
   await panel.getByRole("button",{name:"Calculate static DC force",exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>typeof (window as any).resolveDcPoll)).toBe("function");
   await panel.getByRole("button",{name:"Cancel DC job",exact:true}).click();
-  await expect(panel).toContainText("DC request cancelled");
+  await expect(panel).toContainText("DC job canceled");
   await page.evaluate(()=>{(window as any).resolveDcPoll();});
   await expect(panel.locator("dl")).toHaveCount(0);
 });
@@ -110,7 +110,7 @@ test("leaving the DC tab cancels its active numerical job",async({page})=>{
   const panel=await openPanel(page);await declare(page);
   await page.evaluate(()=>{(window as any).dcMode="pending";});
   await panel.getByRole("button",{name:"Calculate static DC force",exact:true}).click();
-  await expect(panel).toContainText("Calculating fresh fields");
+  await expect(panel).toContainText("Solving fresh fields");
   await page.getByRole("tab",{name:"Force",exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>(window as any).dcCalls.filter((c:any)=>c.command==="cancel_dc_coupling").length)).toBeGreaterThan(0);
 });
@@ -163,7 +163,7 @@ test("a late applicability check cannot qualify edited geometry",async({page})=>
   await page.evaluate(()=>{(window as any).dcInspectMode="delayed";});
   await panel.getByRole("button",{name:"Check this design",exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>typeof (window as any).resolveDcInspection)).toBe("function");
-  await panel.getByRole("combobox",{name:"Loop current (A)"}).selectOption("0.1");
+  await panel.getByRole("combobox",{name:"Loop current"}).selectOption("0.1");
   await page.evaluate(()=>{(window as any).resolveDcInspection();});
   await expect(panel.getByLabel("Active design DC applicability")).toHaveCount(0);
   await expect(panel.locator("dl")).toHaveCount(0);
@@ -174,14 +174,14 @@ test("source preparation requires a separate budget and never qualifies fixture 
   await page.evaluate(()=>{(window as any).dcInspectMode="preparation";});
   await panel.getByRole("button",{name:"Check this design",exact:true}).click();
   await expect(panel.getByRole("button",{name:"Prepare current source",exact:true})).toBeDisabled();
-  await panel.getByRole("checkbox",{name:/I confirm the separate/}).check();
+  await panel.getByRole("checkbox",{name:/Confirm separate 14,400 s/}).check();
   await panel.getByRole("button",{name:"Prepare current source",exact:true}).click();
   await expect(panel.getByLabel("Prepared unqualified current source")).toContainText("Force remains unqualified");
   await expect(panel.getByRole("button",{name:"Calculate static DC force",exact:true})).toBeDisabled();
   await expect(panel.locator("dl")).toHaveCount(0);
   const call=await page.evaluate(()=>(window as any).dcCalls.find((c:any)=>c.command==="start_dc_preparation"));
   expect(call.args.confirmedTimeoutS).toBe(14400);
-  await panel.getByRole("combobox",{name:"Loop current (A)"}).selectOption("0.1");
+  await panel.getByRole("combobox",{name:"Loop current"}).selectOption("0.1");
   await expect(panel.getByLabel("Prepared unqualified current source")).toHaveCount(0);
 });
 
@@ -189,9 +189,9 @@ test("leaving a preparing source stops its owned job and clears late source stat
   const panel=await openPanel(page);await declare(page);
   await page.evaluate(()=>{(window as any).dcInspectMode="preparation";(window as any).dcMode="pending";});
   await panel.getByRole("button",{name:"Check this design",exact:true}).click();
-  await panel.getByRole("checkbox",{name:/I confirm the separate/}).check();
+  await panel.getByRole("checkbox",{name:/Confirm separate 14,400 s/}).check();
   await panel.getByRole("button",{name:"Prepare current source",exact:true}).click();
-  await expect(panel).toContainText("Preparing actual copper and a fresh current source");
+  await expect(panel).toContainText("Preparing current source");
   await page.getByRole("tab",{name:"Force",exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>(window as any).dcCalls.filter((c:any)=>c.command==="cancel_dc_coupling").length)).toBeGreaterThan(0);
 });

@@ -53,7 +53,7 @@ export function moveReportHtml(summary: MoveSummary, meta: MoveReportMeta): stri
   const p = meta.request.profile;
   const electrical: [string, string][] = [
     ["Phase peak, no ripple", summary.electrical.phasePeak],
-    ["Phase peak including declared ripple", summary.electrical.phasePeakIncludingRipple ?? "Not modelled"],
+    ["Phase peak including declared ripple", summary.electrical.phasePeakIncludingRipple ?? "Not modeled"],
   ];
   const table = (caption: string, entries: [string, string][]) => `
     <section>
@@ -174,7 +174,7 @@ export function moveReportMarkdown(summary: MoveSummary, meta: MoveReportMeta): 
       ["Energy per move", summary.headline.energy],
       ["Peak supply current", summary.headline.peakSupplyCurrent],
       ["Phase peak, no ripple", summary.electrical.phasePeak],
-      ["Phase peak including declared ripple", summary.electrical.phasePeakIncludingRipple ?? "Not modelled"],
+      ["Phase peak including declared ripple", summary.electrical.phasePeakIncludingRipple ?? "Not modeled"],
     ]) + "\n\n"
     + `## Findings\n\n${summary.checks.map(c => `- **${c.label}** (${statusLabel(c.status)}): ${c.reading}. ${c.detail}`).join("\n")}\n\n`
     + (summary.exclusions.length ? `## Analysis-only exclusions\n\n${summary.exclusions.map(x => `- ${x}`).join("\n")}\n\nThese parts remain in the saved design.\n\n` : "")
