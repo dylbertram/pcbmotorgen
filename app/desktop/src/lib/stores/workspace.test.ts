@@ -134,7 +134,7 @@ describe("workspace documents", () => {
     await workspace.create("motor");
     vi.mocked(ipc.pickProjectSavePath).mockResolvedValueOnce("/existing.pmmotor");
     expect(await workspace.active!.projects.save(true)).toBe(false);
-    expect(workspace.active!.projects.error).toContain("already open");
+    expect(workspace.active!.projects.error).toContain("Already open");
     expect(ipc.saveProject).not.toHaveBeenCalled();
   });
 
@@ -224,7 +224,7 @@ describe("workspace documents", () => {
     expect(await closing).toBe(false);
     expect(workspace.active).toBe(document);
     expect(document.projects.isDirty).toBe(true);
-    expect(workspace.notice).toContain("More edits");
+    expect(workspace.notice).toContain("File changed while saving");
   });
 
   it("Quit approval saves all drafts and the workspace, while cancel changes nothing", async () => {

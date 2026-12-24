@@ -66,12 +66,12 @@ export async function pickWorkspaceSavePath(defaultPath = "untitled.pmproj"): Pr
 }
 
 export async function pickProjectDirectory(defaultPath?: string): Promise<string | null> {
-  if (!isTauriAvailable()) throw new Error("Choosing a project folder requires the desktop app");
+  if (!isTauriAvailable()) throw new Error("Choosing a project folder requires the desktop app.");
   return await openDialog({ title: "Choose project location", directory: true, multiple: false, defaultPath });
 }
 
 export async function relocateProject(sourcePath: string | null, directory: string, name: string, project: ProjectState, activeVersionId: number | null): Promise<SaveProjectResult> {
-  if (!isTauriAvailable()) throw new Error("Renaming or moving projects requires the desktop app");
+  if (!isTauriAvailable()) throw new Error("Renaming or moving files requires the desktop app.");
   return await invoke<SaveProjectResult>("relocate_project", { sourcePath, directory, name, project, activeVersionId });
 }
 
@@ -82,9 +82,7 @@ export async function relocateProject(sourcePath: string | null, directory: stri
  */
 export async function pickProjectOpenPath(): Promise<string | null> {
   if (!isTauriAvailable()) {
-    throw new Error(
-      "Tauri backend unavailable — opening projects requires the desktop app",
-    );
+    throw new Error("Opening files requires the desktop app.");
   }
   return await openDialog({
     multiple: false,
@@ -102,9 +100,7 @@ export async function pickProjectSavePath(
   kind: DocumentKind = "motor",
 ): Promise<string | null> {
   if (!isTauriAvailable()) {
-    throw new Error(
-      "Tauri backend unavailable — saving projects requires the desktop app",
-    );
+    throw new Error("Saving files requires the desktop app.");
   }
   return await saveDialog({
     defaultPath: defaultName,
@@ -117,7 +113,7 @@ export async function pickProjectSavePath(
  * Uses the native dialog in the desktop app, `window.confirm` outside it.
  */
 export async function confirmDiscardChanges(action = "start another project"): Promise<boolean> {
-  const message = `You have unsaved changes. Discard them and ${action}?`;
+  const message = `Discard unsaved changes and ${action}?`;
   if (!isTauriAvailable()) {
     return window.confirm(message);
   }
@@ -143,9 +139,7 @@ export async function saveProject(
   options: { sourcePath: string | null; activeVersionId: number | null; newVersion: boolean; description?: string; kind?: DocumentKind } = { sourcePath: null, activeVersionId: null, newVersion: false },
 ): Promise<SaveProjectResult> {
   if (!isTauriAvailable()) {
-    throw new Error(
-      "Tauri backend unavailable — saving projects requires the desktop app",
-    );
+    throw new Error("Saving files requires the desktop app.");
   }
   return await invoke<SaveProjectResult>("save_document", {
     documentType: options.kind ?? "motor",
@@ -162,15 +156,13 @@ export async function saveProject(
  */
 export async function loadProject(path: string, versionId: number | null = null): Promise<LoadProjectResult> {
   if (!isTauriAvailable()) {
-    throw new Error(
-      "Tauri backend unavailable — loading projects requires the desktop app",
-    );
+    throw new Error("Loading files requires the desktop app.");
   }
   return await invoke<LoadProjectResult>("load_project", { path, versionId });
 }
 
 export async function updateProjectVersion(path: string, versionId: number, activeVersionId: number | null, options: { description?: string; deleteVersion?: boolean }): Promise<LoadProjectResult> {
-  if (!isTauriAvailable()) throw new Error("Editing project versions requires the desktop app");
+  if (!isTauriAvailable()) throw new Error("Editing project versions requires the desktop app.");
   return await invoke<LoadProjectResult>("update_project_version", {
     path, versionId, activeVersionId, description: options.description ?? null, deleteVersion: options.deleteVersion ?? false,
   });

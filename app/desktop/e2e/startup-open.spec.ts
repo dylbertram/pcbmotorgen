@@ -36,7 +36,7 @@ for (const action of ["recent", "browse"] as const) {
     if (action === "browse") await page.addInitScript(() => localStorage.removeItem("pcbmotorgen.recentProjects"));
     await page.goto("/");
     const startup = page.getByRole("region", { name: "Project workspace" });
-    if (action === "browse") await startup.getByRole("button", { name: "Open file or project…" }).click();
+    if (action === "browse") await startup.getByRole("button", { name: "Open…" }).click();
     await expect(startup).toBeHidden();
     await selectDesignPanel(page, "Routing");
     await expect(page.locator("#num-layers")).toContainText("6");

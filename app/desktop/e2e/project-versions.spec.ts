@@ -69,7 +69,7 @@ test("title bar versions, File save-new-version, and latest-edited reopening", a
   await gotoDesignApp(page);
   await selectDesignPanel(page, "Magnets");
   let dialog = await versionsDialog(page);
-  await expect(dialog.getByText(/No saved versions yet/)).toBeVisible();
+  await expect(dialog.getByText(/No versions yet/)).toBeVisible();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await newVersion(page, "Original design");
   await expect(page.getByRole("button", { name: "Project versions", exact: true })).toHaveText("Version 1");

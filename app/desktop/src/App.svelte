@@ -162,14 +162,14 @@
     onpointerdowncapture={() => focus(side)} onfocusincapture={() => focus(side)}
     ondragover={event => dragOver(event, side)} ondrop={drop}
     ondragleave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) dropTarget = null; }}>
-    <FileTabs documents={ids.map(id => workspace.documents.find(d => d.id === id)!).filter(Boolean)} selected={groups.selected(side)} {side} busy={workspace.pending}
+    <FileTabs documents={ids.map(id => workspace.documents.find(d => d.id === id)!).filter(Boolean)} selected={groups.selected(side)} {side} focused={groups.focusedGroup === side} busy={workspace.pending}
       onSelect={id => select(side, id)} onClose={id => void closeView(side, id)} onVersions={(source, creating) => void openTabVersions(source, side, creating)}
       onRename={source => { renameTarget = source.projects; }} onReveal={source => void revealTabFile(source)} onNew={() => { focus(side); newFileOpen = true; }} onSplit={split}
       onDrag={(id, side) => { drag = { id, side }; }} onDragEnd={() => { drag = null; dropTarget = null; }} />
     {#if source}
       {#key source.id}
         <div id={`document-${side}-${source.id}`} role="tabpanel" aria-labelledby={`file-tab-${side}-${source.id}`} inert={workspace.busy} aria-busy={workspace.busy} class="flex min-h-0 flex-1 flex-col">
-          <DocumentEditor session={source} view={groups.view(source, side)} active={!blocked} focused={groups.focusedGroup === side} onOpenDriverCalculator={() => void calculator()}
+          <DocumentEditor session={source} view={groups.view(source, side)} active={!blocked} focused={groups.focusedGroup === side} inSplit={groups.splitOpen} onOpenDriverCalculator={() => void calculator()}
             bind:this={() => editors[side], value => { editors[side] = value; }} />
         </div>
       {/key}
@@ -182,35 +182,37 @@
 {/snippet}
 
 <main class="flex h-dvh min-h-0 flex-col overflow-hidden bg-slate-900 text-slate-100">
-  {#if workspace.error}<div role="alert" class="flex shrink-0 items-start justify-between gap-3 border-b border-rose-500/40 bg-rose-500/10 px-5 py-3 text-sm text-rose-200"><p>{workspace.error}</p><Button variant="link" onclick={() => workspace.error = null}>Dismiss</Button></div>{/if}
-  {#if workspace.notice}<div role="status" class="flex shrink-0 justify-between px-5 py-2 text-xs text-emerald-300"><p>{workspace.notice}</p><Button variant="link" onclick={() => workspace.notice = null}>Dismiss</Button></div>{/if}
+  {#if workspace.error}<div role="alert" class="flex shrink-0 items-start justify-between gap-3 border-b border-rose-500/40 bg-rose-500/10 px-5 py-2.5 text-xs text-rose-200"><p>{workspace.error}</p><Button variant="link" onclick={() => workspace.error = null}>Dismiss</Button></div>{/if}
+  {#if workspace.notice}<div role="status" class="flex shrink-0 items-center justify-between gap-3 border-b border-emerald-500/40 bg-emerald-500/10 px-5 py-2 text-xs text-emerald-200"><p>{workspace.notice}</p><Button variant="link" onclick={() => workspace.notice = null}>Dismiss</Button></div>{/if}
   {#if workspace.documents.length}
     <EditorSplit state={groups}>
       {#snippet left()}{@render group("left")}{/snippet}
       {#snippet right()}{@render group("right")}{/snippet}
     </EditorSplit>
   {:else}
-    <header class="flex min-h-10 shrink-0 border-b border-slate-700 pl-[95px]" data-tauri-drag-region><IconButton label="New coil file" onclick={() => newFileOpen = true} class="mx-1.5 self-center"><Plus size={16} aria-hidden="true" /></IconButton></header>
-    <section class="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-6 py-16" aria-label="Project workspace">
+    <header class="flex min-h-10 shrink-0 border-b border-slate-700 bg-slate-950/60 pl-[95px]" data-tauri-drag-region><IconButton label="New coil file" onclick={() => newFileOpen = true} class="mx-1.5 self-center"><Plus size={16} aria-hidden="true" /></IconButton></header>
+    <section class="mx-auto w-full max-w-2xl flex-1 overflow-y-auto px-6 py-14" aria-label="Project workspace">
       <h1 class="text-2xl font-semibold">{workspace.label}</h1>
-      <p class="mt-3 max-w-lg text-sm leading-relaxed text-slate-400">Keep motor and sensor coil files together in a project. Each file has its own saved versions.</p>
-      <div class="mt-6 flex gap-3">
+      <p class="mt-2 max-w-lg text-sm leading-relaxed text-slate-400">Keep motor and sensor coils in one project, each with its own versions.</p>
+      <div class="mt-5 flex gap-2.5">
         <Button variant="primary" disabled={workspace.pending} onclick={() => newFileOpen = true}>New coil file</Button>
-        <Button disabled={workspace.pending} onclick={() => void workspace.open()}>Open file or project…</Button>
+        <Button disabled={workspace.pending} onclick={() => void workspace.open()}>Open…</Button>
       </div>
-      <h2 class="mt-12 text-sm font-medium text-slate-300">Recent files and projects</h2>
-      {#if recentLoading}<p class="mt-3 text-xs text-slate-500">Loading…</p>
-      {:else if !recentFiles.paths.length}<p class="mt-3 text-xs text-slate-500">Saved files and projects will appear here.</p>
-      {:else}<ul class="mt-3 divide-y divide-slate-800">{#each recentFiles.paths as path (path)}<li><button type="button" disabled={workspace.pending} onclick={() => void workspace.openPath(path)} class="w-full rounded px-2 py-3 text-left hover:bg-slate-800 focus-visible:outline focus-visible:outline-emerald-400"><span class="block text-sm text-slate-200">{baseName(path)}</span><span class="mt-1 block truncate text-xs text-slate-500">{path}</span></button></li>{/each}</ul>{/if}
+      <h2 class="mt-10 text-sm font-medium text-slate-300">Recent</h2>
+      <div class="mt-2.5 overflow-hidden rounded-lg border border-slate-700/70 bg-slate-950/30">
+        {#if recentLoading}<p class="px-4 py-5 text-xs text-slate-500">Loading…</p>
+        {:else if !recentFiles.paths.length}<p class="px-4 py-5 text-xs text-slate-500">No recent files yet.</p>
+        {:else}<ul class="divide-y divide-slate-800">{#each recentFiles.paths as path (path)}{@const badge = /\.pmsensor$/i.test(path) ? { letter: "S", tone: "border-sky-500/40 bg-sky-500/10 text-sky-300" } : /\.pmmotor$/i.test(path) ? { letter: "M", tone: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" } : { letter: "P", tone: "border-slate-600 bg-slate-800 text-slate-300" }}<li><button type="button" disabled={workspace.pending} onclick={() => void workspace.openPath(path)} class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-800/70 focus-visible:outline focus-visible:outline-emerald-400"><span aria-hidden="true" class={["inline-flex size-6 shrink-0 items-center justify-center rounded border font-mono text-[11px] font-semibold", badge.tone]}>{badge.letter}</span><span class="min-w-0 flex-1"><span class="block truncate text-sm text-slate-200">{baseName(path)}</span><span class="mt-0.5 block truncate text-xs text-slate-500">{path}</span></span></button></li>{/each}</ul>{/if}
+      </div>
     </section>
   {/if}
   {#if newFileOpen}<NewFileDialog busy={workspace.pending} directories={workspace.directories} {openPaths} onCreate={(kind, source) => void create(kind, source)} onOpenFile={path => void openFromDialog(path)} onClose={() => newFileOpen = false} />{/if}
   {#if renameTarget}<ProjectLocationDialog projects={renameTarget} onClose={() => renameTarget = null} />{/if}
   {#if preferencesConfig}<PreferencesDialog config={preferencesConfig} disabled={workspace.pending} onClose={() => preferencesConfig = null} />{/if}
-  <ModalDialog open={unsaved !== null} onClose={() => decide("cancel")} size="sm" zIndex={150} title="Save changes?" description={`Save changes to ${unsaved?.label} before continuing?`}>
+  <ModalDialog open={unsaved !== null} onClose={() => decide("cancel")} size="sm" zIndex={150} title="Save changes?" description={`${unsaved?.label} has unsaved changes.`}>
     {#snippet footer()}
+      <Button variant="danger" class="mr-auto" onclick={() => decide("discard")}>Discard</Button>
       <Button onclick={() => decide("cancel")}>Cancel</Button>
-      <Button onclick={() => decide("discard")}>Discard</Button>
       <Button variant="primary" onclick={() => decide("save")}>Save</Button>
     {/snippet}
   </ModalDialog>

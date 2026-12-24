@@ -1,6 +1,7 @@
 <script lang="ts">
   import Button from "../ui/Button.svelte";
   import ModalDialog from "../ui/ModalDialog.svelte";
+  import Segmented from "../ui/Segmented.svelte";
   import { onMount } from "svelte";
   import { listCoilFiles } from "../../ipc";
   import type { DocumentKind } from "../../types";
@@ -75,31 +76,37 @@
   });
 </script>
 
-<ModalDialog open {onClose} {busy} title="New coil file" description="Choose how to start and a coil type. The new file opens in its own tab.">
-  <div role="radiogroup" aria-label="Start from" class="inline-flex rounded-lg border border-slate-700 bg-slate-950/50 p-0.5 text-xs">
-    {#each [["generator", "Generator"], ["import", "Import DXF"]] as [value, label] (value)}
-      <button type="button" role="radio" aria-checked={source === value} disabled={busy} onclick={() => (source = value as "generator" | "import")} class="rounded-md px-3 py-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 {source === value ? 'bg-slate-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'}">{label}</button>
-    {/each}
+<ModalDialog open {onClose} {busy} title="New coil file">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <span class="text-xs text-slate-400">Start from</span>
+    <Segmented label="Start from" value={source} disabled={busy} onChange={(value) => (source = value)}
+      options={[{ value: "generator", label: "Generator" }, { value: "import", label: "Import DXF" }]} />
   </div>
   <div class="mt-3 grid gap-3 sm:grid-cols-2">
     <button type="button" disabled={busy} onclick={() => onCreate("motor", source)} class="flex flex-col items-start rounded-lg border border-slate-600 bg-slate-800 p-4 text-left text-sm hover:border-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 disabled:opacity-50">
-      <span class="block font-medium">Motor coil</span>
-      <span class="mt-1 block text-xs text-slate-400">Motor winding, motion and simulation</span>
-      <span class="mt-3 block font-mono text-xs text-emerald-300">.pmmotor</span>
+      <span class="flex w-full items-center justify-between gap-2">
+        <span class="font-medium">Motor coil</span>
+        <span aria-hidden="true" class="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">M</span>
+      </span>
+      <span class="mt-1 block text-xs text-slate-400">Winding, motion, and simulation</span>
+      <span class="mt-auto block pt-3 font-mono text-xs text-emerald-300">.pmmotor</span>
     </button>
     <button type="button" disabled={busy} onclick={() => onCreate("sensor", source)} class="flex flex-col items-start rounded-lg border border-slate-600 bg-slate-800 p-4 text-left text-sm hover:border-sky-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 disabled:opacity-50">
-      <span class="block font-medium">Sensor coil</span>
+      <span class="flex w-full items-center justify-between gap-2">
+        <span class="font-medium">Sensor coil</span>
+        <span aria-hidden="true" class="rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-sky-300">S</span>
+      </span>
       <span class="mt-1 block text-xs text-slate-400">Inductive position sensor</span>
-      <span class="mt-3 block font-mono text-xs text-sky-300">.pmsensor</span>
+      <span class="mt-auto block pt-3 font-mono text-xs text-sky-300">.pmsensor</span>
     </button>
   </div>
   {#if loadingFiles || folderFiles.length > 0 || directories.length > 0}
     <div class="mt-5 border-t border-slate-700 pt-4">
-      <h3 class="text-xs font-semibold text-slate-200">Other files in folder</h3>
+      <h3 class="text-xs font-semibold text-slate-200">In this folder</h3>
       {#if loadingFiles}
         <p class="mt-2 text-xs text-slate-400">Scanning folder…</p>
       {:else if folderFiles.length === 0}
-        <p class="mt-2 text-xs text-slate-400">No other .pmmotor or .pmsensor files in this folder.</p>
+        <p class="mt-2 text-xs text-slate-400">No other coil files in this folder.</p>
       {:else}
         <ul class="mt-2 max-h-48 divide-y divide-slate-800 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/50" aria-label="Other coil files in folder">
           {#each folderFiles as file (file.path)}

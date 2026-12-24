@@ -53,8 +53,8 @@
   import ProjectVersionsDialog from "./lib/components/layout/ProjectVersionsDialog.svelte";
   import PreferencesDialog from "./lib/components/layout/PreferencesDialog.svelte";
 
-  let { session, view = session, active, focused = true, onOpenDriverCalculator }: {
-    session: DocumentSession; view?: DocumentView; active: boolean; focused?: boolean; onOpenDriverCalculator?: () => void;
+  let { session, view = session, active, focused = true, inSplit = false, onOpenDriverCalculator }: {
+    session: DocumentSession; view?: DocumentView; active: boolean; focused?: boolean; inSplit?: boolean; onOpenDriverCalculator?: () => void;
   } = $props();
   // A keyed editor owns one session for its lifetime. Switching tabs never
   // swaps stores under mounted controls or in-flight requests.
@@ -88,7 +88,7 @@
   let coilPreviewExpanded = $state(false);
   let motorWorkspaceHeight = $state(0);
   let motorStatusHeight = $state(0);
-  let previewPanel = $state<PreviewPanelId | null>("routing");
+  let previewPanel = $derived<PreviewPanelId | null>(inSplit ? null : "routing");
   let coilPreview: CoilPreview | undefined = $state();
   let loading = $state(false);
   let error = $state<string | null>(null);
@@ -106,17 +106,24 @@
   let disposed = false;
   export async function driverCalculatorSnapshot(): Promise<DriverCalculatorSnapshot | null> {
     if (designType !== "motor") return null;
-    if (!valid || (projects.cadGeometry && cadMappingProblems(projects.cadGeometry, config.phases, config.min_trace_mm).length)) throw new Error("Resolve the active motor's winding and geometry errors before importing.");
+    if (!valid || (projects.cadGeometry && cadMappingProblems(projects.cadGeometry, config.phases, config.min_trace_mm).length)) throw new Error("Fix winding and geometry errors before importing to the calculator.");
     const key = powerInputKey;
     const settings = structuredClone($state.snapshot(config.drive));
     const ipc = structuredClone($state.snapshot(config.toIpc()));
     const currentSweep = powerSweep;
     const kf = currentSweep && currentSweep.current_a > 0 ? Math.abs(currentSweep.mean_thrust_n) / currentSweep.current_a : null;
     const result = powerDrive ?? await analyzeDrive(ipc, settings, kf, structuredClone($state.snapshot(projects.cadGeometry)));
-    if (disposed || key !== powerInputKey) throw new Error("The motor changed during import. Import again to use its current inputs.");
+    if (disposed || key !== powerInputKey) throw new Error("Motor changed during import. Try importing again.");
     const delta = projects.cadGeometry ? projects.cadGeometry.terminal_connection === "delta"
       : config.generatorConnection === "delta" || (!config.generatorEndType && usesDeltaConnection(config.toIpc()));
     return snapshotFromAnalysis(session.title, result, settings, 2 * ipc.magnet_pitch_m, delta, isTauriAvailable());
+  }
+
+  function loadIssueSummary(errors: number, warnings: number): string {
+    const parts: string[] = [];
+    if (errors > 0) parts.push(`${errors} ${errors === 1 ? "error" : "errors"}`);
+    if (warnings > 0) parts.push(`${warnings} ${warnings === 1 ? "warning" : "warnings"}`);
+    return `Loaded with ${parts.join(" and ")}:`;
   }
 
   export function handleSimulationAction(command: SimulationAction): void {
@@ -529,9 +536,7 @@
           >
             <div>
               <p class="font-medium">
-                The restored design has
-                {projects.loadIssues.errors.length} error(s) and
-                {projects.loadIssues.warnings.length} warning(s):
+                {loadIssueSummary(projects.loadIssues.errors.length, projects.loadIssues.warnings.length)}
               </p>
               <ul class="mt-1 list-disc pl-5">
                 {#each projects.loadIssues.errors as message (message)}

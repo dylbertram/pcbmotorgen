@@ -5,10 +5,10 @@ test("empty workspace offers file creation and opening without creating a draft"
   await page.goto("/");
   const workspace = page.getByRole("region", { name: "Project workspace" });
   await expect(workspace.getByRole("heading", { name: "Untitled project", exact: true })).toBeVisible();
-  await expect(workspace.getByRole("button", { name: "Open file or project…" })).toBeEnabled();
+  await expect(workspace.getByRole("button", { name: "Open…" })).toBeEnabled();
   await expect(page.getByRole("tablist", { name: "Coil files" }).getByRole("tab")).toHaveCount(0);
   await expect(page.locator("#magnet-count")).toHaveCount(0);
-  await expect(workspace.getByText("Saved files and projects will appear here.")).toBeVisible();
+  await expect(workspace.getByText("No recent files yet.")).toBeVisible();
   await expect(page.getByRole("button", { name: "File", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save Project", exact: true })).toHaveCount(0);
 });

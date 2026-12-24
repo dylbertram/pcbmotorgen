@@ -229,16 +229,16 @@ fn file_submenu(app: &tauri::AppHandle) -> tauri::Result<Submenu<Wry>> {
     let save_new_version = MenuItem::with_id(
         app,
         SAVE_NEW_VERSION_ID,
-        "Save new version…",
+        "Save New Version…",
         true,
         None::<&str>,
     )?;
     let sep = PredefinedMenuItem::separator(app)?;
     let import_cad = MenuItem::with_id(app, IMPORT_CAD_ID, "Import CAD…", true, None::<&str>)?;
     let sep_after_import = PredefinedMenuItem::separator(app)?;
-    let dxf = MenuItem::with_id(app, EXPORT_DXF_ID, "DXF", true, None::<&str>)?;
-    let export = Submenu::with_id_and_items(app, "file:export", "Export as…", true, &[&dxf])?;
-    let send_kicad = MenuItem::with_id(app, SEND_KICAD_ID, "Send to KiCad", true, None::<&str>)?;
+    let dxf = MenuItem::with_id(app, EXPORT_DXF_ID, "DXF…", true, None::<&str>)?;
+    let export = Submenu::with_id_and_items(app, "file:export", "Export", true, &[&dxf])?;
+    let send_kicad = MenuItem::with_id(app, SEND_KICAD_ID, "Send to KiCad…", true, None::<&str>)?;
 
     // Placeholder until the first `set_recent_files` push — a disabled
     // item so the submenu shape is stable across rebuilds.

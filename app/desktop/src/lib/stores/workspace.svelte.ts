@@ -44,7 +44,7 @@ export class WorkspaceStore {
     document.projects.checkSavePath = async (path) => {
       if (await fileExists(path)) path = await resolveDocumentPath(path);
       if (this.documents.some(d => d !== document && d.projects.currentPath === path)) {
-        throw new Error("This file is already open in another tab. Choose another name.");
+        throw new Error("Already open in another tab. Choose a different name.");
       }
     };
   }
@@ -72,7 +72,7 @@ export class WorkspaceStore {
       if (choice === "cancel") return false;
       if (choice === "save" && !(await this.saveDocument(document))) return false;
       if (choice === "save" && project.isDirty) {
-        this.notice = "More edits were made while saving. Review them before continuing.";
+        this.notice = "File changed while saving. Review edits before continuing.";
         return false;
       }
     }
@@ -94,7 +94,7 @@ export class WorkspaceStore {
     if (choice === "save") {
       for (const document of unsaved) if (!(await this.saveDocument(document))) return false;
       if (this.documents.some(d => d.projects.isDirty || d.projects.currentPath === null)) {
-        this.notice = "More edits were made while saving. Review them before continuing.";
+        this.notice = "File changed while saving. Review edits before continuing.";
         return false;
       }
       return await this.writeWorkspace(false);
@@ -213,7 +213,7 @@ export class WorkspaceStore {
       this.notice = `Saved ${baseName(path)}.`;
       await this.recents.record(path).catch(() => undefined);
       return true;
-    } catch (e) { this.error = `Could not save project: ${errorMessage(e)}`; return false; }
+    } catch (e) { this.error = `Save failed: ${errorMessage(e)}`; return false; }
   }
 
   async save(saveAs = false): Promise<boolean> {

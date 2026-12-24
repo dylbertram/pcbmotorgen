@@ -51,7 +51,7 @@
   async function deleteVersion(): Promise<void> {
     if (selectedId === null || projects.busy) return;
     const id = selectedId;
-    const message = `Delete version ${id} from this project file? This cannot be undone.${id === projects.activeVersionId ? " The most recently edited remaining version will open, and any unsaved edits to this version will be discarded." : ""}`;
+    const message = `Delete version ${id}? This cannot be undone.${id === projects.activeVersionId ? " The latest remaining version will open and unsaved edits will be lost." : ""}`;
     const accepted = isTauriAvailable()
       ? await confirm(message, { title: "Delete version", kind: "warning", okLabel: "Delete version", cancelLabel: "Keep version" })
       : window.confirm(message);
@@ -59,20 +59,30 @@
       selectVersion(projects.activeVersionId ?? projects.versions[0].id);
     }
   }
+
+  function focusOnOpen(event: Event): void {
+    event.preventDefault();
+    const target = newVersion
+      ? document.getElementById("version-description")
+      : document.querySelector<HTMLElement>('[aria-label="Saved versions"] button[aria-pressed="true"]')
+        ?? document.getElementById("version-description");
+    target?.focus();
+  }
 </script>
 
-<ModalDialog bind:open {onClose} busy={projects.busy} closable size="lg" flush zIndex={121} class="h-[min(580px,calc(100dvh-2rem))]"
-  title="Project versions" description={`All versions stay in ${projects.fileName ?? "one project file"}. Opening a file loads its most recently edited version.`}>
+<ModalDialog bind:open {onClose} busy={projects.busy} closable size="lg" flush zIndex={121} class="h-[min(480px,calc(100dvh-2rem))]"
+  onOpenAutoFocus={focusOnOpen}
+  title="Project versions" description={`Stored in ${projects.fileName ?? "this project file"}. Opening loads the most recently edited version.`}>
   <div class="grid min-h-0 flex-1 grid-rows-[minmax(120px,0.7fr)_minmax(0,1.3fr)] overflow-hidden sm:grid-cols-[minmax(180px,0.8fr)_minmax(0,1.2fr)] sm:grid-rows-1">
     <aside class="min-h-0 overflow-y-auto overscroll-contain border-b border-slate-700 bg-slate-950/40 p-3 sm:border-b-0 sm:border-r" aria-label="Saved versions">
-      <Button onclick={startVersion} disabled={projects.busy} class="mb-3 w-full">Save new version…</Button>
+      <Button onclick={startVersion} disabled={projects.busy} aria-pressed={newVersion} class="mb-3 w-full">New version</Button>
       {#if orderedVersions.length === 0}
-        <p class="px-2 py-3 text-xs text-slate-400">No saved versions yet. Save the design to create the first version.</p>
+        <p class="px-2 py-2.5 text-xs text-slate-400">No versions yet. Save to create version 1.</p>
       {:else}
         <ul class="space-y-1">
           {#each orderedVersions as version (version.id)}
             <li>
-              <button type="button" onclick={() => selectVersion(version.id)} disabled={projects.busy} aria-pressed={!newVersion && selectedId === version.id} class="w-full rounded-md px-3 py-3 text-left disabled:opacity-50 {!newVersion && selectedId === version.id ? 'bg-slate-800 ring-1 ring-emerald-500/50' : 'hover:bg-slate-800/60'}">
+              <button type="button" onclick={() => selectVersion(version.id)} disabled={projects.busy} aria-pressed={!newVersion && selectedId === version.id} class="w-full rounded-md px-3 py-2.5 text-left disabled:opacity-50 {!newVersion && selectedId === version.id ? 'bg-slate-800 ring-1 ring-emerald-500/50' : 'hover:bg-slate-800/60'}">
                 <span class="flex items-center justify-between gap-2 text-sm font-medium">Version {version.id}{#if projects.activeVersionId === version.id}<span class="text-[11px] font-normal text-emerald-300">Current</span>{/if}</span>
                 <span class="mt-1 block truncate text-xs text-slate-400">{version.description || "No description"}</span>
                 <span class="mt-1 block text-[11px] text-slate-400">Edited {date(version.last_edited_at_unix_ms)}</span>
@@ -86,7 +96,7 @@
     <section class="min-h-0 min-w-0 overflow-y-auto overscroll-contain p-5" aria-label="Version details">
       <h3 class="text-sm font-semibold">{newVersion ? "Save new version" : selected ? `Version ${selected.id}` : "Version details"}</h3>
       {#if newVersion}
-        <p class="mt-2 text-xs leading-relaxed text-slate-400">Save the current design, including unsaved edits, as a separate version. Existing versions will not change.</p>
+        <p class="mt-2 text-xs leading-relaxed text-slate-400">Saves the current design and unsaved edits as a new version. Existing versions stay unchanged.</p>
       {:else if selected}
         <dl class="mt-3 space-y-2 text-xs">
           <div class="flex flex-wrap justify-between gap-2"><dt class="text-slate-400">Created</dt><dd><time datetime={new Date(selected.created_at_unix_ms).toISOString()}>{date(selected.created_at_unix_ms)}</time></dd></div>

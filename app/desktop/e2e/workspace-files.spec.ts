@@ -143,7 +143,7 @@ test("tab context menu supports Save, Save new version, Rename, Reveal in Finder
   expect(await page.evaluate(() => (window as any).__revealed)).toEqual(["/workspace/coil-1.pmmotor"]);
 
   await savedTab.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Save new version", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save new version…", exact: true }).click();
   const versions = page.getByRole("dialog", { name: "Project versions", exact: true });
   await versions.getByLabel("Description", { exact: true }).fill("Eight magnets");
   await versions.getByRole("button", { name: "Save new version", exact: true }).click();

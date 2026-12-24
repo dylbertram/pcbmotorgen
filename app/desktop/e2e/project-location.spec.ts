@@ -24,7 +24,7 @@ function activeFileTab(page: Page) {
 
 async function openRenameModal(page: Page) {
   await activeFileTab(page).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Rename…", exact: true }).click();
   return page.getByRole("dialog", { name: "Rename file", exact: true });
 }
 

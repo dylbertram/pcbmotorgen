@@ -1,6 +1,7 @@
 <script lang="ts">
   import Field from "../ui/Field.svelte";
   import ModalDialog from "../ui/ModalDialog.svelte";
+  import Notice from "../ui/Notice.svelte";
   import TextField from "../ui/TextField.svelte";
   import Button from "../ui/Button.svelte";
   import { untrack } from "svelte";
@@ -52,7 +53,7 @@
   }
 </script>
 
-<ModalDialog bind:open {onClose} busy={pending} size="sm" title="Rename file" description="Change the file name or move it to another folder."
+<ModalDialog bind:open {onClose} busy={pending} size="sm" title="Rename file"
   onOpenAutoFocus={(event) => event.preventDefault()}>
   <form id={formId} onsubmit={apply} class="space-y-2" aria-label="File name and location">
     <Field label="Name" for="project-name" wide>
@@ -65,10 +66,10 @@
         <span class="truncate">{folderName}</span>
       </Button>
     </Field>
-    {#if error}<p id="project-location-error" role="alert" class="text-xs text-rose-300">{error}</p>{/if}
+    {#if error}<Notice level="error"><p id="project-location-error">{error}</p></Notice>{/if}
   </form>
   {#snippet footer(close)}
     <Button disabled={pending} onclick={close}>Cancel</Button>
-    <Button variant="primary" type="submit" form={formId} disabled={pending}>{pending ? "Working…" : projects.currentPath ? "Apply" : "Save"}</Button>
+    <Button variant="primary" type="submit" form={formId} disabled={pending}>{pending ? "Saving…" : projects.currentPath ? "Apply" : "Save"}</Button>
   {/snippet}
 </ModalDialog>

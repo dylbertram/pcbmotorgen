@@ -28,7 +28,7 @@ export async function checkForUpdates(workspace: Pick<WorkspaceStore, "canClose"
       workspace.busy = true;
       try {
         await update.install();
-        workspace.notice = `Installed pcbmotorgen ${update.version}. Quit and reopen the app to use it.`;
+        workspace.notice = `Installed pcbmotorgen ${update.version}. Restart the app to use it.`;
       } finally {
         workspace.busy = false;
       }

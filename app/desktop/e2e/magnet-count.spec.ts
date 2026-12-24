@@ -74,7 +74,7 @@ test("magnet count accepts odd steps and rejects an over-limit draft", async ({ 
   await count.fill("13");
   await expect(count).toHaveAttribute("aria-invalid", "true");
   await expect(count).toHaveAttribute("aria-describedby", "magnet-count-error");
-  const error = page.getByRole("alert").filter({ hasText: "Value must be at most 12" });
+  const error = page.getByRole("alert").filter({ hasText: "Must be at most 12" });
   await expect(error).toBeVisible();
   await expect(error).toHaveId("magnet-count-error");
   await count.press("Tab"); await expect(count).toHaveValue("5");

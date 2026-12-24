@@ -106,7 +106,7 @@ export class ProjectStore {
   );
 
   /** Header label: file name, or the untitled placeholder. */
-  label = $derived(this.fileName ?? "untitled design");
+  label = $derived(this.fileName ?? "Untitled design");
 
   defaultFileName = $derived.by(() => `untitled.${documentExtension(this.kind)}`);
 
@@ -280,7 +280,7 @@ export class ProjectStore {
       }
       return true;
     } catch (e) {
-      this.error = `Could not change project name or location: ${errorMessage(e)}`;
+      this.error = `Could not rename or move file: ${errorMessage(e)}`;
       return false;
     } finally {
       this.busy = false;
@@ -331,7 +331,7 @@ export class ProjectStore {
       this.recents?.record(result.path).catch(() => undefined);
       return true;
     } catch (e) {
-      this.error = `Save failed — ${errorMessage(e)}`;
+      this.error = `Save failed: ${errorMessage(e)}`;
       return false;
     } finally {
       this.busy = false;
@@ -419,7 +419,7 @@ export class ProjectStore {
       this.recents?.record(path).catch(() => undefined);
       return true;
     } catch (e) {
-      this.error = `Open failed — ${errorMessage(e)}`;
+      this.error = `Open failed: ${errorMessage(e)}`;
       return false;
     } finally {
       this.busy = false;

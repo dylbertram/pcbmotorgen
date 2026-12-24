@@ -20,6 +20,7 @@ async function settings(page: Page) {
 test("driver library edits persist and feed the driver selectors", async ({ page }) => {
   await gotoDesignApp(page);
   let dialog = await settings(page);
+  await dialog.getByRole("tab", { name: "Driver library", exact: true }).click();
   await expect(dialog.getByText("Saved drivers are shared with Driver settings and the driver calculator.")).toBeVisible();
 
   await dialog.getByRole("button", { name: "Add driver…", exact: true }).click();
@@ -56,6 +57,7 @@ test("driver library edits persist and feed the driver selectors", async ({ page
   await page.getByRole("button", { name: "New coil file", exact: true }).first().click();
   await page.getByRole("dialog", { name: "New coil file", exact: true }).getByRole("button", { name: /^Motor coil/ }).click();
   dialog = await settings(page);
+  await dialog.getByRole("tab", { name: "Driver library", exact: true }).click();
   await expect(dialog.getByText("Settings driver v2", { exact: true })).toBeVisible();
 
   // Driver settings and the calculator select from the same library.
@@ -72,6 +74,7 @@ test("driver library edits persist and feed the driver selectors", async ({ page
 test("bundled drivers live in the library, are deletable, and leave the selectors", async ({ page }) => {
   await gotoDesignApp(page);
   let dialog = await settings(page);
+  await dialog.getByRole("tab", { name: "Driver library", exact: true }).click();
   const library = dialog.locator("fieldset", { hasText: "Driver library" });
   for (const name of ["DRV8311", "DRV8316", "DRV8313"]) {
     await expect(library.getByText(name, { exact: true })).toBeVisible();
@@ -93,12 +96,14 @@ test("bundled drivers live in the library, are deletable, and leave the selector
   await page.getByRole("button", { name: "New coil file", exact: true }).first().click();
   await page.getByRole("dialog", { name: "New coil file", exact: true }).getByRole("button", { name: /^Motor coil/ }).click();
   dialog = await settings(page);
+  await dialog.getByRole("tab", { name: "Driver library", exact: true }).click();
   await expect(dialog.locator("fieldset", { hasText: "Driver library" }).getByText("DRV8313", { exact: true })).toHaveCount(0);
 });
 
 test("coil pattern library lists bundled generators and the installed set", async ({ page }) => {
   await gotoDesignApp(page);
   const dialog = await settings(page);
+  await dialog.getByRole("tab", { name: "Pattern library", exact: true }).click();
   const library = dialog.locator("fieldset", { hasText: "Coil pattern library" });
   await expect(library).toContainText("Routing › Routing source");
   await expect(library).toContainText("Infinity Braid");
@@ -111,38 +116,38 @@ test("KiCad rules import previews supported limits and only applies on save", as
   await gotoDesignApp(page);
   let dialog = await settings(page);
   const example = fileURLToPath(new URL("./fixtures/pcbway.kicad_dru", import.meta.url));
-  await dialog.getByLabel("Import KiCad DRC rules (.kicad_dru)").setInputFiles(example);
+  await dialog.getByLabel("Import KiCad rules (.kicad_dru)").setInputFiles(example);
   await expect(dialog.getByRole("status")).toContainText("Imported pcbway.kicad_dru");
-  await expect(dialog.getByLabel("Minimum via drill (mm)")).toHaveValue("0.3");
-  await expect(dialog.getByLabel("Minimum via annular ring (mm)")).toHaveValue("0.1");
+  await expect(dialog.getByLabel("Via hole size (mm)")).toHaveValue("0.3");
+  await expect(dialog.getByLabel("Annular ring width (mm)")).toHaveValue("0.1");
   await expect(dialog.getByRole("list", { name: "Import limitations" })).toContainText("Skipped conditional");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByLabel("Unsaved changes", { exact: true })).toHaveCount(0);
   dialog = await settings(page);
-  await expect(dialog.getByLabel("Minimum via drill (mm)")).toHaveValue("0.2");
-  await dialog.getByLabel("Import KiCad DRC rules (.kicad_dru)").setInputFiles(example);
-  await expect(dialog.getByLabel("Minimum via drill (mm)")).toHaveValue("0.3");
+  await expect(dialog.getByLabel("Via hole size (mm)")).toHaveValue("0.2");
+  await dialog.getByLabel("Import KiCad rules (.kicad_dru)").setInputFiles(example);
+  await expect(dialog.getByLabel("Via hole size (mm)")).toHaveValue("0.3");
   await dialog.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByLabel("Unsaved changes", { exact: true })).toBeVisible();
   await page.reload();
   dialog = await settings(page);
-  await expect(dialog.getByLabel("Minimum via drill (mm)")).toHaveValue("0.3");
+  await expect(dialog.getByLabel("Via hole size (mm)")).toHaveValue("0.3");
 });
 
 test("saved DRC rulesets store, load, and persist across reloads", async ({ page }) => {
   await gotoDesignApp(page);
   let dialog = await settings(page);
   const example = fileURLToPath(new URL("./fixtures/pcbway.kicad_dru", import.meta.url));
-  await dialog.getByLabel("Import KiCad DRC rules (.kicad_dru)").setInputFiles(example);
+  await dialog.getByLabel("Import KiCad rules (.kicad_dru)").setInputFiles(example);
   await dialog.getByLabel("Ruleset name").fill("PCBWay");
   await dialog.getByRole("button", { name: "Save ruleset", exact: true }).click();
   await expect(dialog.getByLabel("Saved rulesets").locator("option", { hasText: "PCBWay" })).toHaveCount(1);
 
   // Editing a limit and then loading the ruleset restores the saved values.
-  await dialog.getByLabel("Minimum via drill (mm)").fill("0.2");
+  await dialog.getByLabel("Via hole size (mm)").fill("0.2");
   await dialog.getByLabel("Saved rulesets").selectOption("PCBWay");
   await dialog.getByRole("button", { name: "Load", exact: true }).click();
-  await expect(dialog.getByLabel("Minimum via drill (mm)")).toHaveValue("0.3");
+  await expect(dialog.getByLabel("Via hole size (mm)")).toHaveValue("0.3");
   await dialog.getByRole("button", { name: "Save settings" }).click();
 
   // The saved ruleset persists on this device, independent of the project.
@@ -152,7 +157,7 @@ test("saved DRC rulesets store, load, and persist across reloads", async ({ page
   dialog = await settings(page);
   await dialog.getByLabel("Saved rulesets").selectOption("PCBWay");
   await dialog.getByRole("button", { name: "Load", exact: true }).click();
-  await expect(dialog.getByLabel("Minimum via drill (mm)")).toHaveValue("0.3");
+  await expect(dialog.getByLabel("Via hole size (mm)")).toHaveValue("0.3");
 
   // Deleting clears it from the list and storage.
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
@@ -163,15 +168,15 @@ test("saved DRC rulesets store, load, and persist across reloads", async ({ page
 test("invalid rules leave draft limits intact and can be retried", async ({ page }) => {
   await gotoDesignApp(page);
   const dialog = await settings(page);
-  await dialog.getByLabel("Minimum clearance (mm)").fill("0.25");
-  const upload = dialog.getByLabel("Import KiCad DRC rules (.kicad_dru)");
+  await dialog.getByLabel("Minimum trace gap (mm)").fill("0.25");
+  const upload = dialog.getByLabel("Import KiCad rules (.kicad_dru)");
   await upload.setInputFiles({ name: "invalid.kicad_dru", mimeType: "text/plain", buffer: Buffer.from("(version 1) (rule") });
-  await expect(dialog.getByRole("alert")).toContainText("Could not import rules");
-  await expect(dialog.getByLabel("Minimum clearance (mm)")).toHaveValue("0.25");
+  await expect(dialog.getByRole("alert")).toContainText("Import failed");
+  await expect(dialog.getByLabel("Minimum trace gap (mm)")).toHaveValue("0.25");
   await upload.setInputFiles({ name: "valid.kicad_dru", mimeType: "text/plain", buffer: Buffer.from('(version 1) (rule "clearance" (constraint clearance (min .2mm)))') });
   await expect(dialog.getByRole("alert")).toHaveCount(0);
-  await expect(dialog.getByLabel("Minimum clearance (mm)")).toHaveValue("0.2");
-  await expect(dialog.getByLabel("Minimum via drill (mm)")).toHaveValue("0.2");
+  await expect(dialog.getByLabel("Minimum trace gap (mm)")).toHaveValue("0.2");
+  await expect(dialog.getByLabel("Via hole size (mm)")).toHaveValue("0.2");
 });
 
 test("appearance saves, persists, and follows system changes in Auto", async ({ page }, testInfo) => {
@@ -180,16 +185,16 @@ test("appearance saves, persists, and follows system changes in Auto", async ({ 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   let dialog = await settings(page);
   await page.screenshot({ path: testInfo.outputPath("settings-dark.png") });
-  await dialog.getByRole("radio", { name: "Light", exact: true }).check();
+  await dialog.getByRole("button", { name: "Light", exact: true }).click();
   await dialog.getByRole("button", { name: "Save settings" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   dialog = await settings(page);
-  await expect(dialog.getByRole("radio", { name: "Light", exact: true })).toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Light", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(await dialog.evaluate(el => getComputedStyle(el).backgroundColor)).toBe("rgb(248, 250, 252)");
   await page.screenshot({ path: testInfo.outputPath("settings-light.png") });
-  await dialog.getByRole("radio", { name: "Auto", exact: true }).check();
+  await dialog.getByRole("button", { name: "Auto", exact: true }).click();
   await dialog.getByRole("button", { name: "Save settings" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.emulateMedia({ colorScheme: "light" });
@@ -200,8 +205,8 @@ test("storage failures leave appearance and current design unchanged", async ({ 
   await page.emulateMedia({ colorScheme: "dark" });
   await gotoDesignApp(page);
   const dialog = await settings(page);
-  await dialog.getByRole("radio", { name: "Light", exact: true }).check();
-  await dialog.getByLabel("Minimum clearance (mm)").fill("0.3");
+  await dialog.getByRole("button", { name: "Light", exact: true }).click();
+  await dialog.getByLabel("Minimum trace gap (mm)").fill("0.3");
   await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error("Storage unavailable"); }; });
   await dialog.getByRole("button", { name: "Save settings" }).click();
   await expect(dialog.getByRole("alert")).toHaveText(/Could not save settings/);
@@ -209,17 +214,17 @@ test("storage failures leave appearance and current design unchanged", async ({ 
   await expect(page.getByLabel("Unsaved changes", { exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await settings(page);
-  await expect(dialog.getByLabel("Minimum clearance (mm)")).toHaveValue("0.127");
+  await expect(dialog.getByLabel("Minimum trace gap (mm)")).toHaveValue("0.127");
 });
 
 test("rule edits are validated, applied, and used by new designs", async ({ page }) => {
   await gotoDesignApp(page);
   let dialog = await settings(page);
-  const clearance = dialog.getByLabel("Minimum clearance (mm)");
+  const clearance = dialog.getByLabel("Minimum trace gap (mm)");
   await clearance.fill("0");
   await expect(dialog.getByRole("button", { name: "Save settings" })).toBeDisabled();
   await clearance.fill("0.3");
-  await dialog.getByLabel("Minimum via drill (mm)").fill("0.4");
+  await dialog.getByLabel("Via hole size (mm)").fill("0.4");
   await dialog.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByLabel("Unsaved changes", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pcbmotorgen.preferences.v1")!).rules.min_space_mm)).toBe(0.3);
@@ -229,13 +234,13 @@ test("rule edits are validated, applied, and used by new designs", async ({ page
   await action(page, "newFile");
   await page.getByRole("dialog", { name: "New coil file" }).getByRole("button", { name: /^Motor coil/ }).click();
   dialog = await settings(page);
-  await expect(dialog.getByLabel("Minimum clearance (mm)")).toHaveValue("0.3");
-  await expect(dialog.getByLabel("Minimum via drill (mm)")).toHaveValue("0.4");
-  await dialog.getByRole("button", { name: "Restore default rules" }).click();
-  await expect(dialog.getByLabel("Minimum clearance (mm)")).toHaveValue("0.127");
+  await expect(dialog.getByLabel("Minimum trace gap (mm)")).toHaveValue("0.3");
+  await expect(dialog.getByLabel("Via hole size (mm)")).toHaveValue("0.4");
+  await dialog.getByRole("button", { name: "Restore defaults" }).click();
+  await expect(dialog.getByLabel("Minimum trace gap (mm)")).toHaveValue("0.127");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   dialog = await settings(page);
-  await expect(dialog.getByLabel("Minimum clearance (mm)")).toHaveValue("0.3");
+  await expect(dialog.getByLabel("Minimum trace gap (mm)")).toHaveValue("0.3");
 });
 
 test("cancel and Escape leave settings unchanged and the modal fits mobile", async ({ page }) => {
@@ -243,8 +248,8 @@ test("cancel and Escape leave settings unchanged and the modal fits mobile", asy
   await gotoDesignApp(page);
   await page.setViewportSize({ width: 375, height: 640 });
   const dialog = await settings(page);
-  await dialog.getByRole("radio", { name: "Light", exact: true }).check();
-  await dialog.getByLabel("Minimum clearance (mm)").fill("0.5");
+  await dialog.getByRole("button", { name: "Light", exact: true }).click();
+  await dialog.getByLabel("Minimum trace gap (mm)").fill("0.5");
   await expect(dialog.getByRole("button", { name: "Save settings" })).toBeInViewport();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

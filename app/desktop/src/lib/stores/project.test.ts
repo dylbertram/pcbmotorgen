@@ -420,7 +420,7 @@ describe("ProjectStore dirty tracking", () => {
 
   it("reports the file name and untitled label", () => {
     const { projects } = makeStores();
-    expect(projects.label).toBe("untitled design");
+    expect(projects.label).toBe("Untitled design");
     projects.currentPath = "/home/user/designs/my-motor.pmproj";
     expect(projects.fileName).toBe("my-motor.pmproj");
     expect(projects.label).toBe("my-motor.pmproj");
@@ -499,7 +499,7 @@ describe("ProjectStore loadFromPath", () => {
     expect(ok).toBe(false);
     expect(projects.currentPath).toBeNull();
     expect(projects.error).toBe(
-      'Open failed — could not open "/nope.pmproj": file not found',
+      'Open failed: could not open "/nope.pmproj": file not found',
     );
 
     await new Promise((r) => setTimeout(r, 0));

@@ -50,7 +50,7 @@ describe("KiCad DRC import", () => {
       (rule "drill" (constraint hole_size (min .3mm)) (condition "A.Type == 'Via'"))
     `).rules).toEqual({ min_via_drill_mm: 0.3, min_via_annular_ring_mm: 0.2 });
     expect(load('(rule "ring" (constraint annular_width (min .15mm)))').rules.min_via_annular_ring_mm).toBe(0.15);
-    expect(() => importKicadDrc('(version 1) (rule "diameter" (constraint via_diameter (min .5mm)))', { ...DEFAULT_RULES, min_via_drill_mm: 0 })).toThrow(/positive minimum via drill/);
+    expect(() => importKicadDrc('(version 1) (rule "diameter" (constraint via_diameter (min .5mm)))', { ...DEFAULT_RULES, min_via_drill_mm: 0 })).toThrow(/positive via hole size/);
   });
 
   it.each([

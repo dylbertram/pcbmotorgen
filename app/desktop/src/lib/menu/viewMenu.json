@@ -12,7 +12,7 @@
   [
     { "id": "view:terminals", "label": "Coil-end markers", "property": "showTerminals" },
     { "id": "view:vias", "label": "Vias", "property": "showVias" },
-    { "id": "view:pcb", "label": "PCB body preview", "property": "showPcb" }
+    { "id": "view:pcb", "label": "PCB body", "property": "showPcb" }
   ],
   [
     { "id": "view:pole-pitch", "label": "Pole pitch", "property": "showPolePitch", "capability": "polePitch" },

@@ -23,9 +23,9 @@ export const DEFAULT_RULES: DrcRules = {
 export const RULE_FIELDS = [
   { key: "min_trace_mm", label: "Minimum trace width" },
   { key: "trace_width_mm", label: "Nominal trace width" },
-  { key: "min_space_mm", label: "Minimum clearance" },
-  { key: "min_via_drill_mm", label: "Minimum via drill" },
-  { key: "min_via_annular_ring_mm", label: "Minimum via annular ring" },
+  { key: "min_space_mm", label: "Minimum trace gap" },
+  { key: "min_via_drill_mm", label: "Via hole size" },
+  { key: "min_via_annular_ring_mm", label: "Annular ring width" },
 ] as const;
 
 export function validRules(rules: DrcRules): boolean {
@@ -57,7 +57,7 @@ export function readPreferences(): Preferences {
 
 export function writePreferences(preferences: Preferences): void {
   if (!["light", "dark", "auto"].includes(preferences.appearance) || !validRules(preferences.rules)) {
-    throw new Error("Choose an appearance and enter a positive value for every DRC rule.");
+    throw new Error("Choose an appearance and enter positive values for all design rules.");
   }
   // Write before applying changes so a failed save leaves the design untouched.
   localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
