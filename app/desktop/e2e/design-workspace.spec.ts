@@ -19,7 +19,7 @@ test("magnet visualizer uses true scale and the Backplane heading sits below its
   const first = diagram.locator('[data-index="0"]');
   const second = diagram.locator('[data-index="1"]');
   expect(Number(await second.getAttribute("data-x-mm")) - Number(await first.getAttribute("data-length-mm"))).toBe(1.5);
-  const width = page.getByRole("spinbutton", { name: "X Length (mm), magnet length along the travel axis", exact: true });
+  const width = page.getByRole("spinbutton", { name: "X length (mm), along travel", exact: true });
   await width.fill("5");
   await width.press("Enter");
   await expect(diagram.locator('[data-gap]')).toHaveText("Gap 1.0 mm");
@@ -30,7 +30,7 @@ test("magnet visualizer uses true scale and the Backplane heading sits below its
   await count.fill("8");
   await count.press("Enter");
   await expect(diagram.locator('[data-solid="magnet"]')).toHaveCount(8);
-  const thickness = page.getByRole("spinbutton", { name: "Z Thickness (mm), magnetisation-axis thickness", exact: true });
+  const thickness = page.getByRole("spinbutton", { name: "Z thickness (mm), magnetization axis", exact: true });
   await thickness.fill("4.5");
   await thickness.press("Enter");
   await expect(diagram.locator('[data-axis="Z"] text')).toHaveText("Z 4.5 mm");

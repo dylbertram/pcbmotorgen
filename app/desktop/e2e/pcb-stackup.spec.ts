@@ -135,6 +135,6 @@ test("layer thickness checkbox stays off when the board is thinner than its copp
   const define = board.getByRole("checkbox", { name: "Define each layer thickness", exact: true });
   await openPcbLayers(page);
   await define.click();
-  await expect(board.getByRole("alert")).toContainText("must exceed the combined copper thickness");
+  await expect(board.getByRole("alert")).toContainText("must exceed total copper thickness");
   await expect(define).not.toBeChecked();
 });

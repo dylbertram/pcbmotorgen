@@ -2,6 +2,7 @@
   import type { ConfigStore } from "../../../stores/config.svelte";
   import { CUSTOM_GRADE } from "../../../types";
   import Field from "../../ui/Field.svelte";
+  import HelpTag from "../../ui/HelpTag.svelte";
   import NumberSetting from "../../ui/NumberSetting.svelte";
   import SelectMenu from "../../ui/SelectMenu.svelte";
 
@@ -36,16 +37,18 @@
     <SelectMenu id="magnet-grade" label="Magnet grade" items={gradeItems} value={selected} onChange={onGradeValueChange} />
   </Field>
   {#if gradeInfo}
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
-      <span>Reference Br {gradeInfo.br_min_t.toFixed(2)}–{gradeInfo.br_max_t.toFixed(2)} T</span>
-      <span>typ {gradeInfo.br_typ_t.toFixed(2)} T</span>
-      {#each tempSuffixes as [suffix, temp] (suffix)}
-        <span>{suffix} {temp}°C</span>
-      {/each}
-      <span class="text-slate-200">auto Br {config.magnet_remanence_t.toFixed(2)} T</span>
+    <div class="flex items-center justify-between gap-2 text-[11px] tabular-nums text-slate-400">
+      <span>
+        <span class="text-slate-200">Auto Br {config.magnet_remanence_t.toFixed(2)} T</span>
+        · range {gradeInfo.br_min_t.toFixed(2)}–{gradeInfo.br_max_t.toFixed(2)} T
+      </span>
+      {#if tempSuffixes.length}
+        <HelpTag label="Temperature limits"
+          tip={`Max temp by suffix: ${tempSuffixes.map(([suffix, temp]) => `${suffix} ${temp} °C`).join(", ")}.`} />
+      {/if}
     </div>
   {:else}
-    <NumberSetting id="custom-magnet-remanence" label="Custom remanence Br" unit="T" step={0.01} min={0.0001} max={2.5}
+    <NumberSetting id="custom-magnet-remanence" label="Remanence Br" unit="T" step={0.01} min={0.0001} max={2.5}
       value={config.magnet_remanence_t} ariaLabel="Custom magnet remanence (T)"
       onCommit={(value) => (config.magnet_remanence_t = value)} />
   {/if}

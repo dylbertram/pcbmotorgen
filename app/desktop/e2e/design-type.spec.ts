@@ -35,9 +35,9 @@ test("motor magnet settings stay visible when clicking the section heading", asy
   await expect(magnets.locator("details, summary")).toHaveCount(0);
   await magnets.getByRole("heading", { name: "Magnets", exact: true }).click();
   await expect(magnets.getByLabel("Magnet count", { exact: true })).toBeVisible();
-  await expect(magnets.getByLabel("X Length (mm), magnet length along the travel axis")).toBeVisible();
-  await expect(magnets.getByLabel("Y Width (mm), magnet width across the stator")).toBeVisible();
-  await expect(magnets.getByLabel("Z Thickness (mm), magnetisation-axis thickness")).toBeVisible();
+  await expect(magnets.getByLabel("X length (mm), along travel")).toBeVisible();
+  await expect(magnets.getByLabel("Y width (mm), across the stator")).toBeVisible();
+  await expect(magnets.getByLabel("Z thickness (mm), magnetization axis")).toBeVisible();
   await expect(magnets.getByRole("button", { name: "Magnet grade", exact: true })).toBeVisible();
 });
 

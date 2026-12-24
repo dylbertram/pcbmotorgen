@@ -7,9 +7,9 @@ export function pcbStackupThicknessMm(stack: PcbStackupMm): number {
 
 export function validatePcbStackup(stack: PcbStackupMm, layers: number, totalMm = pcbStackupThicknessMm(stack)): void {
   if (layers < 2 || layers > 16 || stack.copper_mm.length !== layers || stack.dielectric_mm.length !== layers - 1)
-    throw new Error(`Stackup must contain ${layers} copper layers and ${layers - 1} dielectric layers.`);
+    throw new Error(`Stackup needs ${layers} copper layers and ${layers - 1} dielectric layers.`);
   if ([...stack.copper_mm, ...stack.dielectric_mm].some(t => !Number.isFinite(t) || t <= 0))
-    throw new Error("Every copper and dielectric thickness must be positive and finite.");
+    throw new Error("All copper and dielectric thicknesses must be greater than 0.");
   const actual = pcbStackupThicknessMm(stack);
   if (!Number.isFinite(totalMm) || !Number.isFinite(actual) || Math.abs(actual - totalMm) > 1e-7)
     throw new Error("PCB thickness must equal the sum of the copper and dielectric layers.");

@@ -21,7 +21,7 @@ describe("backplane alerts", () => {
   });
   it("names each saturated part and how far over it is", () => {
     expect(backplaneAlerts(stack(2, true), analysis([0.5, 1.44], 2), null)).toEqual([
-      "Layer 2 saturates (1.4× the flux it can carry).", "Housing saturates (2.0× the flux it can carry).",
+      "Layer 2 saturates (1.4× flux capacity).", "Housing saturates (2.0× flux capacity).",
     ]);
   });
   it("ignores layer results that belong to another stack", () => {

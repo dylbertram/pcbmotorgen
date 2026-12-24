@@ -7,10 +7,10 @@
 </script>
 
 <div class="space-y-3">
-  <div class="mx-auto w-full max-w-[180px]"><TravelStackupView {config} /></div>
+  <div class="mx-auto w-full max-w-[240px]"><TravelStackupView {config} /></div>
   <div class="settings-grid">
     <NumberSetting id="air-gap" label="Air gap" unit="mm" value={config.air_gap_mm} min={0} step={0.05}
-      helpLabel="About air gap" help="Clearance from the top of the PCB to the magnets. A smaller gap increases field strength."
+      helpLabel="About air gap" help="Clearance from PCB top to magnets. Smaller gaps increase field strength."
       onCommit={(value) => (config.air_gap_mm = value)} />
   </div>
 </div>

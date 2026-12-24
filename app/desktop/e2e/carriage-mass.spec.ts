@@ -6,9 +6,9 @@ test("carriage mass defaults to magnets and the move form uses the complete asse
   const tools = page.getByRole("toolbar", { name: "Design side tools", exact: true });
   await tools.getByRole("button", { name: "Magnets", exact: true }).click();
   for (const [label, value] of [
-    ["X Length (mm), magnet length along the travel axis", "5"],
-    ["Y Width (mm), magnet width across the stator", "5"],
-    ["Z Thickness (mm), magnetisation-axis thickness", "3"],
+    ["X length (mm), along travel", "5"],
+    ["Y width (mm), across the stator", "5"],
+    ["Z thickness (mm), magnetization axis", "3"],
     ["Magnet count", "10"],
   ]) {
     const field = page.getByRole("spinbutton", { name: label, exact: true });
@@ -19,10 +19,11 @@ test("carriage mass defaults to magnets and the move form uses the complete asse
   await page.getByRole("option", { name: "N52", exact: true }).click();
   await tools.getByRole("button", { name: "Drive & force targets", exact: true }).click();
   const carriage = page.getByRole("region", { name: "Carriage mass and friction", exact: true });
-  await expect(carriage).toContainText("Carriage mass: 5.70 g");
-  await expect(carriage.getByRole("table", { name: "Magnet mass breakdown" })).toContainText("0.57 g");
+  const breakdown = carriage.getByRole("group", { name: "Magnet mass breakdown", exact: true });
+  await expect(breakdown).toContainText("5.70 g total");
+  await expect(breakdown).toContainText("0.57 g each");
   await expect(carriage).toContainText("User-supplied reference");
-  await carriage.getByLabel("Carriage mass basis", { exact: true }).selectOption("assembly");
+  await carriage.getByRole("group", { name: "Carriage mass basis", exact: true }).getByRole("button", { name: "Full assembly", exact: true }).click();
   const mass = carriage.getByRole("spinbutton", { name: "Full carriage mass (g)", exact: true });
   await mass.fill("15");
   await mass.press("Enter");

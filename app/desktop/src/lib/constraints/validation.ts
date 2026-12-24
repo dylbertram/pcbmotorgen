@@ -183,7 +183,7 @@ export function validateDesign(config: DesignConfigInput): Finding[] {
     next.push({
       id: "force-target-order",
       level: "warning",
-      message: `Peak force should be at least the continuous target (${config.target_force_n.toFixed(2)} N).`,
+      message: `Peak target should be at least the continuous target (${config.target_force_n.toFixed(2)} N).`,
     });
   }
 

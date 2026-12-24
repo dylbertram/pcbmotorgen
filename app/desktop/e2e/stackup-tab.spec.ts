@@ -102,7 +102,7 @@ for (const width of [1280, 390]) test(`a saturated layer warns in Stackup and le
   await selectDesignPanel(page, "Stackup");
   const panel = stackupPanel(page);
   await panel.getByRole("button", { name: "Add layer", exact: true }).click();
-  const warning = panel.getByRole("status").filter({ hasText: "Layer 1 saturates (1.4× the flux it can carry)." });
+  const warning = panel.getByRole("status").filter({ hasText: "Layer 1 saturates (1.4× flux capacity)." });
   await expect(warning).toBeVisible();
   await expect(panel).not.toContainText("Test saturation detail");
   await page.screenshot({ path: info.outputPath(`saturated-${width}.png`) });

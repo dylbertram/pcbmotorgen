@@ -20,7 +20,7 @@
   const heights = $derived(stack && !validation ? pcbStackupHeightsMm(stack) : []);
   function enable() {
     try { config.pcb_stackup_mm = initialPcbStackup(config.num_layers, config.pcb_thickness_mm, config.drive.outer_copper_oz, config.drive.inner_copper_oz); error = ""; }
-    catch { error = "PCB thickness must exceed the combined copper thickness. Increase the total thickness or reduce copper weight first."; }
+    catch { error = "PCB thickness must exceed total copper thickness. Increase PCB thickness or lower copper weight."; }
   }
   function disable() {
     const total = config.pcb_thickness_mm;
@@ -46,18 +46,20 @@
   {/if}
   <Disclosure title="Individual PCB layers" bind:open={layersOpen}>
     <Checkbox label="Define each layer thickness" checked={!!stack} onChange={(on) => on ? enable() : disable()}
-      help="Layer 1 is at the top. Copper and dielectric thicknesses add up to the PCB total and replace imported Z placement. Solder mask is separate." />
+      help="Layer 1 is top. Copper and dielectric sum to PCB thickness and override imported Z positions. Solder mask is separate." />
     {#if stack && !validation}
-      <ol aria-label="PCB stackup from top to bottom" class="space-y-1">
+      <ol aria-label="PCB stackup from top to bottom" class="space-y-1.5">
         {#each stack.copper_mm as thickness, i (i)}
           <li class="space-y-1">
-            <NumberSetting label={`Layer ${i + 1} copper`} unit="µm" value={thickness * 1000} min={1} step={1}
+            <NumberSetting label={`Layer ${i + 1} copper`} unit="µm" value={Number((thickness * 1000).toPrecision(6))} min={1} step={1}
               ariaLabel={`Layer ${i + 1} copper thickness (µm)`} onCommit={(value) => change("copper_mm", i, value / 1000)}>
-              {#snippet labelExtra()}<span class="block text-[11px] text-slate-400">Center {heights[i].toFixed(4)} mm</span>{/snippet}
+              {#snippet labelExtra()}<span class="block font-mono text-[11px] tabular-nums text-slate-400">Center {heights[i].toFixed(4)} mm</span>{/snippet}
             </NumberSetting>
             {#if i < stack.dielectric_mm.length}
-              <NumberSetting label={`Dielectric ${i + 1}`} unit="mm" value={stack.dielectric_mm[i]} min={.001} step={.01}
-                ariaLabel={`Dielectric ${i + 1} thickness (mm)`} onCommit={(value) => change("dielectric_mm", i, value)} />
+              <div class="border-l-2 border-slate-700/70 pl-2.5">
+                <NumberSetting label={`Dielectric ${i + 1}`} unit="mm" value={Number(stack.dielectric_mm[i].toFixed(4))} min={.001} step={.01}
+                  ariaLabel={`Dielectric ${i + 1} thickness (mm)`} onCommit={(value) => change("dielectric_mm", i, value)} />
+              </div>
             {/if}
           </li>
         {/each}

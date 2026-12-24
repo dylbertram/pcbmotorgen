@@ -68,7 +68,7 @@
   const housingOptions = $derived<{ value: HousingMaterial | "off"; label: string; disabled?: boolean }[]>([
     { value: "off", label: "Off" },
     ...(housing && !isSupportedHousingMaterial(housing.material)
-      ? [{ value: housing.material, label: `${housing.material} (unsupported legacy material)`, disabled: true }] : []),
+      ? [{ value: housing.material, label: `${housing.material} (unsupported)`, disabled: true }] : []),
     ...HOUSING_MATERIAL_OPTIONS,
   ]);
 
@@ -175,7 +175,7 @@
   <PcbStackupEditor {config} />
 
   <PanelSection title="Backplane"
-    help={`Magnetic layers under the PCB, listed from the PCB downward. Drag a layer by its handle to reorder. Up to ${BACKPLANE_MAX_LAYERS} layers, each at most 2 mm. For flexible ferrite, enter the ferrite thickness only, excluding adhesive and cover film.`}>
+    help={`Layers below the PCB, top to bottom (up to ${BACKPLANE_MAX_LAYERS}, max 2 mm each). For flexible ferrite, enter ferrite thickness only, excluding adhesive and cover film.`}>
     {#snippet actions()}
       <Button variant="link" disabled={layers.length >= BACKPLANE_MAX_LAYERS} onclick={addLayer}>Add layer</Button>
     {/snippet}
@@ -196,7 +196,7 @@
               {:else}
                 <span class="w-3 shrink-0 font-mono text-[11px] text-slate-400" aria-hidden="true">{i + 1}</span>
               {/if}
-              <Select class="flex-1" ariaLabel={`Layer ${i + 1} material`} options={LAYER_MATERIAL_OPTIONS} value={layer.material}
+              <Select class="min-w-0 flex-1" ariaLabel={`Layer ${i + 1} material`} options={LAYER_MATERIAL_OPTIONS} value={layer.material}
                 onChange={(material) => patchLayer(i, { material, mu_r: null, bsat_t: null })} />
               <div class="w-20 shrink-0">
                 <NumberField value={toMm(layer.thickness_m)} min={0.01} max={BACKPLANE_MAX_THICKNESS_M * 1e3} step={0.05} unit="mm"
@@ -220,8 +220,10 @@
                     <span class="text-[11px] text-slate-400">Typical values</span>
                   {/if}
                   <div class="ml-auto flex items-center gap-1">
-                    <IconButton label={`Move layer ${i + 1} up`} disabled={i === 0} onclick={() => moveLayer(i, i - 1)}><ArrowUp size={14} aria-hidden="true" /></IconButton>
-                    <IconButton label={`Move layer ${i + 1} down`} disabled={i === layers.length - 1} onclick={() => moveLayer(i, i + 1)}><ArrowDown size={14} aria-hidden="true" /></IconButton>
+                    {#if layers.length > 1}
+                      <IconButton label={`Move layer ${i + 1} up`} disabled={i === 0} onclick={() => moveLayer(i, i - 1)}><ArrowUp size={14} aria-hidden="true" /></IconButton>
+                      <IconButton label={`Move layer ${i + 1} down`} disabled={i === layers.length - 1} onclick={() => moveLayer(i, i + 1)}><ArrowDown size={14} aria-hidden="true" /></IconButton>
+                    {/if}
                     <Button variant="danger" aria-label={`Remove layer ${i + 1}`} onclick={() => removeLayer(i)}>Remove</Button>
                   </div>
                 </div>
@@ -234,7 +236,7 @@
     {/if}
     {#if siliconSteelAtHighPwm}
       <Notice level="warning">
-        Silicon steel losses rise above {SILICON_STEEL_PWM_LIMIT_HZ / 1e3} kHz PWM and are only partly modelled. Consider ferrite or SMC.
+        Silicon steel losses rise above {SILICON_STEEL_PWM_LIMIT_HZ / 1e3} kHz PWM and are only partly modeled. Use ferrite or SMC instead.
       </Notice>
     {/if}
 

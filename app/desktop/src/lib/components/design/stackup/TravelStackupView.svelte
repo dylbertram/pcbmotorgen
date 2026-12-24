@@ -17,8 +17,8 @@
   // Stack from the bottom up: housing wall, housing gap, backplane layers
   // (layer 1 touches the PCB, so it sits highest), PCB, air gap, magnet.
   // ====================================================================
-  const ORTHO_W = 180;
-  const ORTHO_H = 160;
+  const ORTHO_W = 240;
+  const ORTHO_H = 152;
   const ORTHO_PAD_L = 8;
   const ORTHO_PAD_R = 54; // reserved for the height-dimension labels
   const ORTHO_PAD_T = 20;
@@ -171,8 +171,8 @@
         {/each}
        {/if}
        {#if look && seg.inside && h >= MIN_INSIDE_LABEL_PX}
-         <text x={ORTHO_PAD_L + RECT_W / 2} y={seg.top + h / 2 + 2.5} text-anchor="middle"
-                class={look.text} style="font-size:10px">{seg.inside}</text>
+         <text x={ORTHO_PAD_L + RECT_W / 2} y={seg.top + h / 2 + 3} text-anchor="middle"
+                class={look.text} style="font-size:10.5px">{seg.inside}</text>
        {/if}
     {/each}
 
@@ -185,13 +185,13 @@
     </g>
     {#each segments as seg, i (seg.key)}
       <text x={DIM_X - 4} y={dimLabelY[i]} text-anchor="end"
-             class="fill-slate-300" style="font-size:10px">
+             class="fill-slate-300" style="font-size:10.5px">
         {fmtMm(seg.mm)} mm
       </text>
     {/each}
     <text x={DIM_X - 4} y={ORTHO_PAD_T - 3} text-anchor="end"
-           class="fill-slate-200 font-semibold" style="font-size:10px">
-      Total: {fmtMm(totalMm)} mm
+           class="fill-slate-200 font-semibold" style="font-size:10.5px">
+      Total {fmtMm(totalMm)} mm
     </text>
   </svg>
 </div>

@@ -49,7 +49,7 @@ test("changing magnet thickness refreshes travel limits without rerouting copper
   });
   const position = page.getByRole("spinbutton", { name: "Mover position (mm)" });
   await expect(position).toHaveAttribute("max", "100");
-  await page.getByRole("spinbutton", { name: /^Z Thickness/ }).fill("4.25");
+  await page.getByRole("spinbutton", { name: /^Z thickness/ }).fill("4.25");
   await expect.poll(() => page.evaluate(() => (window as any).previewWork.envelopes[1]?.config.magnet_height_m)).toBeCloseTo(0.00425, 8);
   await expect(position).not.toHaveAttribute("max", "100");
   expect(await page.evaluate(() => (window as any).previewWork.previews.length)).toBe(previews);
@@ -115,7 +115,7 @@ test("the phase waveform says when a winding has no rest positions", async ({ pa
   const dialog = page.getByRole("dialog", { name: "Phase waveform" });
   await expect(dialog).toContainText("Phase waveform requires a three-phase star (wye) winding.");
   await expect(dialog.getByRole("img")).toHaveCount(0);
-  await page.getByRole("spinbutton", { name: /^Z Thickness/ }).fill("4.25");
+  await page.getByRole("spinbutton", { name: /^Z thickness/ }).fill("4.25");
   await expect.poll(() => page.evaluate(() => (window as any).previewWork.envelopes.length)).toBe(2);
   await resolve(1, 0.00175);
   await expect(dialog.getByRole("img", { name: /Per-phase holding force/ }).locator("polyline")).toHaveCount(3);

@@ -7,7 +7,7 @@ export function backplaneAlerts(stack: BackplaneStack | null, analysis: Backplan
   if (!stack) return [];
   const alerts: string[] = [];
   const check = (part: string, state: MagneticState) => {
-    if (state.flux_overload > 1) alerts.push(`${part} saturates (${state.flux_overload.toFixed(1)}× the flux it can carry).`);
+    if (state.flux_overload > 1) alerts.push(`${part} saturates (${state.flux_overload.toFixed(1)}× flux capacity).`);
   };
   if (analysis?.layer_states.length === stack.layers.length) {
     analysis.layer_states.forEach((state, i) => check(`Layer ${i + 1}`, state));

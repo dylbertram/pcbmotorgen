@@ -43,7 +43,7 @@ test("assembly draws opaque visible faces and keeps its dimension below the boar
 test("assembly and dimension stay inside the drawing for tall magnets and both travel limits", async ({ page }) => {
   await gotoDesignApp(page);
   await selectDesignPanel(page, "Magnets");
-  const height = page.getByRole("spinbutton", { name: "Z Thickness (mm), magnetisation-axis thickness", exact: true });
+  const height = page.getByRole("spinbutton", { name: "Z thickness (mm), magnetization axis", exact: true });
   await height.fill("20");
   await height.press("Enter");
   await selectDesignPanel(page, "Routing");
