@@ -434,3 +434,107 @@ test("all views stay reachable when the 3D viewer chunk fails to load", async ({
     await expect(btn).toHaveAttribute("aria-pressed", "true");
   }
 });
+
+test("top-down default fit keeps the drawing clear of the view cube at 1280x800, for tall boards, and while editing segments", async ({ page }) => {
+  await page.route(/\/@tauri-apps_plugin-dialog\.js(?:\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /async function confirm\(message2, options\) \{[\s\S]*?\n\}/,
+      "async function confirm() { return window.__cadConfirmResult ?? false; }",
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.route(/\/src\/lib\/ipc\/dxf\.ts(?:\?t=\d+)?$/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /export async function editableCoilGeometry\([\s\S]*?\n\}/,
+      `export async function editableCoilGeometry() {
+        return {
+          layer_z_mm: [-1.6, 0],
+          trace_width_mm: 0.4,
+          source_layer_coils: { L0_A: "A" },
+          routing: {
+            format_version: 2,
+            segments: [
+              { start: { x: 0, y: 0 }, end: { x: 110, y: 0 }, layer: 0, net: "A", is_active: true },
+              { start: { x: 110, y: 0 }, end: { x: 110, y: 24 }, layer: 0, net: "A", is_active: true },
+              { start: { x: 110, y: 24 }, end: { x: 0, y: 24 }, layer: 0, net: "A", is_active: true },
+            ],
+            curves: [],
+            splines: [],
+            vias: [],
+          },
+        };
+      }`,
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await gotoDesignApp(page);
+  await openCoilPreview(page);
+  const workspace = coilWorkspace(page);
+  const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
+  const annotations = workspace.getByTestId("coil-annotations");
+  await expect(annotations).toBeVisible();
+
+  // Helper: scan the top-down annotations + WebGL copper canvas inside the cube's vertical overlap zone
+  // by checking the painted board/copper pixels right below the 3D button.
+  const assertBoardClearsCube = async () => {
+    const cubeBox = (await cube.boundingBox())!;
+    const canvasBox = (await annotations.boundingBox())!;
+    // Sample the 2D annotations canvas directly underneath the view cube (including the 3D button).
+    const overlapPixels = await annotations.evaluate(
+      (canvas: HTMLCanvasElement, rect: { x: number; y: number; w: number; h: number }) => {
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return -1;
+        const css = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / css.width;
+        const scaleY = canvas.height / css.height;
+        const sx = Math.max(0, Math.floor((rect.x - css.left) * scaleX));
+        const sy = Math.max(0, Math.floor((rect.y - css.top) * scaleY));
+        const sw = Math.min(canvas.width - sx, Math.ceil(rect.w * scaleX));
+        const sh = Math.min(canvas.height - sy, Math.ceil(rect.h * scaleY));
+        if (sw <= 0 || sh <= 0) return 0;
+        const { data } = ctx.getImageData(sx, sy, sw, sh);
+        let nonEmpty = 0;
+        for (let i = 3; i < data.length; i += 4) {
+          if (data[i] > 16) nonEmpty++;
+        }
+        return nonEmpty;
+      },
+      { x: cubeBox.x, y: cubeBox.y, w: cubeBox.width, h: cubeBox.height + 2 },
+    );
+    expect(overlapPixels).toBe(0);
+    expect(cubeBox.y + cubeBox.height).toBeLessThan(canvasBox.y + canvasBox.height);
+  };
+
+  // 1. Default 1280x800 with drawers closed: board & dashed outline must not touch the 3D button.
+  await assertBoardClearsCube();
+
+  // 2. Tall board: increase magnet Y width across stator to 40 mm and confirm the taller board still clears the cube.
+  await workspace.getByRole("toolbar", { name: "Design side tools", exact: true }).getByRole("button", { name: "Magnets", exact: true }).click();
+  const magnetsDialog = workspace.getByRole("dialog", { name: "Magnets", exact: true });
+  await expect(magnetsDialog).toBeVisible();
+  const yWidthInput = magnetsDialog.getByRole("spinbutton", { name: "Y width (mm), across the stator", exact: true });
+  await yWidthInput.fill("40");
+  await yWidthInput.press("Enter");
+  await workspace.getByRole("toolbar", { name: "Design side tools", exact: true }).getByRole("button", { name: "Magnets", exact: true }).click();
+  await expect(magnetsDialog).toBeHidden();
+  await page.waitForTimeout(150);
+  await assertBoardClearsCube();
+
+  // 3. While editing segments (Edit segments toolbar active): drawing still clears the view cube.
+  await page.evaluate(() => { (window as any).__cadConfirmResult = true; });
+  await workspace.getByRole("toolbar", { name: "Coil preview tools", exact: true }).getByRole("button", { name: "Edit segments", exact: true }).click();
+  await expect(workspace.getByRole("group", { name: "Segment selection tools", exact: true })).toBeVisible();
+  await page.waitForTimeout(150);
+  await assertBoardClearsCube();
+
+  // 4. While picking coil ends (terminalTool active): drawing still clears the view cube.
+  await workspace.getByRole("button", { name: "Set coil terminals", exact: true }).click();
+  const selectEndBtn = workspace.getByRole("button", { name: "Select", exact: true }).last();
+  await expect(selectEndBtn).toBeVisible();
+  await selectEndBtn.click();
+  await page.waitForTimeout(150);
+  await assertBoardClearsCube();
+});

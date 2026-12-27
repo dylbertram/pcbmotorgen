@@ -1,6 +1,6 @@
 <!-- Composes the coil workspace and expanded viewer from shared preview tools. -->
 <script lang="ts">
-  import { bottomInsetFor, topInsetFor } from "../../geometry/viewportInset";
+  import { fitClearingChrome } from "../../geometry/viewportInset";
   import IconButton from "../ui/IconButton.svelte";
   import { confirm } from "@tauri-apps/plugin-dialog";
   import { untrack } from "svelte";
@@ -103,8 +103,8 @@
   const W = PREVIEW_W;
   let viewportWidth = $state(PREVIEW_W);
   let viewportHeight = $state(PREVIEW_H);
-  // Stable height of the single-row top toolbar + floating view-preset pill + margin.
-  const TOP_CHROME_PX = 96;
+  let toolbarHeight = $state(41);
+  let viewCubeHeight = $state(114);
   const interactive = $derived(workspace || expanded);
   const H = $derived(interactive && viewportWidth > 0 ? W * viewportHeight / viewportWidth : PREVIEW_H);
   const PAD = 30;
@@ -191,29 +191,45 @@
   function worldTransformFor(zoom: number): WorldTransform {
     const drawerWidth = sideDrawerWidth(sidePanel, viewportWidth);
     const leftInset = interactive && designSettings ? 44 + (isLeftPanel(sidePanel) ? drawerWidth : 0) : 0;
-    const inset = interactive ? leftInset + 44 + (sidePanel && !isLeftPanel(sidePanel) ? drawerWidth : 0) : 0;
+    const rightDock = interactive ? 44 + (sidePanel && !isLeftPanel(sidePanel) ? drawerWidth : 0) : 0;
+    const inset = interactive ? leftInset + rightDock : 0;
+    const drawingCssWidth = Math.max(1, viewportWidth - inset);
+    const scaleToVirtual = W / Math.max(viewportWidth, 1);
     const fitWidth = W * Math.max(0.15, 1 - inset / Math.max(viewportWidth, 1));
-    const topBar = interactive ? TOP_CHROME_PX * W / Math.max(viewportWidth, 1) : 0;
+    const leftOffsetV = W * leftInset / Math.max(viewportWidth, 1);
+    const measuredToolbar = toolbarHeight > 0 ? toolbarHeight : 41;
+    const compactCube = drawingCssWidth < 340;
+    const cubeCssW = compactCube ? 72 : 88;
+    const showCube = interactive && (!sensor || drawingCssWidth >= 88);
+    const topChrome = {
+      toolbarHeight: interactive ? (measuredToolbar + 8) * scaleToVirtual : 0,
+      cubeWidth: showCube ? (cubeCssW + 28) * scaleToVirtual : 0,
+      cubeHeight: showCube ? (measuredToolbar + 8 + viewCubeHeight + 10) * scaleToVirtual : 0,
+    };
+
     if (sensor) {
       const [x0, y0, x1, y1] = sensor.geometry?.board_bounds_mm ?? [0, 0, 1, 1];
       const bounds = { minX: (x0 - 1) / 1000, minY: (y0 - 1) / 1000, maxX: (x1 + 1) / 1000, maxY: (y1 + 1) / 1000 };
-      const topInset = interactive ? topInsetFor(bounds, fitWidth, H, Math.min(PAD, fitWidth / 8, H / 8), topBar) : 0;
-      const sensorHeight = Math.max(PAD * 2 + 1, H - topInset);
-      const transform = fitWorldToView(bounds, fitWidth, sensorHeight, Math.min(PAD, fitWidth / 8, sensorHeight / 8), zoom);
-      return { ...transform, tx: transform.tx + W * leftInset / Math.max(viewportWidth, 1), ty: transform.ty + topInset };
+      const sensorPad = Math.min(PAD, fitWidth / 8, H / 8);
+      const transform = interactive
+        ? fitClearingChrome(bounds, fitWidth, H, sensorPad, zoom, { ...topChrome, bottomHeight: 0 })
+        : fitWorldToView(bounds, fitWidth, H, sensorPad, zoom);
+      return { ...transform, tx: transform.tx + leftOffsetV };
     }
     const fit = (bounds: typeof overlayFitBounds) => {
-      // The layer/position controls must never sit on a pickable endpoint.
-      // Otherwise the drawing moves up only when the card would cover it.
-      const raised = viewportWidth < 1024 || (!terminalTool.active && viewportWidth - inset < 650);
-      const card = (view.positionBarHeight + 24 + (raised ? 52 : 0)) * W / Math.max(viewportWidth, 1);
-      const topInset = interactive && !terminalTool.active ? topInsetFor(bounds, fitWidth, H, PAD, topBar) : 0;
-      const availH = Math.max(PAD * 2 + 1, H - topInset);
-      const bottomInset = terminalTool.active ? card
-        : interactive && viewportWidth >= 1024 && view.positionBarHeight > 0 ? bottomInsetFor(bounds, fitWidth, availH, PAD, card) : 0;
-      const fitHeight = Math.max(PAD * 2 + 1, availH - bottomInset);
-      const transform = fitWorldToView(bounds, fitWidth, fitHeight, PAD, zoom);
-      return { ...transform, tx: transform.tx + W * leftInset / Math.max(viewportWidth, 1), ty: transform.ty + topInset };
+      if (!interactive) {
+        return fitWorldToView(bounds, fitWidth, H, PAD, zoom);
+      }
+      // Keep pickable endpoints and the default fit clear of both the top-right cube and bottom bar.
+      const raised = viewportWidth < 1024 || (!terminalTool.active && drawingCssWidth < 650);
+      const card = (view.positionBarHeight + 20 + (raised ? 52 : 0)) * scaleToVirtual;
+      const bottomHeight = terminalTool.active || (viewportWidth >= 1024 && view.positionBarHeight > 0) ? card : 0;
+      const transform = fitClearingChrome(bounds, fitWidth, H, PAD, zoom, {
+        ...topChrome,
+        bottomHeight,
+        requireBottom: terminalTool.active,
+      });
+      return { ...transform, tx: transform.tx + leftOffsetV };
     };
     // A command focuses the selected coil, not the unrelated magnet array.
     if (terminalTool.active && terminalTool.coil) {
@@ -623,5 +639,7 @@
       {poleRegionPhases}
       bind:modalFrameRef={() => inline ? frameRef : modalFrameRef, (ref) => { if (inline) frameRef = ref; else modalFrameRef = ref; }}
       bind:modalCanvasRef={() => inline ? canvasRef : modalCanvasRef, (ref) => { if (inline) canvasRef = ref; else modalCanvasRef = ref; }}
+      bind:toolbarHeight
+      bind:viewCubeHeight
     />
 {/snippet}

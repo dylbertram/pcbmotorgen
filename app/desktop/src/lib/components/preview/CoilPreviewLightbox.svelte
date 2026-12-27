@@ -90,6 +90,8 @@
     poleRegionPhases,
     modalFrameRef = $bindable(),
     modalCanvasRef = $bindable(),
+    toolbarHeight = $bindable(41),
+    viewCubeHeight = $bindable(114),
   }: {
     /** Dialog open state, bound to the parent's `expanded` rune. */
     expanded?: boolean;
@@ -134,6 +136,9 @@
     /** Expanded frame + canvas pair, driven by the parent's draw machinery. */
     modalFrameRef?: HTMLDivElement;
     modalCanvasRef?: HTMLCanvasElement;
+    /** Measured top toolbar & view-cube heights, used by the top-down default fit. */
+    toolbarHeight?: number;
+    viewCubeHeight?: number;
   } = $props();
 
   // Keep the virtual width shared with the inline card; height follows the
@@ -170,9 +175,7 @@
 
   let backdropRef: HTMLDivElement | null = $state(null);
   let modalPanelRef: HTMLDivElement | null = $state(null);
-  let toolbarHeight = $state(0);
   let viewDockHeight = $state(0);
-  let viewCubeHeight = $state(114);
   let cameraSnapshot = $state<AxisCamera | null>(null);
   const viewCubeBridge = new ViewCubeBridge();
   let orbitCommand = $state({ id: 0, dTheta: 0, dPhi: 0 });
