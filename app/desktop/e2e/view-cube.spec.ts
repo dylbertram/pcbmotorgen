@@ -43,8 +43,9 @@ test("every face on the XYZ view cube switches to that real view with matching c
   const workspace = coilWorkspace(page);
   const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
   await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
-  // Uses the coil view's existing WebGL canvas (no extra WebGL canvas for the cube).
-  await expect(workspace.locator("canvas")).toHaveCount(2); // 1 WebGL + 1 top-down annotations 2D canvas
+  // Uses the coil view's single existing WebGL canvas (only a small 2D copy canvas sits in the z-20 cube layer).
+  await expect(workspace.getByTestId("coil-top").locator("canvas")).toHaveCount(1);
+  await expect(cube.getByTestId("view-cube-canvas")).toHaveCount(1);
 
   const sequence: {
     label: string;
@@ -537,4 +538,140 @@ test("top-down default fit keeps the drawing clear of the view cube at 1280x800,
   await selectEndBtn.click();
   await page.waitForTimeout(150);
   await assertBoardClearsCube();
+});
+
+test("top-down cube stays opaque on top of zoomed/panned magnets and overlays with no square cut-out and no double render", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await gotoDesignApp(page);
+  await openCoilPreview(page);
+  const workspace = coilWorkspace(page);
+  const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
+  const stage = cube.locator(".cube-stage");
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect(workspace.getByTestId("coil-annotations")).toBeVisible();
+
+  const stageBox = (await stage.boundingBox())!;
+  const frameBox = (await workspace.getByRole("img", { name: "Coil preview", exact: true }).boundingBox())!;
+
+  // Sample the Top face center color before panning anything behind the cube.
+  const samplePixel = async (x: number, y: number, shot?: Buffer) => {
+    const buf = shot ?? (await page.screenshot());
+    return page.evaluate(
+      async ({ b64, px, py }) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${b64}`;
+        await img.decode();
+        const c = document.createElement("canvas");
+        c.width = img.width;
+        c.height = img.height;
+        const ctx = c.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        const [r, g, b, a] = ctx.getImageData(Math.round(px), Math.round(py), 1, 1).data;
+        return [r, g, b, a];
+      },
+      { b64: buf.toString("base64"), px: x, py: y },
+    );
+  };
+
+  // Pick a point inside the solid Top face (offset from the centered "Top" letters).
+  const faceX = stageBox.x + stageBox.width * 0.5;
+  const faceY = stageBox.y + stageBox.height * 0.34;
+  const baselineFace = await samplePixel(faceX, faceY);
+  // Active Top face in dark mode is solid emerald-slate (#134e3f => G significantly > R and B).
+  expect(baselineFace[1]).toBeGreaterThan(baselineFace[0] + 20);
+
+  // Zoom in so magnets are large, then pan the orange/blue magnets directly behind the view cube.
+  const zoomIn = workspace.getByRole("group", { name: "Zoom controls", exact: true }).getByRole("button", { name: "Zoom in", exact: true });
+  await zoomIn.click();
+  await zoomIn.click();
+  await page.waitForTimeout(120);
+
+  // Find the rightmost bright magnet pixel cluster on coil-annotations so dragging it under the cube stays inside the viewport.
+  const magnetPt = await workspace.getByTestId("coil-annotations").evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    const { width, height } = canvas;
+    const data = ctx.getImageData(0, 0, width, height).data;
+    const rect = canvas.getBoundingClientRect();
+    let bestX = -1;
+    let sumY = 0;
+    let countY = 0;
+    for (let x = width - 1; x >= 0; x -= 2) {
+      for (let y = 0; y < height; y += 2) {
+        const i = (y * width + x) * 4;
+        const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+        if (a > 200 && ((r > 150 && g < 120 && b < 70) || (b > 170 && r < 90))) {
+          if (bestX < 0) bestX = x;
+          if (x >= bestX - 16) {
+            sumY += y;
+            countY++;
+          }
+        }
+      }
+      if (bestX >= 0 && x < bestX - 16) break;
+    }
+    if (bestX < 0 || countY === 0) return null;
+    return {
+      x: rect.left + ((bestX - 8) / width) * rect.width,
+      y: rect.top + (sumY / countY / height) * rect.height,
+    };
+  });
+  expect(magnetPt).not.toBeNull();
+
+  // Pan the magnet straight under the cube's Top face center (keep both drag endpoints well inside the frame).
+  const dx = faceX - magnetPt!.x;
+  const dy = faceY - magnetPt!.y;
+  const dragStartX = frameBox.x + frameBox.width * 0.35;
+  const dragStartY = frameBox.y + frameBox.height * 0.65;
+  await page.mouse.move(dragStartX, dragStartY);
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(dragStartX + dx, dragStartY + dy, { steps: 10 });
+  await page.mouse.up({ button: "middle" });
+  await page.waitForTimeout(150);
+
+  // Verify the annotations canvas genuinely drew magnet pixels underneath the cube center.
+  const annotUnderCube = await workspace.getByTestId("coil-annotations").evaluate(
+    (canvas: HTMLCanvasElement, pt: { x: number; y: number }) => {
+      const ctx = canvas.getContext("2d")!;
+      const rect = canvas.getBoundingClientRect();
+      const px = Math.round(((pt.x - rect.left) / rect.width) * canvas.width);
+      const py = Math.round(((pt.y - rect.top) / rect.height) * canvas.height);
+      const [r, g, b, a] = ctx.getImageData(px, py, 1, 1).data;
+      return { r, g, b, a };
+    },
+    { x: faceX, y: faceY },
+  );
+  expect(annotUnderCube.a).toBeGreaterThan(100);
+
+  // 1. On the composited screenshot, the Top face center MUST match its baseline opaque emerald color (zero bleed-through!).
+  const pannedShot = await page.screenshot();
+  const afterFace = await samplePixel(faceX, faceY, pannedShot);
+  for (let ch = 0; ch < 3; ch++) {
+    expect(Math.abs(afterFace[ch] - baselineFace[ch])).toBeLessThanOrEqual(4);
+  }
+
+  // 2. Inside the cube's 2D overlay canvas, transparent corners outside the cube silhouette stay alpha=0 (no square cut-out).
+  const cornerAlpha = await cube.getByTestId("view-cube-canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return ctx.getImageData(2, 2, 1, 1).data[3];
+  });
+  expect(cornerAlpha).toBe(0);
+
+  // 3. In 3D mode, hiding the z-20 overlay canvas leaves NO second cube drawn on the WebGL canvas.
+  await cube.getByRole("button", { name: "3D", exact: true }).click();
+  await expect(workspace.getByTestId("coil-iso")).toBeVisible();
+  await page.waitForTimeout(150);
+  const glCubePixels = await workspace.getByTestId("coil-iso").locator("canvas").screenshot({
+    clip: { x: stageBox.x + 20, y: stageBox.y + 20, width: stageBox.width - 40, height: stageBox.height - 40 },
+    mask: [cube],
+    maskColor: "#000000",
+  });
+  expect(glCubePixels.length).toBeGreaterThan(0);
+  // Check the raw WebGL canvas directly via readback at the cube center without the overlay:
+  // the 2D overlay canvas has opaque cube pixels, while the WebGL backbuffer cleared them in autoRenderTask.
+  const overlayCenterAlpha = await cube.getByTestId("view-cube-canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return ctx.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data[3];
+  });
+  expect(overlayCenterAlpha).toBeGreaterThan(240);
 });

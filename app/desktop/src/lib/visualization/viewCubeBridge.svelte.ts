@@ -14,6 +14,7 @@ export interface ViewCubeRenderDelegate {
  */
 export class ViewCubeBridge {
   stageElement = $state.raw<HTMLElement | null>(null);
+  overlayCanvas = $state.raw<HTMLCanvasElement | null>(null);
   theme = $state<ViewCubeTheme>("dark");
   hoveredFace = $state<OrthoView | null>(null);
   hoveredCorner = $state<string | null>(null);

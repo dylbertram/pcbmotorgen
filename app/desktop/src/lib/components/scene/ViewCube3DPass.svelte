@@ -9,7 +9,6 @@
     type ViewCubeAppearance,
     type ViewCubeHit,
     type ViewCubeInspectionState,
-    type ViewCubeViewportRect,
   } from "../../visualization/viewCubeScene";
 
   let {
@@ -44,41 +43,23 @@
     };
   }
 
-  function computeStageBox(): { left: number; top: number; width: number; height: number; canvasRect: DOMRect } | null {
+  function computeOverlayBox(): { left: number; top: number; width: number; height: number } | null {
+    const overlay = bridge.overlayCanvas;
+    if (overlay) {
+      const rect = overlay.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      }
+    }
     const stage = bridge.stageElement;
     if (!stage) return null;
     const stageRect = stage.getBoundingClientRect();
-    const canvasRect = renderer.domElement.getBoundingClientRect();
-    if (stageRect.width <= 0 || stageRect.height <= 0 || canvasRect.width <= 0 || canvasRect.height <= 0) {
-      return null;
-    }
-    const bleed = Math.max(
-      0,
-      Math.min(
-        VIEW_CUBE_BLEED_PX,
-        stageRect.left - canvasRect.left,
-        canvasRect.right - stageRect.right,
-        stageRect.top - canvasRect.top,
-        canvasRect.bottom - stageRect.bottom,
-      ),
-    );
+    if (stageRect.width <= 0 || stageRect.height <= 0) return null;
     return {
-      left: stageRect.left - bleed,
-      top: stageRect.top - bleed,
-      width: stageRect.width + bleed * 2,
-      height: stageRect.height + bleed * 2,
-      canvasRect,
-    };
-  }
-
-  function computeViewportRect(): ViewCubeViewportRect | null {
-    const box = computeStageBox();
-    if (!box) return null;
-    return {
-      x: box.left - box.canvasRect.left,
-      y: box.canvasRect.bottom - (box.top + box.height),
-      width: box.width,
-      height: box.height,
+      left: stageRect.left - VIEW_CUBE_BLEED_PX,
+      top: stageRect.top - VIEW_CUBE_BLEED_PX,
+      width: stageRect.width + VIEW_CUBE_BLEED_PX * 2,
+      height: stageRect.height + VIEW_CUBE_BLEED_PX * 2,
     };
   }
 
@@ -90,9 +71,17 @@
     }
   }
 
+  function clearOverlay(canvas: HTMLCanvasElement | null): void {
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (ctx && canvas.width > 0 && canvas.height > 0) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
   const delegate: ViewCubeRenderDelegate = {
     pickAtClient(clientX: number, clientY: number): ViewCubeHit | null {
-      const box = computeStageBox();
+      const box = computeOverlayBox();
       if (!box) return null;
       const ndcX = ((clientX - box.left) / box.width) * 2 - 1;
       const ndcY = 1 - ((clientY - box.top) / box.height) * 2;
@@ -116,12 +105,13 @@
     };
   });
 
-  // Repaint on appearance, view mode, or stage resize changes.
+  // Repaint on appearance, view mode, or stage/overlay changes.
   $effect(() => {
     const next = currentAppearance();
     void $size.width;
     void $size.height;
     void bridge.stageElement;
+    void bridge.overlayCanvas;
     controller.updateAppearance(next);
     scheduleRender();
   });
@@ -134,17 +124,46 @@
     return () => ro.disconnect();
   });
 
+  // Render the cube into a tiny transparent corner of the shared WebGL backbuffer
+  // BEFORE autoRenderTask clears and draws the coil scene, then blit it in the
+  // exact same frame to the z-20 transparent 2D canvas. This keeps the cube opaque
+  // above all Top-down annotations/overlays with zero lag, crisp DPR scaling,
+  // zero square cut-out, zero extra WebGL contexts, and no double drawing.
   useTask(
     Symbol("view-cube-3d-render"),
     () => {
       if (!shouldRender()) return;
-      const rect = computeViewportRect();
-      if (!rect) return;
+      const overlay = bridge.overlayCanvas;
+      const box = computeOverlayBox();
+      if (!overlay || !box) return;
+      const glCanvas = renderer.domElement;
+      if (glCanvas.width <= 0 || glCanvas.height <= 0) return;
+
+      const dpr = renderer.getPixelRatio();
+      const targetW = Math.max(1, Math.round(box.width * dpr));
+      const targetH = Math.max(1, Math.round(box.height * dpr));
+      const scale = Math.min(1, glCanvas.width / targetW, glCanvas.height / targetH);
+      const drawCssW = box.width * scale;
+      const drawCssH = box.height * scale;
+      const drawDevW = Math.max(1, Math.round(drawCssW * dpr));
+      const drawDevH = Math.max(1, Math.round(drawCssH * dpr));
+
       syncCamera();
       controller.updateAppearance(currentAppearance());
-      controller.render(renderer, rect);
+      controller.render(renderer, { x: 0, y: 0, width: drawCssW, height: drawCssH }, true);
+
+      if (overlay.width !== targetW || overlay.height !== targetH) {
+        overlay.width = targetW;
+        overlay.height = targetH;
+      }
+      const ctx = overlay.getContext("2d");
+      if (ctx) {
+        ctx.clearRect(0, 0, targetW, targetH);
+        const srcY = Math.max(0, glCanvas.height - drawDevH);
+        ctx.drawImage(glCanvas, 0, srcY, drawDevW, drawDevH, 0, 0, targetW, targetH);
+      }
     },
-    { autoInvalidate: false, after: autoRenderTask },
+    { autoInvalidate: false, before: autoRenderTask },
   );
 
   onDestroy(() => {
@@ -152,6 +171,7 @@
       cancelAnimationFrame(pendingRaf);
       pendingRaf = null;
     }
+    clearOverlay(bridge.overlayCanvas);
     bridge.detach(delegate);
     controller.dispose();
   });

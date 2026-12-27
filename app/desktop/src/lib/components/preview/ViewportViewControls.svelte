@@ -14,7 +14,7 @@
     type OrthoView,
   } from "../../visualization/viewCube";
   import type { ViewCubeBridge } from "../../visualization/viewCubeBridge.svelte";
-  import type { ViewCubeHit, ViewCubeInspectionState } from "../../visualization/viewCubeScene";
+  import { VIEW_CUBE_BLEED_PX, type ViewCubeHit, type ViewCubeInspectionState } from "../../visualization/viewCubeScene";
 
   type InspectableStage = HTMLDivElement & {
     __viewCubeInspect?: () => ViewCubeInspectionState | null;
@@ -52,6 +52,7 @@
   });
 
   let stageRef = $state.raw<InspectableStage | null>(null);
+  let overlayCanvasRef = $state.raw<HTMLCanvasElement | null>(null);
   let hoveredHit = $state<ViewCubeHit | null>(null);
   let hoveredChevron = $state<OrthoView | null>(null);
   let focusedFace = $state<OrthoView | null>(null);
@@ -62,18 +63,21 @@
     webglActive && focusedFace !== null && isFaceFrontFacing(focusedFace, view.viewMode, camera),
   );
 
-  // Sync stage element and inspection hooks with the shared WebGL view-cube pass.
+  // Sync stage element, z-20 overlay canvas, and inspection hooks with the shared WebGL pass.
   $effect(() => {
     const stage = stageRef;
+    const overlayCanvas = overlayCanvasRef;
     if (stage) {
       stage.__viewCubeInspect = () => viewCube?.getInspectionState() ?? null;
       stage.__viewCubePick = (clientX: number, clientY: number) => viewCube?.pickAtClient(clientX, clientY) ?? null;
     }
     if (!viewCube) return;
     viewCube.stageElement = stage;
+    viewCube.overlayCanvas = overlayCanvas;
     viewCube.requestRender();
     return () => {
       if (viewCube.stageElement === stage) viewCube.stageElement = null;
+      if (viewCube.overlayCanvas === overlayCanvas) viewCube.overlayCanvas = null;
       if (stage) {
         delete stage.__viewCubeInspect;
         delete stage.__viewCubePick;
@@ -262,6 +266,19 @@
     onpointerleave={handleStagePointerLeave}
     onpointerdown={handleStagePointerDown}
   >
+    {#if webglActive}
+      <canvas
+        bind:this={overlayCanvasRef}
+        class="cube-overlay-canvas"
+        aria-hidden="true"
+        data-testid="view-cube-canvas"
+        style:top={`-${VIEW_CUBE_BLEED_PX}px`}
+        style:left={`-${VIEW_CUBE_BLEED_PX}px`}
+        style:width={`${cubeSize + VIEW_CUBE_BLEED_PX * 2}px`}
+        style:height={`${cubeSize + VIEW_CUBE_BLEED_PX * 2}px`}
+      ></canvas>
+    {/if}
+
     <!-- Live camera-aligned axis telemetry for all three fixed board axes (never threshold-dropped). -->
     <div class="axis-telemetry" aria-hidden="true">
       {#each axes as axis (axis.name)}
@@ -380,6 +397,13 @@
     gap: 2px;
     align-content: center;
     cursor: default;
+  }
+
+  .cube-overlay-canvas {
+    position: absolute;
+    z-index: 1;
+    display: block;
+    pointer-events: none;
   }
 
   .axis-telemetry {

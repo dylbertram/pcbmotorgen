@@ -2,6 +2,7 @@ import {
   AmbientLight,
   BoxGeometry,
   CanvasTexture,
+  Color,
   CylinderGeometry,
   DirectionalLight,
   EdgesGeometry,
@@ -300,6 +301,7 @@ export class ViewCubeSceneController {
   private readonly raycaster = new Raycaster();
   private readonly savedViewport = new Vector4();
   private readonly savedScissor = new Vector4();
+  private readonly savedClearColor = new Color();
 
   private readonly sharedFaceGeo = new PlaneGeometry(2, 2);
   private readonly sharedCornerDotGeo = new BoxGeometry(0.16, 0.16, 0.16);
@@ -567,8 +569,13 @@ export class ViewCubeSceneController {
     return null;
   }
 
-  /** Render the 3D view cube into a scissor viewport on the shared WebGLRenderer. */
-  render(renderer: WebGLRenderer, rect: ViewCubeViewportRect): void {
+  /**
+   * Render the 3D view cube into a scissor viewport on the shared WebGLRenderer.
+   * When `clearTransparent` is true, the scissor box is cleared to transparent
+   * alpha=0 before rendering so it can be blitted onto a z-20 overlay canvas
+   * before `autoRenderTask` clears and draws the main coil scene.
+   */
+  render(renderer: WebGLRenderer, rect: ViewCubeViewportRect, clearTransparent = false): void {
     if (rect.width <= 0 || rect.height <= 0) return;
 
     renderer.getViewport(this.savedViewport);
@@ -576,15 +583,23 @@ export class ViewCubeSceneController {
     const savedScissorTest = renderer.getScissorTest();
     const savedToneMapping = renderer.toneMapping;
     const savedAutoClear = renderer.autoClear;
+    renderer.getClearColor(this.savedClearColor);
+    const savedClearAlpha = renderer.getClearAlpha();
 
     renderer.autoClear = false;
     renderer.toneMapping = NoToneMapping;
     renderer.setScissorTest(true);
     renderer.setViewport(rect.x, rect.y, rect.width, rect.height);
     renderer.setScissor(rect.x, rect.y, rect.width, rect.height);
-    renderer.clearDepth();
+    if (clearTransparent) {
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear(true, true, false);
+    } else {
+      renderer.clearDepth();
+    }
     renderer.render(this.scene, this.camera);
 
+    renderer.setClearColor(this.savedClearColor, savedClearAlpha);
     renderer.setScissorTest(savedScissorTest);
     renderer.setScissor(this.savedScissor);
     renderer.setViewport(this.savedViewport);
