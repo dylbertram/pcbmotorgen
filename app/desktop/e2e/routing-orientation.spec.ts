@@ -80,9 +80,7 @@ test("XYZ view cube axes are camera-aligned and inside every desktop/mobile view
       const viewer = workspace.getByTestId(`coil-${id}`);
       const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
       await expect(cube).toBeVisible();
-      await expect(cube.locator("[data-axis]")).toHaveCount(id === "iso" ? 3 : 2);
-      const hiddenAxis = id === "top" ? "Z" : id === "front" ? "Y" : id === "left" ? "X" : null;
-      if (hiddenAxis) await expect(cube.locator(`[data-axis="${hiddenAxis}"]`)).toHaveCount(0);
+      await expect(cube.locator("[data-axis]")).toHaveCount(3);
       await expect(cube.locator("svg circle")).toHaveCount(0);
       const box = (await cube.boundingBox())!, frame = (await viewer.boundingBox())!;
       const navigation = (await workspace.getByRole("group", { name: "Zoom controls", exact: true }).boundingBox())!;
@@ -90,9 +88,9 @@ test("XYZ view cube axes are camera-aligned and inside every desktop/mobile view
       expect(box.y + box.height).toBeLessThan(navigation.y);
       expect(box.x + box.width).toBeLessThanOrEqual(navigation.x + navigation.width + 5);
       const direction = async (axis: string) => JSON.parse((await cube.locator(`[data-axis="${axis}"]`).getAttribute("data-direction"))!) as number[];
-      if (id === "top") { await expect.poll(async () => (await direction("X"))[0]).toBeCloseTo(1); expect((await direction("Y"))[1]).toBeCloseTo(-1); }
-      if (id === "front") { await expect.poll(async () => (await direction("Z"))[1]).toBeCloseTo(-1); expect((await direction("X"))[0]).toBeCloseTo(1); }
-      if (id === "left") { await expect.poll(async () => (await direction("Y"))[0]).toBeCloseTo(-1); }
+      if (id === "top") { await expect.poll(async () => (await direction("X"))[0]).toBeCloseTo(1); expect((await direction("Y"))[1]).toBeCloseTo(-1); expect(Math.abs((await direction("Z"))[2])).toBeCloseTo(1); }
+      if (id === "front") { await expect.poll(async () => (await direction("Z"))[1]).toBeCloseTo(-1); expect((await direction("X"))[0]).toBeCloseTo(1); expect(Math.abs((await direction("Y"))[2])).toBeCloseTo(1); }
+      if (id === "left") { await expect.poll(async () => (await direction("Y"))[0]).toBeCloseTo(-1); expect(Math.abs((await direction("X"))[2])).toBeCloseTo(1); }
       if (id === "iso") {
         const before = await direction("X");
         await page.mouse.move(frame.x + frame.width * .55, frame.y + frame.height * .2); await page.mouse.down();

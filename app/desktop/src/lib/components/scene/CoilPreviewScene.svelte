@@ -19,9 +19,11 @@
   import type { SpatialMeasure } from "../../measure/spatialMeasure.svelte";
   import ViaPadsBatch from "./ViaPadsBatch.svelte";
   import CoilTerminalMarkers from "./CoilTerminalMarkers.svelte";
+  import ViewCube3DPass from "./ViewCube3DPass.svelte";
   import type { CopperPad } from "../../visualization/viaCopperMesh";
+  import type { ViewCubeBridge } from "../../visualization/viewCubeBridge.svelte";
 
-  let { scene, paths, vias, pads = [], viaSize = {diameter:.04,drill:.02}, terminals, traceMode, reset, fit = 0, command, windowCommand = {id:0,a:[0,0],b:[1,1]}, orbitCommand = {id:0,dTheta:0,dPhi:0}, isoPreset = {id:0,direction:[12,10,14]}, orbitFromCurrent = false, onOrbitStarted, onCamera, viewMode = "iso", topCamera = null, board = null, showPcb = false, measure = null, field = null, fieldShiftM = 0, heat = null, opacity = .8, fieldStyle = "lines-slice", sliceFraction = .5, sectionView = false, magnets = [] }: {
+  let { scene, paths, vias, pads = [], viaSize = {diameter:.04,drill:.02}, terminals, traceMode, reset, fit = 0, command, windowCommand = {id:0,a:[0,0],b:[1,1]}, orbitCommand = {id:0,dTheta:0,dPhi:0}, isoPreset = {id:0,direction:[12,10,14]}, orbitFromCurrent = false, onOrbitStarted, onCamera, viewMode = "iso", topCamera = null, board = null, showPcb = false, measure = null, field = null, fieldShiftM = 0, heat = null, opacity = .8, fieldStyle = "lines-slice", sliceFraction = .5, sectionView = false, magnets = [], viewCube = null }: {
     scene: CoilScene;
     paths: CopperPath[];
     vias: CoilScene["vias"];
@@ -52,6 +54,7 @@
     sliceFraction?: number;
     sectionView?: boolean;
     magnets?: FieldPreview["magnets"];
+    viewCube?: ViewCubeBridge | null;
   } = $props();
   const { size, invalidate, dom } = useThrelte();
   let camera = $state.raw<OrthographicCamera>();
@@ -285,3 +288,4 @@
 <!-- Annotation sizes never participate in the physical camera-fit bounds. -->
 <CoilTerminalMarkers {terminals} {scene}/>
 {#if measure}<SpatialMeasureScene {scene} {measure} />{/if}
+{#if viewCube}<ViewCube3DPass bridge={viewCube} {viewMode} />{/if}

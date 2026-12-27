@@ -47,6 +47,7 @@
   import ZoomWindowOverlay from "./ZoomWindowOverlay.svelte";
   import type { SensorScene } from "../../sensor/sensorCadPreview";
   import type { AxisCamera } from "../../visualization/viewCube";
+  import { ViewCubeBridge } from "../../visualization/viewCubeBridge.svelte";
 
   let {
     expanded = $bindable(false),
@@ -173,6 +174,7 @@
   let viewDockHeight = $state(0);
   let viewCubeHeight = $state(114);
   let cameraSnapshot = $state<AxisCamera | null>(null);
+  const viewCubeBridge = new ViewCubeBridge();
   let orbitCommand = $state({ id: 0, dTheta: 0, dPhi: 0 });
   function orbitCamera(dTheta: number, dPhi: number) {
     orbitCommand = { id: orbitCommand.id + 1, dTheta, dPhi };
@@ -186,6 +188,16 @@
   const leftDockWidth = $derived(designSettings ? 44 + (isLeftPanel(sidePanel) ? sideDrawerWidth(sidePanel, frameWidth) : 0) : 0);
   const drawingWidth = $derived(frameWidth - leftDockWidth - dockWidth - 44);
   const compactCube = $derived(drawingWidth < 340);
+
+  $effect(() => {
+    void toolbarHeight;
+    void dockWidth;
+    void leftDockWidth;
+    void frameWidth;
+    void compactCube;
+    void view.viewMode;
+    viewCubeBridge.requestRender();
+  });
 
   $effect(() => {
     if (expanded && !embedded && backdropRef) {
@@ -264,7 +276,7 @@
                 copperThicknessMm={sensor ? undefined : { outer: config.drive.outer_copper_oz * .035, inner: config.drive.inner_copper_oz * .035 }}
                 netSizesMm={sensor?.sizes}
                 viaSizeMm={sensor ? sensor.sizes.values().next().value : {diameter:config.min_via_drill_mm + 2 * config.min_via_annular_ring_mm,drill:config.min_via_drill_mm,plating:config.drive.via_plating_m * 1000}} {view} {visibleCopperKeys} {onRenderStatus}
-                onFieldSettings={setFieldSettings} onCameraSnapshot={(snapshot) => { cameraSnapshot = snapshot; }} {orbitCommand}
+                onFieldSettings={setFieldSettings} onCameraSnapshot={(snapshot) => { cameraSnapshot = snapshot; }} {orbitCommand} viewCube={viewCubeBridge}
                 topCamera={{transform:worldTransform,panX:gestures.panX,panY:gestures.panY,width:W,height:H}} isVisible={isTerminalVisible} showTerminals={view.viewMode !== "top"} {simulation} measure={view.viewMode === "top" ? null : measure3d} />
             </div>
             {/if}
@@ -313,7 +325,7 @@
         <div class="pointer-events-none absolute z-20 flex justify-end" style:top={`${toolbarHeight + 8}px`}
           style:right={`${Math.min(dockWidth + 52, Math.max(52, frameWidth - (compactCube ? 72 : 88) - 8))}px`}>
           <div bind:clientHeight={viewCubeHeight}>
-            <ViewportViewControls {view} camera={cameraSnapshot} compact={compactCube} onOrbit={orbitCamera} />
+            <ViewportViewControls {view} camera={cameraSnapshot} compact={compactCube} onOrbit={orbitCamera} viewCube={viewCubeBridge} />
           </div>
         </div>
         {/if}

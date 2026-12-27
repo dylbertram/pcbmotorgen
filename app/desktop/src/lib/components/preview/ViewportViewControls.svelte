@@ -3,57 +3,134 @@
   import type { CoilPreviewViewState } from "../../preview/coilPreviewViewState.svelte";
   import {
     DEFAULT_ISO_DIRECTION,
+    STRAIGHT_NEIGHBORS,
+    TRIAD_ORIGIN,
+    VIEW_CORNERS,
     VIEW_FACES,
-    projectViewCube,
+    computeAxisDirections,
+    isFaceFrontFacing,
     type AxisCamera,
+    type ChevronEdge,
     type OrthoView,
   } from "../../visualization/viewCube";
+  import type { ViewCubeBridge } from "../../visualization/viewCubeBridge.svelte";
+  import type { ViewCubeHit, ViewCubeInspectionState } from "../../visualization/viewCubeScene";
+
+  type InspectableStage = HTMLDivElement & {
+    __viewCubeInspect?: () => ViewCubeInspectionState | null;
+    __viewCubePick?: (clientX: number, clientY: number) => ViewCubeHit | null;
+  };
 
   let {
     view,
     camera = null,
     compact = false,
     onOrbit,
+    viewCube = null,
   }: {
     view: CoilPreviewViewState;
     camera?: AxisCamera | null;
     compact?: boolean;
     onOrbit?: (dTheta: number, dPhi: number) => void;
+    viewCube?: ViewCubeBridge | null;
     fields?: boolean;
   } = $props();
 
   const cubeSize = $derived(compact ? 72 : 88);
-  const projection = $derived(projectViewCube(view.viewMode, camera, cubeSize));
-  const faceById = $derived(new Map(projection.faces.map((face) => [face.id, face])));
-  const chevronById = $derived(new Map(projection.chevrons.map((chevron) => [chevron.id, chevron])));
+  const webglActive = $derived(Boolean(viewCube?.webglActive));
+  const axes = $derived(computeAxisDirections(view.viewMode, camera));
 
-  let hoveredFace = $state<OrthoView | null>(null);
+  // Neighboring straight-view arrows are tied strictly to the six straight views, never to an angle.
+  const neighborEdgeByFace = $derived.by(() => {
+    const map = new Map<OrthoView, ChevronEdge>();
+    if (view.viewMode === "iso") return map;
+    const neighbors = STRAIGHT_NEIGHBORS[view.viewMode];
+    for (const edge of ["top", "bottom", "left", "right"] as const) {
+      map.set(neighbors[edge], edge);
+    }
+    return map;
+  });
+
+  let stageRef = $state.raw<InspectableStage | null>(null);
+  let hoveredHit = $state<ViewCubeHit | null>(null);
+  let hoveredChevron = $state<OrthoView | null>(null);
   let focusedFace = $state<OrthoView | null>(null);
-  let hoveredCorner = $state<string | null>(null);
   let dragging = $state(false);
-  let suppressClick = false;
-  let clearSuppressTimer: ReturnType<typeof setTimeout> | null = null;
   let dragState: { pointerId: number; startX: number; startY: number; lastX: number; lastY: number; moved: boolean } | null = null;
+
+  const focusedFaceVisible = $derived(
+    webglActive && focusedFace !== null && isFaceFrontFacing(focusedFace, view.viewMode, camera),
+  );
+
+  // Sync stage element and inspection hooks with the shared WebGL view-cube pass.
+  $effect(() => {
+    const stage = stageRef;
+    if (stage) {
+      stage.__viewCubeInspect = () => viewCube?.getInspectionState() ?? null;
+      stage.__viewCubePick = (clientX: number, clientY: number) => viewCube?.pickAtClient(clientX, clientY) ?? null;
+    }
+    if (!viewCube) return;
+    viewCube.stageElement = stage;
+    viewCube.requestRender();
+    return () => {
+      if (viewCube.stageElement === stage) viewCube.stageElement = null;
+      if (stage) {
+        delete stage.__viewCubeInspect;
+        delete stage.__viewCubePick;
+      }
+    };
+  });
+
+  // Sync theme attribute ("light" | "dark") to the WebGL cube textures.
+  $effect(() => {
+    if (!viewCube || typeof document === "undefined") return;
+    const root = document.documentElement;
+    const syncTheme = () => {
+      viewCube.theme = root.dataset.theme === "light" ? "light" : "dark";
+    };
+    syncTheme();
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  });
+
+  // Sync hover and keyboard focus states to the 3D cube.
+  $effect(() => {
+    if (!viewCube) return;
+    viewCube.hoveredFace = hoveredHit?.kind === "face" ? hoveredHit.id : null;
+    viewCube.hoveredCorner = hoveredHit?.kind === "corner" ? hoveredHit.id : null;
+    viewCube.focusedFace = focusedFaceVisible ? focusedFace : null;
+  });
+
+  function clearDragListeners(): void {
+    window.removeEventListener("pointermove", handleWindowPointerMove);
+    window.removeEventListener("pointerup", handleWindowPointerUp);
+    window.removeEventListener("pointercancel", handleWindowPointerCancel);
+  }
 
   function endDrag(): void {
     if (!dragState) return;
-    const wasMoved = dragState.moved;
     dragState = null;
     dragging = false;
-    window.removeEventListener("pointermove", handlePointerMove);
-    window.removeEventListener("pointerup", handlePointerUp);
-    window.removeEventListener("pointercancel", handlePointerUp);
-    if (wasMoved) {
-      if (clearSuppressTimer) clearTimeout(clearSuppressTimer);
-      clearSuppressTimer = setTimeout(() => {
-        suppressClick = false;
-        clearSuppressTimer = null;
-      }, 0);
-    }
+    clearDragListeners();
   }
 
-  function handlePointerDown(event: PointerEvent): void {
-    if (event.button !== 0 || !onOrbit) return;
+  function handleStagePointerMove(event: PointerEvent): void {
+    if (dragging || !webglActive || !viewCube) return;
+    if ((event.target as HTMLElement | null)?.closest(".cube-chevron-btn")) {
+      hoveredHit = null;
+      return;
+    }
+    hoveredHit = viewCube.pickAtClient(event.clientX, event.clientY);
+  }
+
+  function handleStagePointerLeave(): void {
+    if (!dragging) hoveredHit = null;
+  }
+
+  function handleStagePointerDown(event: PointerEvent): void {
+    if (event.button !== 0 || !webglActive) return;
+    if ((event.target as HTMLElement | null)?.closest("button")) return;
     if (event.pointerType === "touch" && !event.isPrimary) {
       endDrag();
       return;
@@ -66,23 +143,23 @@
       lastY: event.clientY,
       moved: false,
     };
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", handlePointerUp);
-    window.addEventListener("pointercancel", handlePointerUp);
+    window.addEventListener("pointermove", handleWindowPointerMove);
+    window.addEventListener("pointerup", handleWindowPointerUp);
+    window.addEventListener("pointercancel", handleWindowPointerCancel);
   }
 
-  function handlePointerMove(event: PointerEvent): void {
+  function handleWindowPointerMove(event: PointerEvent): void {
     if (!dragState || event.pointerId !== dragState.pointerId) return;
     const dxTotal = event.clientX - dragState.startX;
     const dyTotal = event.clientY - dragState.startY;
     if (!dragState.moved) {
       if (Math.hypot(dxTotal, dyTotal) <= 4) return;
+      if (!onOrbit) return;
       dragState.moved = true;
-      suppressClick = true;
       dragging = true;
-      hoveredFace = null;
+      hoveredHit = null;
+      hoveredChevron = null;
       focusedFace = null;
-      hoveredCorner = null;
       if (view.viewMode !== "iso") view.startOrbitFromCurrent();
     }
     const dx = event.clientX - dragState.lastX;
@@ -92,25 +169,36 @@
     onOrbit?.(dx * 0.014, dy * 0.014);
   }
 
-  function handlePointerUp(event: PointerEvent): void {
+  function handleWindowPointerUp(event: PointerEvent): void {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    const wasMoved = dragState.moved;
+    endDrag();
+    if (!wasMoved && webglActive && viewCube) {
+      const hit = viewCube.pickAtClient(event.clientX, event.clientY);
+      if (hit?.kind === "face") {
+        view.chooseViewMode(hit.id);
+      } else if (hit?.kind === "corner") {
+        view.chooseIsoView(hit.direction);
+      }
+    }
+  }
+
+  function handleWindowPointerCancel(event: PointerEvent): void {
     if (!dragState || event.pointerId !== dragState.pointerId) return;
     endDrag();
   }
 
   onDestroy(() => {
     endDrag();
-    if (clearSuppressTimer) clearTimeout(clearSuppressTimer);
   });
 
   function handleFaceFocus(id: OrthoView, event: FocusEvent & { currentTarget: HTMLButtonElement }): void {
-    hoveredFace = id;
     if (event.currentTarget.matches(":focus-visible")) {
       focusedFace = id;
     }
   }
 
   function handleFaceBlur(id: OrthoView): void {
-    if (hoveredFace === id) hoveredFace = null;
     if (focusedFace === id) focusedFace = null;
   }
 
@@ -121,12 +209,10 @@
   }
 
   function chooseFace(id: OrthoView): void {
-    if (suppressClick) return;
     view.chooseViewMode(id);
   }
 
   function chooseCorner(direction: [number, number, number]): void {
-    if (suppressClick) return;
     view.chooseIsoView(direction);
   }
 
@@ -137,129 +223,99 @@
       view.chooseViewMode("iso");
     }
   }
+
+  function chevronPoints(edge: ChevronEdge): string {
+    if (edge === "top") return "2,8 6,2 10,8";
+    if (edge === "bottom") return "2,4 6,10 10,4";
+    if (edge === "left") return "8,2 2,6 8,10";
+    return "4,2 10,6 4,10";
+  }
+
+  const stageTitle = $derived(
+    hoveredHit
+      ? hoveredHit.kind === "face"
+        ? `${hoveredHit.label} view`
+        : hoveredHit.label
+      : undefined,
+  );
 </script>
 
 <div
   class="view-cube"
   class:compact
   class:dragging
+  class:fallback={!webglActive}
   role="group"
   aria-label="Viewport view"
   data-view={view.viewMode}
+  data-cube-renderer={webglActive ? "webgl" : "fallback"}
   style:--cube-size={`${cubeSize}px`}
 >
-  <div class="cube-stage" role="presentation" onpointerdown={handlePointerDown}>
-    <svg
-      viewBox={`0 0 ${cubeSize} ${cubeSize}`}
-      class="cube-svg"
-      aria-hidden="true"
-      data-view={view.viewMode}
-    >
-      {#each projection.axes.filter((axis) => !axis.inFront) as axis (axis.name)}
-        <g
+  <div
+    bind:this={stageRef}
+    class="cube-stage"
+    class:pickable={webglActive && hoveredHit !== null}
+    role="presentation"
+    title={stageTitle}
+    data-focused-face={focusedFaceVisible ? focusedFace : undefined}
+    onpointermove={handleStagePointerMove}
+    onpointerleave={handleStagePointerLeave}
+    onpointerdown={handleStagePointerDown}
+  >
+    <!-- Live camera-aligned axis telemetry for all three fixed board axes (never threshold-dropped). -->
+    <div class="axis-telemetry" aria-hidden="true">
+      {#each axes as axis (axis.name)}
+        <span
           data-axis={axis.name}
+          data-origin={JSON.stringify(TRIAD_ORIGIN)}
           data-direction={JSON.stringify([axis.x, axis.y, axis.depth])}
-          style:color={`var(--axis-${axis.name.toLowerCase()})`}
-          class="axis-group axis-back"
-        >
-          <line x1={axis.x1} y1={axis.y1} x2={axis.x2} y2={axis.y2} />
-          <text x={axis.lx} y={axis.ly} dominant-baseline="central">{axis.name}</text>
-        </g>
+        ></span>
       {/each}
+    </div>
 
-      {#each projection.faces as face (face.id)}
-        {@const active = view.viewMode === face.id}
-        {@const hovered = hoveredFace === face.id}
-        <g class="cube-face" class:active class:hovered data-shade={face.shade} data-face={face.id}>
-          <polygon points={face.points} />
-          {#if face.showText}
-            <text transform={face.textTransform} text-anchor="middle" dominant-baseline="central">
-              {face.shortLabel}
-            </text>
-          {/if}
-        </g>
-      {/each}
-
-      {#each projection.chevrons as chevron (chevron.id)}
-        <polygon
-          class="cube-chevron"
-          class:hovered={hoveredFace === chevron.id}
-          points={chevron.points}
-        />
-      {/each}
-
-      {#each projection.axes.filter((axis) => axis.inFront) as axis (axis.name)}
-        <g
-          data-axis={axis.name}
-          data-direction={JSON.stringify([axis.x, axis.y, axis.depth])}
-          style:color={`var(--axis-${axis.name.toLowerCase()})`}
-          class="axis-group"
-        >
-          <line x1={axis.x1} y1={axis.y1} x2={axis.x2} y2={axis.y2} />
-          <text x={axis.lx} y={axis.ly} dominant-baseline="central">{axis.name}</text>
-        </g>
-      {/each}
-
-      {#each projection.corners as corner (corner.id)}
-        <rect
-          class="cube-corner-dot"
-          class:hovered={hoveredCorner === corner.id}
-          x={corner.x - (hoveredCorner === corner.id ? 3.5 : 2.25)}
-          y={corner.y - (hoveredCorner === corner.id ? 3.5 : 2.25)}
-          width={hoveredCorner === corner.id ? 7 : 4.5}
-          height={hoveredCorner === corner.id ? 7 : 4.5}
-          rx="1.5"
-        />
-      {/each}
-
-      {#if focusedFace}
-        {@const focused = faceById.get(focusedFace)}
-        {#if focused}
-          <g class="cube-focus-ring" data-focused-face={focused.id}>
-            <polygon class="cube-focus-halo" points={focused.points} />
-            <polygon class="cube-focus-stroke" points={focused.points} />
-          </g>
-        {/if}
-      {/if}
-    </svg>
-
-    {#each VIEW_FACES as meta (meta.id)}
-      {@const face = faceById.get(meta.id)}
-      {@const chevron = !face ? chevronById.get(meta.id) : undefined}
+    <!-- Stable real buttons for all six orthographic views (never unmounted on view change, so Enter preserves focus). -->
+    {#each VIEW_FACES as meta, index (meta.id)}
+      {@const chevronEdge = webglActive ? neighborEdgeByFace.get(meta.id) : undefined}
+      {@const frontFacing = webglActive && isFaceFrontFacing(meta.id, view.viewMode, camera)}
       <button
         type="button"
-        class={face ? "hit-face" : chevron ? "hit-chevron" : "occluded-chip"}
+        class={webglActive ? (chevronEdge ? `cube-chevron-btn edge-${chevronEdge}` : frontFacing ? "face-a11y-btn" : "face-a11y-btn occluded") : "fallback-face-btn"}
+        class:hovered={chevronEdge !== undefined && hoveredChevron === meta.id}
         aria-label={meta.label}
         aria-pressed={view.viewMode === meta.id}
         title={`${meta.label} view`}
-        style:left={face ? `${face.box.left}px` : chevron ? `${chevron.x - 9}px` : undefined}
-        style:top={face ? `${face.box.top}px` : chevron ? `${chevron.y - 9}px` : undefined}
-        style:width={face ? `${face.box.width}px` : undefined}
-        style:height={face ? `${face.box.height}px` : undefined}
-        style:clip-path={face ? face.clipPath : undefined}
-        onmouseenter={() => { if (face || chevron) hoveredFace = meta.id; }}
-        onmouseleave={() => { if (hoveredFace === meta.id) hoveredFace = null; }}
+        style:right={webglActive && !chevronEdge ? `${index * 2}px` : undefined}
+        onmouseenter={() => { if (chevronEdge) hoveredChevron = meta.id; }}
+        onmouseleave={() => { if (hoveredChevron === meta.id) hoveredChevron = null; }}
         onfocus={(event) => handleFaceFocus(meta.id, event)}
         onblur={() => handleFaceBlur(meta.id)}
         onkeydown={(event) => handleFaceKeyDown(meta.id, event)}
         onclick={() => chooseFace(meta.id)}
-      >{!face && !chevron ? meta.shortLabel : ""}</button>
+      >
+        {#if webglActive && chevronEdge}
+          <svg viewBox="0 0 12 12" class="chevron-icon" aria-hidden="true">
+            <polygon points={chevronPoints(chevronEdge)} />
+          </svg>
+        {:else}
+          {meta.shortLabel}
+        {/if}
+      </button>
     {/each}
 
-    {#each projection.corners as corner (corner.id)}
-      <button
-        type="button"
-        tabindex="-1"
-        class="hit-corner"
-        aria-label={corner.label}
-        title={corner.label}
-        style:left={`${corner.x - 7}px`}
-        style:top={`${corner.y - 7}px`}
-        onmouseenter={() => (hoveredCorner = corner.id)}
-        onmouseleave={() => { if (hoveredCorner === corner.id) hoveredCorner = null; }}
-        onclick={() => chooseCorner(corner.direction)}
-      ></button>
-    {/each}
+    <!-- Named corner controls kept reachable alongside direct 3D raycast picking. -->
+    {#if webglActive}
+      {#each VIEW_CORNERS as corner, index (corner.id)}
+        <button
+          type="button"
+          tabindex="-1"
+          class="corner-a11y-btn"
+          aria-label={corner.label}
+          title={corner.label}
+          style:right={`${index * 2}px`}
+          onclick={() => chooseCorner(corner.direction)}
+        ></button>
+      {/each}
+    {/if}
   </div>
 
   <button
@@ -274,12 +330,7 @@
 
 <style>
   .view-cube {
-    --axis-x: #f87171;
-    --axis-y: #34d399;
-    --axis-z: #60a5fa;
     --cube-face-0: rgb(var(--slate-800) / 0.94);
-    --cube-face-1: rgb(var(--slate-900) / 0.94);
-    --cube-face-2: rgb(var(--slate-950) / 0.94);
     --cube-face-hover: rgb(var(--slate-700) / 0.96);
     --cube-face-active: rgb(16 185 129 / 0.22);
     --cube-stroke: rgb(var(--slate-600));
@@ -288,10 +339,6 @@
     --cube-text-active: #6ee7b7;
     --cube-chevron: rgb(var(--slate-400));
     --cube-chevron-hover: #34d399;
-    --cube-corner: rgb(var(--slate-500) / 0.75);
-    --cube-corner-hover: #34d399;
-    --cube-focus-halo: rgb(2 6 23 / 0.95);
-    --cube-focus-stroke: #34d399;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -303,12 +350,7 @@
   }
 
   :global(:root[data-theme="light"]) .view-cube {
-    --axis-x: #b91c1c;
-    --axis-y: #047857;
-    --axis-z: #1d4ed8;
-    --cube-face-0: rgb(255 255 255 / 0.96);
-    --cube-face-1: rgb(241 245 249 / 0.96);
-    --cube-face-2: rgb(226 232 240 / 0.96);
+    --cube-face-0: rgb(248 250 252 / 0.96);
     --cube-face-hover: rgb(226 232 240 / 0.98);
     --cube-face-active: rgb(16 185 129 / 0.16);
     --cube-stroke: rgb(148 163 184);
@@ -317,10 +359,6 @@
     --cube-text-active: #047857;
     --cube-chevron: #64748b;
     --cube-chevron-hover: #047857;
-    --cube-corner: rgb(100 116 139 / 0.7);
-    --cube-corner-hover: #047857;
-    --cube-focus-halo: rgb(255 255 255 / 0.96);
-    --cube-focus-stroke: #059669;
   }
 
   .cube-stage {
@@ -330,139 +368,166 @@
     pointer-events: auto;
     cursor: grab;
   }
+  .cube-stage.pickable {
+    cursor: pointer;
+  }
   .view-cube.dragging .cube-stage {
     cursor: grabbing;
   }
-
-  .cube-svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-    pointer-events: none;
+  .view-cube.fallback .cube-stage {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    align-content: center;
+    cursor: default;
   }
 
-  .cube-face polygon {
-    stroke: var(--cube-stroke);
-    stroke-width: 1;
-    stroke-linejoin: round;
-    transition: fill 120ms ease, stroke 120ms ease;
-  }
-  .cube-face[data-shade="0"] polygon { fill: var(--cube-face-0); }
-  .cube-face[data-shade="1"] polygon { fill: var(--cube-face-1); }
-  .cube-face[data-shade="2"] polygon { fill: var(--cube-face-2); }
-  .cube-face.hovered polygon {
-    fill: var(--cube-face-hover);
-    stroke: var(--cube-stroke-active);
-  }
-  .cube-face.active polygon {
-    fill: var(--cube-face-active);
-    stroke: var(--cube-stroke-active);
-    stroke-width: 1.5;
-  }
-
-  .cube-face text {
-    fill: var(--cube-text);
-    font: 600 10.5px var(--font-sans, sans-serif);
-    letter-spacing: 0.01em;
-    pointer-events: none;
-  }
-  .compact .cube-face text {
-    font-size: 9px;
-  }
-  .cube-face.active text {
-    fill: var(--cube-text-active);
-  }
-
-  .cube-chevron {
-    fill: var(--cube-chevron);
-    transition: fill 120ms ease;
-  }
-  .cube-chevron.hovered {
-    fill: var(--cube-chevron-hover);
-  }
-
-  .cube-corner-dot {
-    fill: var(--cube-corner);
-    transition: fill 120ms ease;
-  }
-  .cube-corner-dot.hovered {
-    fill: var(--cube-corner-hover);
-  }
-
-  .cube-focus-ring {
-    pointer-events: none;
-  }
-  .cube-focus-halo {
-    fill: none;
-    stroke: var(--cube-focus-halo);
-    stroke-width: 5;
-    stroke-linejoin: round;
-  }
-  .cube-focus-stroke {
-    fill: none;
-    stroke: var(--cube-focus-stroke);
-    stroke-width: 2.5;
-    stroke-linejoin: round;
-  }
-
-  .axis-group {
-    fill: currentColor;
-    stroke: currentColor;
-  }
-  .axis-group line {
-    stroke-width: 1.4;
-    stroke-linecap: round;
-  }
-  .axis-group text {
-    stroke: none;
-    text-anchor: middle;
-    font: 700 9.5px var(--font-sans, sans-serif);
-  }
-  .compact .axis-group text {
-    font-size: 8.5px;
-  }
-  .axis-back {
-    opacity: 0.55;
-  }
-
-  .hit-face,
-  .hit-chevron,
-  .hit-corner {
+  .axis-telemetry {
     position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .cube-chevron-btn {
+    position: absolute;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
     margin: 0;
     padding: 0;
     border: 0;
-    background: transparent;
-    cursor: pointer;
-  }
-  .hit-face {
-    z-index: 1;
-  }
-  .hit-chevron {
-    z-index: 2;
-    width: 18px;
-    height: 18px;
     border-radius: 4px;
+    background: transparent;
+    color: var(--cube-chevron);
+    cursor: pointer;
+    transition: color 120ms ease;
   }
-  .hit-corner {
-    z-index: 3;
-    width: 14px;
-    height: 14px;
-    border-radius: 9999px;
+  .cube-chevron-btn:hover,
+  .cube-chevron-btn.hovered {
+    color: var(--cube-chevron-hover);
   }
-  .hit-face:focus-visible {
-    outline: none;
-  }
-  .hit-chevron:focus-visible,
-  .hit-corner:focus-visible {
+  .cube-chevron-btn:focus-visible {
     outline: 2px solid #10b981;
     outline-offset: 1px;
+    color: var(--cube-chevron-hover);
   }
-  .view-cube.dragging .hit-face,
-  .view-cube.dragging .hit-chevron,
-  .view-cube.dragging .hit-corner {
-    cursor: grabbing;
+  .cube-chevron-btn.edge-top {
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .cube-chevron-btn.edge-bottom {
+    bottom: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .cube-chevron-btn.edge-left {
+    left: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .cube-chevron-btn.edge-right {
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .compact .cube-chevron-btn {
+    width: 14px;
+    height: 14px;
+  }
+  .compact .cube-chevron-btn.edge-top { top: 2px; }
+  .compact .cube-chevron-btn.edge-bottom { bottom: 2px; }
+  .compact .cube-chevron-btn.edge-left { left: 2px; }
+  .compact .cube-chevron-btn.edge-right { right: 2px; }
+
+  .chevron-icon {
+    display: block;
+    width: 11px;
+    height: 11px;
+    fill: currentColor;
+    pointer-events: none;
+  }
+
+  .face-a11y-btn,
+  .corner-a11y-btn {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    opacity: 0;
+    white-space: nowrap;
+    background: transparent;
+    pointer-events: auto;
+    z-index: 3;
+  }
+  .face-a11y-btn {
+    top: 0;
+  }
+  .corner-a11y-btn {
+    bottom: 0;
+  }
+  .face-a11y-btn:focus-visible {
+    outline: none;
+  }
+  .face-a11y-btn.occluded:focus-visible {
+    top: calc(var(--cube-size) + 28px);
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%);
+    width: auto;
+    height: auto;
+    padding: 2px 6px;
+    overflow: visible;
+    opacity: 1;
+    border-radius: 4px;
+    border: 1px solid var(--cube-stroke-active);
+    background: var(--cube-face-0);
+    color: var(--cube-text);
+    font: 600 10.5px/1.3 var(--font-sans, sans-serif);
+    outline: 2px solid #10b981;
+    outline-offset: 1px;
+    z-index: 10;
+  }
+
+  .fallback-face-btn {
+    pointer-events: auto;
+    padding: 3px 2px;
+    border-radius: 4px;
+    border: 1px solid var(--cube-stroke);
+    background: var(--cube-face-0);
+    color: var(--cube-text);
+    font: 600 9.5px/1.2 var(--font-sans, sans-serif);
+    text-align: center;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+  }
+  .compact .fallback-face-btn {
+    font-size: 8.5px;
+    padding: 2px 1px;
+  }
+  .fallback-face-btn:hover {
+    border-color: var(--cube-stroke-active);
+    background: var(--cube-face-hover);
+  }
+  .fallback-face-btn[aria-pressed="true"] {
+    border-color: var(--cube-stroke-active);
+    background: var(--cube-face-active);
+    color: var(--cube-text-active);
+  }
+  .fallback-face-btn:focus-visible {
+    outline: 2px solid #10b981;
+    outline-offset: 1px;
   }
 
   .cube-3d-btn {
@@ -492,43 +557,9 @@
     outline-offset: 1px;
   }
 
-  .occluded-chip {
-    pointer-events: auto;
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-  .occluded-chip:focus-visible {
-    position: absolute;
-    top: calc(var(--cube-size) + 28px);
-    left: 50%;
-    transform: translateX(-50%);
-    width: auto;
-    height: auto;
-    margin: 0;
-    padding: 2px 6px;
-    overflow: visible;
-    clip: auto;
-    border-radius: 4px;
-    border: 1px solid var(--cube-stroke-active);
-    background: var(--cube-face-0);
-    color: var(--cube-text);
-    font: 600 10.5px/1.3 var(--font-sans, sans-serif);
-    outline: 2px solid #10b981;
-    outline-offset: 1px;
-    z-index: 10;
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .cube-face polygon,
-    .cube-chevron,
-    .cube-corner-dot,
+    .cube-chevron-btn,
+    .fallback-face-btn,
     .cube-3d-btn {
       transition: none;
     }

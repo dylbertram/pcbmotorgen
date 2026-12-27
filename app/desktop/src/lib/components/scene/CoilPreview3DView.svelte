@@ -32,12 +32,14 @@
   import type { PcbStackupMm } from "../../pcb/pcbStackup";
   import type { TopCameraTransform } from "../../visualization/fitCoilCamera";
   import type { AxisCamera } from "../../visualization/viewCube";
+  import type { ViewCubeBridge } from "../../visualization/viewCubeBridge.svelte";
   import type { Snippet } from "svelte";
 
-  let { geometry: sourceGeometry, pcbThicknessMm, pcbStackup = null, copperThicknessMm = { outer: .035, inner: .035 }, viaSizeMm = {diameter:.4,drill:.2}, netSizesMm, view, isVisible = () => true, showTerminals = true, simulation = null, measure = null, topCamera = null, visibleCopperKeys = null, onRenderStatus, onFieldSettings, onCameraSnapshot, orbitCommand = { id: 0, dTheta: 0, dPhi: 0 } }: {
+  let { geometry: sourceGeometry, pcbThicknessMm, pcbStackup = null, copperThicknessMm = { outer: .035, inner: .035 }, viaSizeMm = {diameter:.4,drill:.2}, netSizesMm, view, isVisible = () => true, showTerminals = true, simulation = null, measure = null, topCamera = null, visibleCopperKeys = null, onRenderStatus, onFieldSettings, onCameraSnapshot, orbitCommand = { id: 0, dTheta: 0, dPhi: 0 }, viewCube = null }: {
     onFieldSettings?: (settings: Snippet | null) => void;
     onCameraSnapshot?: (camera: AxisCamera | null) => void;
     orbitCommand?: { id: number; dTheta: number; dPhi: number };
+    viewCube?: ViewCubeBridge | null;
     geometry: CadGeometry | null;
     pcbThicknessMm: number;
     pcbStackup?: PcbStackupMm | null;
@@ -256,7 +258,7 @@
     <svelte:boundary onerror={() => { glAvailable=false; onCameraSnapshot?.(null); onRenderStatus?.(false); }}>
       <Canvas renderMode="on-demand">
          <CoilPreviewScene {scene} {paths} {vias} {pads} viaSize={{diameter:viaSizeMm.diameter*scene.scale,drill:viaSizeMm.drill*scene.scale,plating:(viaSizeMm.plating ?? .025)*scene.scale}} {terminals} reset={view.cameraReset} fit={view.cameraFit} command={view.cameraCommand} {windowCommand} {orbitCommand} isoPreset={view.isoPreset} orbitFromCurrent={view.orbitFromCurrent} onOrbitStarted={() => { view.orbitFromCurrent = false; }} {board} {measure} {topCamera} viewMode={view.viewMode} onCamera={snapshot => {cameraSnapshot = snapshot; onCameraSnapshot?.(snapshot); if(view.viewMode !== "top") view.spatialZoom=snapshot.zoom/snapshot.fitZoom; glAvailable=true; onRenderStatus?.(true);}} showPcb={view.showPcb} traceMode={view.traceMode}
-           {field} {fieldShiftM} heat={heatValues} {opacity} {fieldStyle} {sliceFraction} {sectionView} magnets={visibleMagnets} />
+           {field} {fieldShiftM} heat={heatValues} {opacity} {fieldStyle} {sliceFraction} {sectionView} magnets={visibleMagnets} {viewCube} />
       </Canvas>
       {#snippet failed()}
         <div class="pointer-events-none absolute bottom-2 left-2 right-2 text-xs text-slate-400" role="status">

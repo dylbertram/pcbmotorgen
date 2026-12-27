@@ -1,34 +1,66 @@
 import { expect, test } from "@playwright/test";
-import { coilWorkspace, gotoDesignApp, openCoilPreview, selectDesignPanel } from "./helpers";
+import { coilWorkspace, gotoDesignApp, openCoilPreview } from "./helpers";
 import { installViewMenu, viewMenuChecked, nativeViewAction } from "./view-menu-helpers";
+
+interface CubeFaceInspection {
+  id: string;
+  label: string;
+  dot: number;
+  visible: boolean;
+  hasLabel: boolean;
+  ndcCenter: [number, number, number];
+}
+
+interface CubeAxisInspection {
+  name: "X" | "Y" | "Z";
+  originWorld: [number, number, number];
+  tipWorld: [number, number, number];
+  labelWorld: [number, number, number];
+  originNdc: [number, number, number];
+  tipNdc: [number, number, number];
+  labelNdc: [number, number, number];
+  screenDir: [number, number, number];
+  shaftVisible: boolean;
+  labelVisible: boolean;
+}
+
+interface CubeInspectionState {
+  cameraBackward: [number, number, number];
+  triadCornerVertex: [number, number, number];
+  triadOriginWorld: [number, number, number];
+  triadOriginNdc: [number, number, number];
+  faces: CubeFaceInspection[];
+  axes: CubeAxisInspection[];
+}
 
 test.beforeEach(async ({ page }) => {
   await installViewMenu(page);
 });
 
-test("every face on the XYZ view cube switches to that real view with matching camera and non-mirrored axes", async ({ page }) => {
+test("every face on the XYZ view cube switches to that real view with matching camera and fixed non-mirrored axes", async ({ page }) => {
   await gotoDesignApp(page);
   await openCoilPreview(page);
   const workspace = coilWorkspace(page);
   const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
+  // Uses the coil view's existing WebGL canvas (no extra WebGL canvas for the cube).
+  await expect(workspace.locator("canvas")).toHaveCount(2); // 1 WebGL + 1 top-down annotations 2D canvas
 
-  // Visit all 6 faces via directly clickable cube faces/chevrons:
-  // Top-down -> Front -> Bottom -> Back -> Right -> Top-down -> Left.
   const sequence: {
     label: string;
     mode: string;
     expectedAxes: Record<string, [number, number]>;
-    hiddenAxis: string;
+    depthAxis: string;
     expectedDir: [number, number, number];
     expectedUp: [number, number, number];
   }[] = [
-    { label: "Top-down", mode: "top", expectedAxes: { X: [1, 0], Y: [0, -1] }, hiddenAxis: "Z", expectedDir: [0, 1, 0], expectedUp: [0, 0, -1] },
-    { label: "Front", mode: "front", expectedAxes: { X: [1, 0], Z: [0, -1] }, hiddenAxis: "Y", expectedDir: [0, 0, 1], expectedUp: [0, 1, 0] },
-    { label: "Bottom", mode: "bottom", expectedAxes: { X: [1, 0], Y: [0, 1] }, hiddenAxis: "Z", expectedDir: [0, -1, 0], expectedUp: [0, 0, 1] },
-    { label: "Back", mode: "back", expectedAxes: { X: [-1, 0], Z: [0, -1] }, hiddenAxis: "Y", expectedDir: [0, 0, -1], expectedUp: [0, 1, 0] },
-    { label: "Right", mode: "right", expectedAxes: { Y: [1, 0], Z: [0, -1] }, hiddenAxis: "X", expectedDir: [1, 0, 0], expectedUp: [0, 1, 0] },
-    { label: "Top-down", mode: "top", expectedAxes: { X: [1, 0], Y: [0, -1] }, hiddenAxis: "Z", expectedDir: [0, 1, 0], expectedUp: [0, 0, -1] },
-    { label: "Left", mode: "left", expectedAxes: { Y: [-1, 0], Z: [0, -1] }, hiddenAxis: "X", expectedDir: [-1, 0, 0], expectedUp: [0, 1, 0] },
+    { label: "Top-down", mode: "top", expectedAxes: { X: [1, 0], Y: [0, -1] }, depthAxis: "Z", expectedDir: [0, 1, 0], expectedUp: [0, 0, -1] },
+    { label: "Front", mode: "front", expectedAxes: { X: [1, 0], Z: [0, -1] }, depthAxis: "Y", expectedDir: [0, 0, 1], expectedUp: [0, 1, 0] },
+    { label: "Bottom", mode: "bottom", expectedAxes: { X: [1, 0], Y: [0, 1] }, depthAxis: "Z", expectedDir: [0, -1, 0], expectedUp: [0, 0, 1] },
+    { label: "Back", mode: "back", expectedAxes: { X: [-1, 0], Z: [0, -1] }, depthAxis: "Y", expectedDir: [0, 0, -1], expectedUp: [0, 1, 0] },
+    { label: "Right", mode: "right", expectedAxes: { Y: [1, 0], Z: [0, -1] }, depthAxis: "X", expectedDir: [1, 0, 0], expectedUp: [0, 1, 0] },
+    { label: "Top-down", mode: "top", expectedAxes: { X: [1, 0], Y: [0, -1] }, depthAxis: "Z", expectedDir: [0, 1, 0], expectedUp: [0, 0, -1] },
+    { label: "Left", mode: "left", expectedAxes: { Y: [-1, 0], Z: [0, -1] }, depthAxis: "X", expectedDir: [-1, 0, 0], expectedUp: [0, 1, 0] },
   ];
 
   for (const step of sequence) {
@@ -53,26 +85,35 @@ test("every face on the XYZ view cube switches to that real view with matching c
       dir: step.expectedDir.map((v) => expect.closeTo(v, 2)),
       up: step.expectedUp.map((v) => expect.closeTo(v, 2)),
     });
-    await expect(cube.locator(`[data-axis="${step.hiddenAxis}"]`)).toHaveCount(0);
+    // All 3 axes stay present at the fixed board (min X, min Y, min Z) corner — never dropped by an angle threshold.
+    await expect(cube.locator("[data-axis]")).toHaveCount(3);
     for (const [axis, [ex, ey]] of Object.entries(step.expectedAxes)) {
       await expect.poll(async () => {
         const raw = await cube.locator(`[data-axis="${axis}"]`).getAttribute("data-direction");
         return raw ? JSON.parse(raw).slice(0, 2) : null;
       }).toEqual([expect.closeTo(ex, 2), expect.closeTo(ey, 2)]);
     }
+    await expect.poll(async () => {
+      const raw = await cube.locator(`[data-axis="${step.depthAxis}"]`).getAttribute("data-direction");
+      return raw ? Math.abs(JSON.parse(raw)[2]) : 0;
+    }).toBeCloseTo(1, 2);
+    // Straight views expose the 4 neighbor arrows tied strictly to the view mode.
+    await expect(cube.locator(".cube-chevron-btn")).toHaveCount(4);
   }
 });
 
-test("clicking a cube corner or 3D button enters angled 3D, and dragging the cube orbits smoothly", async ({ page }) => {
+test("raycast pointer picking matches drawn 3D faces and corners, and dragging the cube orbits smoothly", async ({ page }) => {
   await gotoDesignApp(page);
   await openCoilPreview(page);
   const workspace = coilWorkspace(page);
   const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
 
-  // From Top-down, click the Top-Front-Left corner to enter 3D from (-12, 10, 14).
+  // Enter angled 3D via the Top-Front-Left corner button.
   await cube.getByRole("button", { name: "3D view (Top-Front-Left)", exact: true }).click();
   const viewer = workspace.getByTestId("coil-iso");
   await expect(viewer).toBeVisible();
+  await expect(cube.locator(".cube-chevron-btn")).toHaveCount(0);
   await expect(cube.getByRole("button", { name: "3D", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => {
     const raw = await viewer.getAttribute("data-camera");
@@ -90,12 +131,52 @@ test("clicking a cube corner or 3D button enters angled 3D, and dragging the cub
     return cam.position[0] - cam.target[0];
   }).toBeGreaterThan(0);
 
+  // Directly raycast-click the rendered 3D Front face pixel center using real mouse coordinates.
+  const stage = cube.locator(".cube-stage");
+  const frontPoint = await stage.evaluate((el: HTMLElement & { __viewCubeInspect?: () => CubeInspectionState | null }) => {
+    const state = el.__viewCubeInspect?.();
+    if (!state) return null;
+    const front = state.faces.find((f) => f.id === "front");
+    if (!front) return null;
+    const r = el.getBoundingClientRect();
+    const bleed = 7;
+    const left = r.left - bleed;
+    const top = r.top - bleed;
+    const w = r.width + bleed * 2;
+    const h = r.height + bleed * 2;
+    return {
+      x: left + ((front.ndcCenter[0] + 1) / 2) * w,
+      y: top + ((1 - front.ndcCenter[1]) / 2) * h,
+    };
+  });
+  expect(frontPoint).not.toBeNull();
+  await page.mouse.click(frontPoint!.x, frontPoint!.y);
+  await expect(workspace.getByTestId("coil-front")).toBeVisible();
+
+  // From Front straight view, raycast-click the Top-Front-Right corner on the 3D cube to return to angled 3D.
+  const frontBox = (await stage.boundingBox())!;
+  const cornerHitPoint = await stage.evaluate((el: HTMLElement & { __viewCubePick?: (x: number, y: number) => { kind: string; id: string } | null }) => {
+    const r = el.getBoundingClientRect();
+    // Scan along the top-right quadrant for the rendered top-front-right corner pick sphere.
+    for (let dy = 0.15; dy <= 0.45; dy += 0.03) {
+      for (let dx = 0.55; dx <= 0.85; dx += 0.03) {
+        const x = r.left + r.width * dx;
+        const y = r.top + r.height * dy;
+        const hit = el.__viewCubePick?.(x, y);
+        if (hit?.kind === "corner" && hit.id === "top-front-right") return { x, y };
+      }
+    }
+    return null;
+  });
+  expect(cornerHitPoint).not.toBeNull();
+  await page.mouse.click(cornerHitPoint!.x, cornerHitPoint!.y);
+  await expect(workspace.getByTestId("coil-iso")).toBeVisible();
+
   // Dragging directly on the cube orbits the 3D camera without triggering a face click on release.
   const before = await viewer.getAttribute("data-camera");
-  const box = (await cube.boundingBox())!;
-  await page.mouse.move(box.x + box.width * 0.5, box.y + box.width * 0.45);
+  await page.mouse.move(frontBox.x + frontBox.width * 0.5, frontBox.y + frontBox.height * 0.5);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.5 + 36, box.y + box.width * 0.45 + 18, { steps: 6 });
+  await page.mouse.move(frontBox.x + frontBox.width * 0.5 + 36, frontBox.y + frontBox.height * 0.5 + 18, { steps: 6 });
   await page.mouse.up();
   await expect(workspace.getByTestId("coil-iso")).toBeVisible();
   await expect.poll(() => viewer.getAttribute("data-camera")).not.toBe(before);
@@ -103,12 +184,105 @@ test("clicking a cube corner or 3D button enters angled 3D, and dragging the cub
   // Dragging the cube while in an orthographic face (Front) transitions into 3D orbit.
   await cube.getByRole("button", { name: "Front", exact: true }).click();
   await expect(workspace.getByTestId("coil-front")).toBeVisible();
-  const frontBox = (await cube.boundingBox())!;
-  await page.mouse.move(frontBox.x + frontBox.width * 0.5, frontBox.y + frontBox.width * 0.5);
+  await page.mouse.move(frontBox.x + frontBox.width * 0.5, frontBox.y + frontBox.height * 0.5);
   await page.mouse.down();
-  await page.mouse.move(frontBox.x + frontBox.width * 0.5 + 28, frontBox.y + frontBox.width * 0.5 + 14, { steps: 5 });
+  await page.mouse.move(frontBox.x + frontBox.width * 0.5 + 28, frontBox.y + frontBox.height * 0.5 + 14, { steps: 5 });
   await page.mouse.up();
   await expect(workspace.getByTestId("coil-iso")).toBeVisible();
+});
+
+test("full 360° orbit sweep at multiple elevations keeps every front-facing face with its label and keeps the axis origin fixed", async ({ page }) => {
+  await gotoDesignApp(page);
+  await openCoilPreview(page);
+  const workspace = coilWorkspace(page);
+  const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
+
+  await cube.getByRole("button", { name: "3D", exact: true }).click();
+  const viewer = workspace.getByTestId("coil-iso");
+  await expect(viewer).toHaveAttribute("data-camera", /position/);
+
+  const stage = cube.locator(".cube-stage");
+  const stageBox = (await stage.boundingBox())!;
+  const cx = stageBox.x + stageBox.width * 0.5;
+  const cy = stageBox.y + stageBox.height * 0.5;
+
+  let baselineOriginWorld: [number, number, number] | null = null;
+  const seenGrazingFaces = new Set<string>();
+  const azimuthSteps = 18; // 20° per step -> full 360° turn
+
+  // Sweep three distinct elevations: initial (~30°), high (~58°), and below horizon (~-18°).
+  const elevationShifts = [0, 35, -105];
+  for (const dy of elevationShifts) {
+    if (dy !== 0) {
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      await page.mouse.move(cx, cy + dy, { steps: 6 });
+      await page.mouse.up();
+    }
+
+    let firstAzimuth = 0;
+    let totalSweep = 0;
+    let prevAzimuth: number | null = null;
+
+    for (let step = 0; step < azimuthSteps; step++) {
+      // Orbit ~22° horizontally via the view cube (dx=27 -> 27*0.014 = 0.378 rad ≈ 21.7°).
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      await page.mouse.move(cx + 27, cy, { steps: 4 });
+      await page.mouse.up();
+
+      // No chevrons or extra controls may appear mid-orbit.
+      await expect(cube.locator(".cube-chevron-btn")).toHaveCount(0);
+
+      const state = await stage.evaluate(
+        (el: HTMLElement & { __viewCubeInspect?: () => CubeInspectionState | null }) => el.__viewCubeInspect?.() ?? null,
+      );
+      expect(state).not.toBeNull();
+
+      // Track azimuth progress to prove a full 360° revolution was covered.
+      const az = Math.atan2(state!.cameraBackward[0], state!.cameraBackward[2]);
+      if (prevAzimuth === null) {
+        firstAzimuth = az;
+      } else {
+        let delta = az - prevAzimuth;
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        totalSweep += Math.abs(delta);
+      }
+      prevAzimuth = az;
+
+      // 1. Every face with outward normal pointing toward the camera (dot > 0) stays drawn with its label.
+      for (const face of state!.faces) {
+        if (face.dot > 1e-4) {
+          expect(face.visible).toBe(true);
+          expect(face.hasLabel).toBe(true);
+          if (face.dot < 0.25) seenGrazingFaces.add(face.id);
+        }
+      }
+
+      // 2. Axis origin stays the exact same board (min X, min Y, min Z) cube corner (-1, -1, +1).
+      expect(state!.triadCornerVertex).toEqual([-1, -1, 1]);
+      if (baselineOriginWorld === null) {
+        baselineOriginWorld = state!.triadOriginWorld;
+      } else {
+        expect(state!.triadOriginWorld).toEqual(baselineOriginWorld);
+      }
+      expect(state!.axes).toHaveLength(3);
+      for (const axis of state!.axes) {
+        expect(axis.originWorld).toEqual(baselineOriginWorld);
+        expect(axis.shaftVisible).toBe(true);
+        expect(axis.labelVisible).toBe(true);
+      }
+    }
+
+    // Confirm we actually orbited at least a full 360° revolution (2π rad) at this elevation.
+    expect(Number.isFinite(firstAzimuth)).toBe(true);
+    expect(totalSweep).toBeGreaterThanOrEqual(Math.PI * 1.9);
+  }
+
+  // Confirm the sweep exercised grazing angles (< 0.25) where the old SVG cube dropped faces/labels.
+  expect(seenGrazingFaces.size).toBeGreaterThanOrEqual(4);
 });
 
 test("keyboard navigation reaches all 7 views with real buttons, focus and aria-pressed, and syncs native View menu", async ({ page }) => {
@@ -116,6 +290,7 @@ test("keyboard navigation reaches all 7 views with real buttons, focus and aria-
   await openCoilPreview(page);
   const workspace = coilWorkspace(page);
   const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
 
   const views: [string, string, string][] = [
     ["Top-down", "top", "view:top"],
@@ -127,9 +302,6 @@ test("keyboard navigation reaches all 7 views with real buttons, focus and aria-
     ["3D", "iso", "view:3d"],
   ];
 
-  // Focus & activate every view via keyboard (including chevrons & occluded opposite faces):
-  // focus must remain on the activated button (never drop to BODY), and face buttons must show
-  // the unclipped SVG focus ring.
   for (const [label, mode, menuId] of views) {
     const btn = cube.getByRole("button", { name: label, exact: true });
     await btn.focus();
@@ -144,24 +316,24 @@ test("keyboard navigation reaches all 7 views with real buttons, focus and aria-
     }
   }
 
-  // Tabbing onto a 3D angled face renders the unclipped SVG focus ring above adjacent faces.
+  // Tabbing onto a 3D angled face highlights that 3D face with the focus frame.
   await cube.getByRole("button", { name: "3D", exact: true }).focus();
   await page.keyboard.press("Shift+Tab");
   await expect(cube.getByRole("button", { name: "Right", exact: true })).toBeFocused();
   await expect(cube.locator('[data-focused-face="right"]')).toHaveCount(1);
 
-  // From Top-down, Tab through a chevron (Front) and occluded opposite face (Bottom), press Enter,
-  // and verify focus remains on the activated button with the SVG focus ring visible.
+  // From Top-down, Tab through Bottom (occluded in Top-down) and Front (chevron in Bottom), press Enter,
+  // and verify focus remains on the activated button (never drops to BODY).
   await cube.getByRole("button", { name: "Top-down", exact: true }).click();
   await cube.getByRole("button", { name: "Top-down", exact: true }).focus();
-  await page.keyboard.press("Tab"); // Bottom (occluded in Top-down)
+  await page.keyboard.press("Tab");
   const bottomBtn = cube.getByRole("button", { name: "Bottom", exact: true });
   await expect(bottomBtn).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(bottomBtn).toBeFocused();
   await expect(bottomBtn).toHaveAttribute("aria-pressed", "true");
   await expect(cube.locator('[data-focused-face="bottom"]')).toHaveCount(1);
-  await page.keyboard.press("Tab"); // Front (chevron in Bottom)
+  await page.keyboard.press("Tab");
   const frontBtn = cube.getByRole("button", { name: "Front", exact: true });
   await expect(frontBtn).toBeFocused();
   await page.keyboard.press("Enter");
@@ -183,13 +355,11 @@ test("simulation auto-3D respects a prior view-cube click, and Top-down tools st
   const workspace = coilWorkspace(page);
   const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
 
-  // Clicking Front on the cube records an explicit user view pick, so opening Force stays on Front.
   await cube.getByRole("button", { name: "Front", exact: true }).click();
   await expect(workspace.getByTestId("coil-front")).toBeVisible();
   await page.getByRole("tab", { name: "Force", exact: true }).click();
   await expect(workspace.getByTestId("coil-front")).toBeVisible();
 
-  // Return to Top-down via the cube and verify measure ruler, zoom window, and pole-pitch ruler stay functional.
   await cube.getByRole("button", { name: "Top-down", exact: true }).click();
   await expect(workspace.getByTestId("coil-top")).toBeVisible();
   await expect(workspace.getByTestId("coil-annotations")).toBeVisible();
@@ -207,8 +377,8 @@ test("simulation auto-3D respects a prior view-cube click, and Top-down tools st
   await expect(zoomWinBtn).toHaveAttribute("aria-pressed", "false");
 });
 
-test("view cube stays interactive in 2D WebGL fallback and clears drawers in split view and light/dark themes", async ({ page }) => {
-  // 1. Verify 2D fallback when WebGL is unavailable.
+test("view cube stays reachable in WebGL fallback and 3D chunk failure, and clears drawers in split view", async ({ page }) => {
+  // 1. Verify all 7 views stay reachable when WebGL is unavailable.
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
@@ -220,7 +390,13 @@ test("view cube stays interactive in 2D WebGL fallback and clears drawers in spl
   const workspace = coilWorkspace(page);
   const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
   await expect(cube).toBeVisible();
-  await cube.getByRole("button", { name: "3D", exact: true }).click();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "fallback");
+  for (const label of ["Top-down", "Bottom", "Front", "Back", "Left", "Right", "3D"]) {
+    const btn = cube.getByRole("button", { name: label, exact: true });
+    await expect(btn).toBeVisible();
+    await btn.click();
+    await expect(btn).toHaveAttribute("aria-pressed", "true");
+  }
   await expect(workspace.getByTestId("coil-iso")).toHaveAttribute("data-renderer", "canvas2d-fallback");
   await cube.getByRole("button", { name: "Top-down", exact: true }).click();
   await expect(workspace.getByTestId("coil-top")).toBeVisible();
@@ -243,4 +419,18 @@ test("view cube stays interactive in 2D WebGL fallback and clears drawers in spl
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(leftWorkspace.getByRole("group", { name: "Viewport view", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("all views stay reachable when the 3D viewer chunk fails to load", async ({ page }) => {
+  await page.route(/\/CoilPreview3DView\.svelte(?:\?.*)?$/, (route) => route.abort());
+  await gotoDesignApp(page);
+  const workspace = coilWorkspace(page);
+  const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
+  await expect(cube).toHaveAttribute("data-cube-renderer", "fallback");
+  for (const label of ["Front", "Back", "Left", "Right", "Bottom", "3D", "Top-down"]) {
+    const btn = cube.getByRole("button", { name: label, exact: true });
+    await expect(btn).toBeVisible();
+    await btn.click();
+    await expect(btn).toHaveAttribute("aria-pressed", "true");
+  }
 });

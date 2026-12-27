@@ -7,12 +7,14 @@
   import type { TopCameraTransform } from "../../visualization/fitCoilCamera";
   import type { NetSize } from "../../visualization/coilScene";
   import type { AxisCamera } from "../../visualization/viewCube";
+  import type { ViewCubeBridge } from "../../visualization/viewCubeBridge.svelte";
   import type { Snippet } from "svelte";
 
-  let { geometry, pcbThicknessMm, pcbStackup = null, copperThicknessMm = { outer: .035, inner: .035 }, viaSizeMm = {diameter:.4,drill:.2}, netSizesMm, view, isVisible = () => true, showTerminals = true, simulation = null, measure = null, topCamera = null, visibleCopperKeys = null, onRenderStatus, onFieldSettings, onCameraSnapshot, orbitCommand = { id: 0, dTheta: 0, dPhi: 0 } }: {
+  let { geometry, pcbThicknessMm, pcbStackup = null, copperThicknessMm = { outer: .035, inner: .035 }, viaSizeMm = {diameter:.4,drill:.2}, netSizesMm, view, isVisible = () => true, showTerminals = true, simulation = null, measure = null, topCamera = null, visibleCopperKeys = null, onRenderStatus, onFieldSettings, onCameraSnapshot, orbitCommand = { id: 0, dTheta: 0, dPhi: 0 }, viewCube = null }: {
     onFieldSettings?: (settings: Snippet | null) => void;
     onCameraSnapshot?: (camera: AxisCamera | null) => void;
     orbitCommand?: { id: number; dTheta: number; dPhi: number };
+    viewCube?: ViewCubeBridge | null;
     geometry: CadGeometry | null;
     pcbThicknessMm: number;
     pcbStackup?: PcbStackupMm | null;
@@ -40,7 +42,7 @@
 {#await viewer}
   <div class="flex h-full items-center justify-center text-sm text-slate-400" role="status">Loading viewer…</div>
 {:then { default: Viewer }}
-  <Viewer {geometry} {pcbThicknessMm} {pcbStackup} {copperThicknessMm} {viaSizeMm} {netSizesMm} {view} {topCamera} {visibleCopperKeys} {onRenderStatus} {onFieldSettings} {onCameraSnapshot} {orbitCommand} {isVisible} {showTerminals} {simulation} {measure} />
+  <Viewer {geometry} {pcbThicknessMm} {pcbStackup} {copperThicknessMm} {viaSizeMm} {netSizesMm} {view} {topCamera} {visibleCopperKeys} {onRenderStatus} {onFieldSettings} {onCameraSnapshot} {orbitCommand} {viewCube} {isVisible} {showTerminals} {simulation} {measure} />
 {:catch}
   <div class="pointer-events-none absolute bottom-2 left-2 right-2 text-xs text-slate-400" role="status">3D viewer failed to load. Top-down uses the 2D fallback.</div>
 {/await}
