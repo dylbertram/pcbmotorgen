@@ -105,6 +105,7 @@
   let viewportHeight = $state(PREVIEW_H);
   let toolbarHeight = $state(41);
   let viewCubeHeight = $state(114);
+  let viewCubeWidth = $state(88);
   const interactive = $derived(workspace || expanded);
   const H = $derived(interactive && viewportWidth > 0 ? W * viewportHeight / viewportWidth : PREVIEW_H);
   const PAD = 30;
@@ -198,8 +199,7 @@
     const fitWidth = W * Math.max(0.15, 1 - inset / Math.max(viewportWidth, 1));
     const leftOffsetV = W * leftInset / Math.max(viewportWidth, 1);
     const measuredToolbar = toolbarHeight > 0 ? toolbarHeight : 41;
-    const compactCube = drawingCssWidth < 340;
-    const cubeCssW = compactCube ? 72 : 88;
+    const cubeCssW = viewCubeWidth > 0 ? viewCubeWidth : (drawingCssWidth < 340 ? 72 : 88);
     const showCube = interactive && (!sensor || drawingCssWidth >= 88);
     const topChrome = {
       toolbarHeight: interactive ? (measuredToolbar + 8) * scaleToVirtual : 0,
@@ -211,8 +211,16 @@
       const [x0, y0, x1, y1] = sensor.geometry?.board_bounds_mm ?? [0, 0, 1, 1];
       const bounds = { minX: (x0 - 1) / 1000, minY: (y0 - 1) / 1000, maxX: (x1 + 1) / 1000, maxY: (y1 + 1) / 1000 };
       const sensorPad = Math.min(PAD, fitWidth / 8, H / 8);
+      const sensorBarVisible = drawingCssWidth >= 255 && view.positionBarHeight > 0;
+      const sensorRaised = viewportWidth < 1024 || drawingCssWidth < 650;
+      const sensorBottomCss = sensorBarVisible
+        ? view.positionBarHeight + 20 + (sensorRaised ? 52 : 0)
+        : drawingCssWidth >= 215 ? 52 : 0;
       const transform = interactive
-        ? fitClearingChrome(bounds, fitWidth, H, sensorPad, zoom, { ...topChrome, bottomHeight: 0 })
+        ? fitClearingChrome(bounds, fitWidth, H, sensorPad, zoom, {
+            ...topChrome,
+            bottomHeight: sensorBottomCss * scaleToVirtual,
+          })
         : fitWorldToView(bounds, fitWidth, H, sensorPad, zoom);
       return { ...transform, tx: transform.tx + leftOffsetV };
     }
@@ -641,5 +649,6 @@
       bind:modalCanvasRef={() => inline ? canvasRef : modalCanvasRef, (ref) => { if (inline) canvasRef = ref; else modalCanvasRef = ref; }}
       bind:toolbarHeight
       bind:viewCubeHeight
+      bind:viewCubeWidth
     />
 {/snippet}

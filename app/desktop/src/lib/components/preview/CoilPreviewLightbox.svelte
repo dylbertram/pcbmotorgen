@@ -92,6 +92,7 @@
     modalCanvasRef = $bindable(),
     toolbarHeight = $bindable(41),
     viewCubeHeight = $bindable(114),
+    viewCubeWidth = $bindable(88),
   }: {
     /** Dialog open state, bound to the parent's `expanded` rune. */
     expanded?: boolean;
@@ -136,9 +137,10 @@
     /** Expanded frame + canvas pair, driven by the parent's draw machinery. */
     modalFrameRef?: HTMLDivElement;
     modalCanvasRef?: HTMLCanvasElement;
-    /** Measured top toolbar & view-cube heights, used by the top-down default fit. */
+    /** Measured top toolbar & view-cube dimensions, used by the top-down default fit. */
     toolbarHeight?: number;
     viewCubeHeight?: number;
+    viewCubeWidth?: number;
   } = $props();
 
   // Keep the virtual width shared with the inline card; height follows the
@@ -187,17 +189,22 @@
   const positionBarVisible = $derived(wideViewport.current || !sidePanel || terminalPanelOpen);
   const canShowWaveform = $derived(!sensor && positionBarVisible && view.positionBarMode === "position");
   let frameWidth = $state(PREVIEW_W);
+  let frameHeight = $state(PREVIEW_H);
   const dockWidth = $derived(sidePanel && !isLeftPanel(sidePanel) ? sideDrawerWidth(sidePanel, frameWidth) : 0);
   const leftDockWidth = $derived(designSettings ? 44 + (isLeftPanel(sidePanel) ? sideDrawerWidth(sidePanel, frameWidth) : 0) : 0);
   const drawingWidth = $derived(frameWidth - leftDockWidth - dockWidth - 44);
-  const compactCube = $derived(drawingWidth < 340);
+  const drawingHeight = $derived(Math.max(0, frameHeight - toolbarHeight));
+  const shortCubeRow = $derived(drawingHeight > 0 && drawingHeight < 156);
+  const compactCube = $derived(drawingWidth < 340 || (drawingHeight > 0 && drawingHeight < 200));
 
   $effect(() => {
     void toolbarHeight;
     void dockWidth;
     void leftDockWidth;
     void frameWidth;
+    void frameHeight;
     void compactCube;
+    void shortCubeRow;
     void view.viewMode;
     viewCubeBridge.requestRender();
   });
@@ -266,7 +273,7 @@
              mirroring the inline pair). All gestures delegate to the same
              utility instance. -->
         <div class="absolute inset-0">
-          <PreviewFrame bind:frame={modalFrameRef} bind:width={frameWidth} {gestures} {measure} navigationEnabled={view.viewMode === "top"} interactive={view.viewMode === "top" && (terminalTool?.active ?? false)}
+          <PreviewFrame bind:frame={modalFrameRef} bind:width={frameWidth} bind:height={frameHeight} {gestures} {measure} navigationEnabled={view.viewMode === "top"} interactive={view.viewMode === "top" && (terminalTool?.active ?? false)}
             label={embedded ? "Coil preview" : "Coil preview (expanded)"}>
             <!-- Controls reserve overlay space, never a full-width drawing gap. -->
             {#if !sensorError || sensor?.geometry}
@@ -325,10 +332,10 @@
 
         <!-- Interactive XYZ view cube floats at top-right inside the drawing, clear of side rails and open drawers. -->
         {#if !sensor || drawingWidth >= 88}
-        <div class="pointer-events-none absolute z-20 flex justify-end" style:top={`${toolbarHeight + 8}px`}
-          style:right={`${Math.min(dockWidth + 52, Math.max(52, frameWidth - (compactCube ? 72 : 88) - 8))}px`}>
-          <div bind:clientHeight={viewCubeHeight}>
-            <ViewportViewControls {view} camera={cameraSnapshot} compact={compactCube} onOrbit={orbitCamera} viewCube={viewCubeBridge} />
+        <div class="pointer-events-none absolute z-20 flex justify-end" style:top={`${toolbarHeight + (shortCubeRow ? 4 : 8)}px`}
+          style:right={`${Math.min(dockWidth + 52, Math.max(52, frameWidth - (shortCubeRow ? 58 : compactCube ? 72 : 88) - 8))}px`}>
+          <div bind:clientWidth={viewCubeWidth} bind:clientHeight={viewCubeHeight}>
+            <ViewportViewControls {view} camera={cameraSnapshot} compact={compactCube} layout={shortCubeRow ? "row" : "column"} onOrbit={orbitCamera} viewCube={viewCubeBridge} />
           </div>
         </div>
         {/if}

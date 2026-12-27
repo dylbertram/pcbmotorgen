@@ -25,18 +25,20 @@
     view,
     camera = null,
     compact = false,
+    layout = "column",
     onOrbit,
     viewCube = null,
   }: {
     view: CoilPreviewViewState;
     camera?: AxisCamera | null;
     compact?: boolean;
+    layout?: "column" | "row";
     onOrbit?: (dTheta: number, dPhi: number) => void;
     viewCube?: ViewCubeBridge | null;
     fields?: boolean;
   } = $props();
 
-  const cubeSize = $derived(compact ? 72 : 88);
+  const cubeSize = $derived(layout === "row" ? 58 : compact ? 72 : 88);
   const webglActive = $derived(Boolean(viewCube?.webglActive));
   const axes = $derived(computeAxisDirections(view.viewMode, camera));
 
@@ -246,7 +248,8 @@
 
 <div
   class="view-cube"
-  class:compact
+  class:compact={compact || layout === "row"}
+  class:row-layout={layout === "row"}
   class:dragging
   class:fallback={!webglActive}
   role="group"
@@ -364,6 +367,12 @@
     pointer-events: none;
     user-select: none;
     touch-action: none;
+  }
+  .view-cube.row-layout {
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 4px;
+    width: auto;
   }
 
   :global(:root[data-theme="light"]) .view-cube {
@@ -519,6 +528,9 @@
     outline: 2px solid #10b981;
     outline-offset: 1px;
     z-index: 10;
+  }
+  .row-layout .face-a11y-btn.occluded:focus-visible {
+    top: calc(var(--cube-size) + 4px);
   }
 
   .fallback-face-btn {

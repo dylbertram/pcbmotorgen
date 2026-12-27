@@ -743,3 +743,87 @@ test("repeatedly opening and closing coil tabs keeps active WebGL contexts flat 
   expect(splitStats.activeCount).toBe(2);
   expect(glWarnings).toEqual([]);
 });
+
+test("low windows (900x600 and 760x540) keep view cube and zoom controls separate and usable, and sensor fit clears bottom layers bar", async ({ page }) => {
+  await page.route(/\/src\/lib\/ipc\/sensor\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `export async function generateSensorGeometry() {
+        return {
+          board_bounds_mm: [0, 0, 80, 35],
+          terminal_markers: [{ name: "TX1", net: "TX1", position: { x: 4, y: 4 } }, { name: "RX1", net: "RX1", position: { x: 76, y: 31 } }],
+          nets: [
+            { name: "TX1", trace_width_mm: 0.25, via_size_mm: 0.6, via_drill_mm: 0.3, segments: [{ start: { x: 4, y: 4 }, end: { x: 76, y: 31 }, layer: 0, net: "TX1", is_active: true }], curves: [], splines: [], vias: [] },
+            { name: "RX1", trace_width_mm: 0.25, via_size_mm: 0.6, via_drill_mm: 0.3, segments: [{ start: { x: 4, y: 31 }, end: { x: 76, y: 4 }, layer: 1, net: "RX1", is_active: true }], curves: [], splines: [], vias: [] },
+          ],
+        };
+      }
+      export async function exportSensorDxf() {}
+      export async function writeSensorToBoard() {}`,
+    }),
+  );
+  await gotoDesignApp(page);
+  await openCoilPreview(page);
+  const workspace = coilWorkspace(page);
+  const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
+  const zoom = workspace.getByRole("group", { name: "Zoom controls", exact: true });
+
+  for (const vp of [
+    { width: 900, height: 600 },
+    { width: 760, height: 540 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(120);
+    const cubeBox = (await cube.boundingBox())!;
+    const zoomBox = (await zoom.boundingBox())!;
+    // Cube (including 3D button) must sit cleanly above the zoom controls with zero overlap.
+    expect(cubeBox.y + cubeBox.height).toBeLessThanOrEqual(zoomBox.y - 2);
+    // Both controls remain directly clickable.
+    await cube.getByRole("button", { name: "3D", exact: true }).click();
+    await expect(workspace.getByTestId("coil-iso")).toBeVisible();
+    await zoom.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await cube.getByRole("button", { name: "Top-down", exact: true }).click();
+    await expect(workspace.getByTestId("coil-top")).toBeVisible();
+  }
+
+  // Sensor coil at 900x600: default fit clears both the top-right cube and the bottom Layers slider.
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.getByRole("button", { name: "New coil file", exact: true }).first().click();
+  await page.getByRole("dialog", { name: "New coil file", exact: true }).getByRole("button", { name: /^Sensor coil/ }).click();
+  await openCoilPreview(page);
+  const sensorWs = coilWorkspace(page);
+  const overlay = sensorWs.getByTestId("sensor-overlay");
+  await expect(overlay).toBeVisible();
+  const layersSlider = sensorWs.getByRole("slider", { name: "Preview layer", exact: true });
+  await expect(layersSlider).toBeVisible();
+  const layersBarBox = (await layersSlider.locator("xpath=ancestor::div[contains(@class,'position-bar')]").boundingBox())!;
+  const sensorCubeBox = (await sensorWs.getByRole("group", { name: "Viewport view", exact: true }).boundingBox())!;
+  const boardScreenBox = await overlay.evaluate((svg: SVGSVGElement) => {
+    const g = svg.querySelector("g")!;
+    const ctm = g.getScreenCTM()!;
+    const corners = [
+      [0, 0],
+      [80, 0],
+      [80, 35],
+      [0, 35],
+    ].map(([x, y]) => {
+      const p = svg.createSVGPoint();
+      p.x = x;
+      p.y = y;
+      return p.matrixTransform(ctm);
+    });
+    const xs = corners.map((p) => p.x);
+    const ys = corners.map((p) => p.y);
+    return {
+      left: Math.min(...xs),
+      right: Math.max(...xs),
+      top: Math.min(...ys),
+      bottom: Math.max(...ys),
+    };
+  });
+  expect(boardScreenBox.bottom).toBeLessThanOrEqual(layersBarBox.y + 1);
+  expect(
+    boardScreenBox.top >= sensorCubeBox.y + sensorCubeBox.height - 1 ||
+    boardScreenBox.right <= sensorCubeBox.x + 1,
+  ).toBe(true);
+});
