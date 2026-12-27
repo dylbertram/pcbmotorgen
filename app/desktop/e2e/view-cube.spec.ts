@@ -675,3 +675,71 @@ test("top-down cube stays opaque on top of zoomed/panned magnets and overlays wi
   });
   expect(overlayCenterAlpha).toBeGreaterThan(240);
 });
+
+test("repeatedly opening and closing coil tabs keeps active WebGL contexts flat over 20 cycles with no warnings", async ({ page }) => {
+  const glWarnings: string[] = [];
+  page.on("console", (msg) => {
+    const text = msg.text();
+    if (/Too many active WebGL contexts|CONTEXT_LOST|context.*lost/i.test(text)) {
+      glWarnings.push(text);
+    }
+  });
+  await page.addInitScript(() => {
+    const contexts: WebGLRenderingContext[] = [];
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
+      const ctx = orig.call(this, type, ...args);
+      if (ctx && (type === "webgl" || type === "webgl2" || type === "experimental-webgl")) {
+        contexts.push(ctx as WebGLRenderingContext);
+      }
+      return ctx;
+    } as typeof orig;
+    (window as unknown as Record<string, unknown>).__glContextStats = () => ({
+      totalCreated: contexts.length,
+      activeCount: contexts.filter((c) => !c.isContextLost()).length,
+    });
+  });
+
+  await gotoDesignApp(page);
+  const workspace = coilWorkspace(page);
+  await expect(workspace.getByRole("group", { name: "Viewport view", exact: true })).toHaveAttribute("data-cube-renderer", "webgl");
+
+  const startStats = await page.evaluate(() => (window as unknown as { __glContextStats: () => { totalCreated: number; activeCount: number } }).__glContextStats());
+  expect(startStats.activeCount).toBe(1);
+
+  for (let i = 0; i < 20; i++) {
+    await page.getByRole("button", { name: "New coil file", exact: true }).first().click();
+    await page.getByRole("dialog", { name: "New coil file", exact: true }).getByRole("button", { name: /^Motor coil/ }).click();
+    await expect(workspace.getByRole("group", { name: "Viewport view", exact: true })).toHaveAttribute("data-cube-renderer", "webgl");
+    const closeBtns = page.getByRole("navigation", { name: "Open files", exact: true }).locator('button[aria-label^="Close "]');
+    await closeBtns.last().click();
+    const discard = page.getByRole("button", { name: "Discard", exact: true });
+    if (await discard.isVisible({ timeout: 300 }).catch(() => false)) {
+      await discard.click();
+    }
+    await expect(workspace.getByRole("group", { name: "Viewport view", exact: true })).toHaveAttribute("data-cube-renderer", "webgl");
+  }
+
+  const endStats = await page.evaluate(() => (window as unknown as { __glContextStats: () => { totalCreated: number; activeCount: number } }).__glContextStats());
+  // Active WebGL contexts must stay flat (1 for the single open tab) across all 20 cycles with zero browser warnings.
+  expect(endStats.activeCount).toBe(1);
+  expect(glWarnings).toEqual([]);
+  // Remaining tab's 3D viewer and cube stay healthy (never flipped into fallback).
+  await workspace.getByRole("group", { name: "Viewport view", exact: true }).getByRole("button", { name: "3D", exact: true }).click();
+  await expect(workspace.getByTestId("coil-iso")).toHaveAttribute("data-renderer", "shared-three");
+  await expect(workspace.getByRole("group", { name: "Viewport view", exact: true })).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect(workspace.getByRole("status").filter({ hasText: /WebGL unavailable|3D rendering unavailable/ })).toHaveCount(0);
+
+  // Split view mounts a second healthy context (activeCount = 2) and releases it cleanly when closed.
+  await page.getByRole("button", { name: "New coil file", exact: true }).first().click();
+  await page.getByRole("dialog", { name: "New coil file", exact: true }).getByRole("button", { name: /^Motor coil/ }).click();
+  await page.getByRole("navigation", { name: "Open files", exact: true }).getByRole("tab").last().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
+  const panes = page.getByRole("region", { name: "Coil design workspace", exact: true });
+  await expect(panes).toHaveCount(2);
+  await expect(panes.nth(0).getByRole("group", { name: "Viewport view", exact: true })).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect(panes.nth(1).getByRole("group", { name: "Viewport view", exact: true })).toHaveAttribute("data-cube-renderer", "webgl");
+  const splitStats = await page.evaluate(() => (window as unknown as { __glContextStats: () => { totalCreated: number; activeCount: number } }).__glContextStats());
+  expect(splitStats.activeCount).toBe(2);
+  expect(glWarnings).toEqual([]);
+});

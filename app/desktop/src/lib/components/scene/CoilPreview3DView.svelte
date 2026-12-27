@@ -11,6 +11,7 @@
   import SelectSetting from "../ui/SelectSetting.svelte";
   import { extent } from "../../utils/extent";
   import { Canvas } from "@threlte/core";
+  import { WebGLRenderer } from "three";
   import type { CadGeometry } from "../../types";
   import { buildCoilScene, isViaVisible, viaPads, type NetSize } from "../../visualization/coilScene";
   import type { CoilPreviewViewState } from "../../preview/coilPreviewViewState.svelte";
@@ -74,6 +75,50 @@
   let windowCommand = $state<{ id: number; a: [number, number]; b: [number, number] }>({ id: 0, a: [0, 0], b: [1, 1] });
   let cameraSnapshot = $state<{ position: number[]; target: number[]; up: number[]; zoom: number } | null>(null);
   let glAvailable = $state<boolean | null>(null);
+
+  // Release the browser WebGL context slot immediately on intentional unmount
+  // without firing the fallback UI, while keeping real runtime context-loss handling intact.
+  function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
+    const renderer = new WebGLRenderer({
+      canvas,
+      powerPreference: "high-performance",
+      antialias: true,
+      alpha: true,
+    });
+    let disposing = false;
+    const handleContextLost = (event: Event) => {
+      if (disposing) return;
+      event.preventDefault();
+      glAvailable = false;
+      onCameraSnapshot?.(null);
+      onRenderStatus?.(false);
+    };
+    const handleContextRestored = () => {
+      if (disposing) return;
+      glAvailable = true;
+      onRenderStatus?.(true);
+    };
+    canvas.addEventListener("webglcontextlost", handleContextLost);
+    canvas.addEventListener("webglcontextrestored", handleContextRestored);
+
+    const originalDispose = renderer.dispose.bind(renderer);
+    renderer.dispose = () => {
+      if (disposing) return;
+      disposing = true;
+      canvas.removeEventListener("webglcontextlost", handleContextLost);
+      canvas.removeEventListener("webglcontextrestored", handleContextRestored);
+      originalDispose();
+      try {
+        const gl = renderer.getContext();
+        if (!gl.isContextLost()) {
+          gl.getExtension("WEBGL_lose_context")?.loseContext();
+        }
+      } catch {
+        // Ignore if the browser already reclaimed or disabled the context.
+      }
+    };
+    return renderer;
+  }
   const mode = $derived(view.overlayMode);
   let density = $state<FieldDetail>("standard");
   let opacity = $state(.8);
@@ -256,7 +301,7 @@
   data-field-samples={field?.samples.length ?? 0} data-field-shift-mm={(fieldShiftM * 1000).toFixed(3)} data-visible-magnets={visibleMagnets.length} data-include-magnets={includeMagnets} data-field-source={fieldSource} data-field-style={fieldStyle} data-field-slice={sliceFraction} data-heat-unit="W/m" data-legends-open={legendsOpen} data-heat-paths={heatMapping.values?.size ?? 0} data-visualization-state={visualization.phase}>
   {#if scene}
     <svelte:boundary onerror={() => { glAvailable=false; onCameraSnapshot?.(null); onRenderStatus?.(false); }}>
-      <Canvas renderMode="on-demand">
+      <Canvas renderMode="on-demand" {createRenderer}>
          <CoilPreviewScene {scene} {paths} {vias} {pads} viaSize={{diameter:viaSizeMm.diameter*scene.scale,drill:viaSizeMm.drill*scene.scale,plating:(viaSizeMm.plating ?? .025)*scene.scale}} {terminals} reset={view.cameraReset} fit={view.cameraFit} command={view.cameraCommand} {windowCommand} {orbitCommand} isoPreset={view.isoPreset} orbitFromCurrent={view.orbitFromCurrent} onOrbitStarted={() => { view.orbitFromCurrent = false; }} {board} {measure} {topCamera} viewMode={view.viewMode} onCamera={snapshot => {cameraSnapshot = snapshot; onCameraSnapshot?.(snapshot); if(view.viewMode !== "top") view.spatialZoom=snapshot.zoom/snapshot.fitZoom; glAvailable=true; onRenderStatus?.(true);}} showPcb={view.showPcb} traceMode={view.traceMode}
            {field} {fieldShiftM} heat={heatValues} {opacity} {fieldStyle} {sliceFraction} {sectionView} magnets={visibleMagnets} {viewCube} />
       </Canvas>
