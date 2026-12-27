@@ -2835,7 +2835,7 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "pcbmotorgen"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "pcbmotorgen-dfm",
@@ -2855,7 +2855,7 @@ dependencies = [
 
 [[package]]
 name = "pcbmotorgen-dfm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "pcbmotorgen-routing",
  "serde",
@@ -2864,7 +2864,7 @@ dependencies = [
 
 [[package]]
 name = "pcbmotorgen-export"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nng",
  "pcbmotorgen-dfm",
@@ -2880,7 +2880,7 @@ dependencies = [
 
 [[package]]
 name = "pcbmotorgen-routing"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libloading 0.8.9",
  "serde",
@@ -2889,7 +2889,7 @@ dependencies = [
 
 [[package]]
 name = "pcbmotorgen-simulation"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "magba",
  "nalgebra",

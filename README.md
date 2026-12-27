@@ -24,7 +24,7 @@ Match the end of the filename to your platform.
 | macOS, Intel | `darwin-x86_64.dmg` | Drag pcbmotorgen into Applications. |
 | Linux x64 | `linux-x86_64.AppImage` | Make the file executable and run it from a writable folder. |
 
-### Opening v0.1.0 for the first time
+### Opening v0.2.0 for the first time
 
 > [!IMPORTANT]
 > The Windows installer has no publisher signature. The macOS app has no
@@ -94,7 +94,7 @@ the design. Choose **Import active motor** to refresh that copy after an edit.
 Review the design-rule checks in the drawing toolbar before exporting.
 
 - **File → Export → DXF…** saves the geometry to a file.
-- **File → Send to KiCad** adds tracks, arcs and vias to the board open in
+- **File → Send to KiCad…** adds tracks, arcs and vias to the board open in
   KiCad 10. Enable KiCad's IPC API first. One undo in KiCad removes the
   whole winding.
 
