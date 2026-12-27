@@ -1046,3 +1046,56 @@ test("runtime WebGL context loss clears cube into usable fallback and restore re
   await expect.poll(() => coilCanvasNonBgPixels(panes.nth(0))).toBeGreaterThan(200);
   await expect(cube1).toHaveAttribute("data-cube-renderer", "webgl");
 });
+
+test("900x600 split view keeps position bar, view cube, 3D button, and zoom controls separate and usable in both panes", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await gotoDesignApp(page);
+  await page.getByRole("button", { name: "New coil file", exact: true }).first().click();
+  await page.getByRole("dialog", { name: "New coil file", exact: true }).getByRole("button", { name: /^Motor coil/ }).click();
+  await page.getByRole("navigation", { name: "Open files", exact: true }).getByRole("tab").last().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
+
+  const panes = page.getByRole("region", { name: "Coil design workspace", exact: true });
+  await expect(panes).toHaveCount(2);
+
+  const disjoint = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+    a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5 || a.y + a.height <= b.y + 0.5 || b.y + b.height <= a.y + 0.5;
+
+  for (let i = 0; i < 2; i++) {
+    const pane = panes.nth(i);
+    const cube = pane.getByRole("group", { name: "Viewport view", exact: true });
+    const zoom = pane.getByRole("group", { name: "Zoom controls", exact: true });
+    const toolbar = pane.getByRole("toolbar", { name: "Coil preview tools", exact: true });
+    const posMode = pane.getByRole("group", { name: "Position bar mode", exact: true });
+    const posBar = posMode.locator("xpath=ancestor::div[contains(@class,'position-bar')]");
+
+    await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
+    await expect(posBar).toBeVisible();
+
+    const cubeBox = (await cube.boundingBox())!;
+    const zoomBox = (await zoom.boundingBox())!;
+    const toolbarBox = (await toolbar.boundingBox())!;
+    const posBarBox = (await posBar.boundingBox())!;
+
+    // Position bar must clear the view cube (including 3D button), the zoom controls, and the top toolbar.
+    expect(disjoint(posBarBox, cubeBox), `pane ${i} posBar vs cube: ${JSON.stringify({ posBarBox, cubeBox })}`).toBe(true);
+    expect(disjoint(posBarBox, zoomBox), `pane ${i} posBar vs zoom: ${JSON.stringify({ posBarBox, zoomBox })}`).toBe(true);
+    expect(disjoint(cubeBox, zoomBox), `pane ${i} cube vs zoom: ${JSON.stringify({ cubeBox, zoomBox })}`).toBe(true);
+    expect(posBarBox.y, `pane ${i} posBar below toolbar`).toBeGreaterThanOrEqual(toolbarBox.y + toolbarBox.height - 1);
+
+    // Every control is directly clickable without pointer interception.
+    await cube.getByRole("button", { name: "3D", exact: true }).click();
+    await expect(pane.getByTestId("coil-iso")).toBeVisible();
+    await zoom.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await posMode.getByRole("button", { name: "Layers slider", exact: true }).click();
+    await expect(pane.getByRole("slider", { name: "Preview layer", exact: true })).toBeVisible();
+    await posMode.getByRole("button", { name: "Position slider", exact: true }).click();
+    await expect(pane.getByRole("slider", { name: "Mover position slider (mm)", exact: true })).toBeVisible();
+    await cube.getByRole("button", { name: "Top-down", exact: true }).click();
+    await expect(pane.getByTestId("coil-top")).toBeVisible();
+    // Neighboring view chevron on the cube is also unobstructed and clickable.
+    await cube.getByRole("button", { name: "Front", exact: true }).click();
+    await expect(pane.getByTestId("coil-front")).toBeVisible();
+    await cube.getByRole("button", { name: "Top-down", exact: true }).click();
+  }
+});

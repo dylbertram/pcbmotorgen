@@ -196,6 +196,17 @@
   const drawingHeight = $derived(Math.max(0, frameHeight - toolbarHeight));
   const shortCubeRow = $derived(drawingHeight > 0 && drawingHeight < 156);
   const compactCube = $derived(drawingWidth < 340 || (drawingHeight > 0 && drawingHeight < 200));
+  const showViewCube = $derived(!sensor || drawingWidth >= 88);
+  const positionBarRaised = $derived(!(wideViewport.current && drawingWidth >= 650));
+  // In short narrow panes (e.g. 900x600 split view with the bottom dock open),
+  // reserve the view cube's right-hand column so the position bar never covers the cube or 3D button.
+  const cubeColumnReserve = $derived.by(() => {
+    if (!showViewCube || drawingHeight <= 0 || drawingHeight >= (positionBarRaised ? 280 : 230)) return 0;
+    const cubeW = viewCubeWidth > 0 ? viewCubeWidth : (shortCubeRow ? 104 : compactCube ? 72 : 88);
+    const reserve = cubeW + 16;
+    return drawingWidth - 16 - reserve >= 180 ? reserve : 0;
+  });
+  const narrowShortPositionBar = $derived(cubeColumnReserve > 0 && drawingWidth < 520);
 
   $effect(() => {
     void toolbarHeight;
@@ -331,7 +342,7 @@
         </div>
 
         <!-- Interactive XYZ view cube floats at top-right inside the drawing, clear of side rails and open drawers. -->
-        {#if !sensor || drawingWidth >= 88}
+        {#if showViewCube}
         <div class="pointer-events-none absolute z-20 flex justify-end" style:top={`${toolbarHeight + (shortCubeRow ? 4 : 8)}px`}
           style:right={`${Math.min(dockWidth + 52, Math.max(52, frameWidth - (shortCubeRow ? 58 : compactCube ? 72 : 88) - 8))}px`}>
           <div bind:clientWidth={viewCubeWidth} bind:clientHeight={viewCubeHeight}>
@@ -382,15 +393,15 @@
         <!-- Position controls share the MotionStore with the inline preview.
              The phase-waveform popover is anchored above this box. -->
         <div bind:clientHeight={view.positionBarHeight}
-          class={["position-bar absolute bottom-16 z-20 w-[min(480px,calc(100%-4rem))] flex-col gap-2", drawingWidth >= 650 && "lg:bottom-3", (sensor ? drawingWidth >= 255 : positionBarVisible) ? "flex" : "hidden", { "terminal-position-bar": terminalPanelOpen }]}
-          style:left={`${leftDockWidth + 8}px`} style:max-width={`calc(100% - ${leftDockWidth + dockWidth + 60}px)`}>
+          class={["position-bar absolute z-20 w-[min(480px,calc(100%-4rem))] flex-col gap-2", narrowShortPositionBar ? "bottom-14" : "bottom-16", drawingWidth >= 650 && "lg:bottom-3", (sensor ? drawingWidth >= 255 : positionBarVisible) ? "flex" : "hidden", { "terminal-position-bar": terminalPanelOpen }]}
+          style:left={`${leftDockWidth + 8}px`} style:max-width={`calc(100% - ${leftDockWidth + dockWidth + 60 + cubeColumnReserve}px)`}>
           {#if canShowWaveform && view.showWaveform}
             <div role="dialog" aria-label="Phase waveform" class="relative bg-slate-900/95">
               <IconButton label="Close phase waveform" class="absolute right-1 top-1 z-10" onclick={() => { view.showWaveform = false; }}><X size={16} aria-hidden="true" /></IconButton>
               <HoldingForceChart {config} {motion} />
             </div>
           {/if}
-          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-md border border-slate-700 bg-slate-900/95 p-2">
+          <div class={["flex flex-wrap items-center rounded-md border border-slate-700 bg-slate-900/95", narrowShortPositionBar ? "gap-x-2 gap-y-1 p-1.5" : "gap-x-2.5 gap-y-1.5 p-2"]}>
             {#if !sensor}
             <Segmented label="Position bar mode" class="shrink-0" value={view.positionBarMode} onChange={(mode) => (view.positionBarMode = mode)}
               options={[{ value: "position", label: "Position", ariaLabel: "Position slider" }, { value: "layers", label: "Layers", ariaLabel: "Layers slider" }]} />
