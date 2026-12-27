@@ -827,3 +827,222 @@ test("low windows (900x600 and 760x540) keep view cube and zoom controls separat
     boardScreenBox.right <= sensorCubeBox.x + 1,
   ).toBe(true);
 });
+
+test("runtime WebGL context loss clears cube into usable fallback and restore repaints coil and cube automatically", async ({ page, context }) => {
+  // Capture each mounted WebGL context and its WEBGL_lose_context extension so we can
+  // trigger real Chromium context loss and restore on any specific canvas.
+  await page.addInitScript(() => {
+    const entries: Array<{ canvas: HTMLCanvasElement; gl: WebGLRenderingContext; ext: WEBGL_lose_context | null }> = [];
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
+      const ctx = orig.call(this, type, ...args);
+      if (ctx && (type === "webgl" || type === "webgl2" || type === "experimental-webgl")) {
+        const gl = ctx as WebGLRenderingContext;
+        if (!entries.some((e) => e.gl === gl)) {
+          entries.push({ canvas: this, gl, ext: gl.getExtension("WEBGL_lose_context") });
+        }
+      }
+      return ctx;
+    } as typeof orig;
+    const findEntry = (canvas: HTMLCanvasElement) => entries.find((e) => e.canvas === canvas) ?? null;
+    (window as unknown as Record<string, unknown>).__loseCanvasContext = (canvas: HTMLCanvasElement) => {
+      const entry = findEntry(canvas);
+      if (!entry?.ext) throw new Error("WEBGL_lose_context extension unavailable");
+      entry.ext.loseContext();
+    };
+    (window as unknown as Record<string, unknown>).__restoreCanvasContext = (canvas: HTMLCanvasElement) => {
+      const entry = findEntry(canvas);
+      if (!entry?.ext) throw new Error("WEBGL_lose_context extension unavailable");
+      entry.ext.restoreContext();
+    };
+  });
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await gotoDesignApp(page);
+  await openCoilPreview(page);
+
+  const workspace = coilWorkspace(page);
+  const cube = workspace.getByRole("group", { name: "Viewport view", exact: true });
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
+
+  const overlayOpaquePixels = (scope = cube) =>
+    scope.getByTestId("view-cube-canvas").evaluate((canvas: HTMLCanvasElement) => {
+      const ctx = canvas.getContext("2d");
+      if (!ctx || canvas.width <= 0 || canvas.height <= 0) return 0;
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      let count = 0;
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] > 200) count++;
+      }
+      return count;
+    });
+
+  const coilCanvasNonBgPixels = async (scope = workspace) => {
+    const glCanvas = scope.locator('[data-testid^="coil-"] canvas').first();
+    const shot = await glCanvas.screenshot();
+    return page.evaluate(async (b64: string) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, c.width, c.height);
+      const bgR = data[0], bgG = data[1], bgB = data[2];
+      let diff = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (Math.abs(data[i] - bgR) + Math.abs(data[i + 1] - bgG) + Math.abs(data[i + 2] - bgB) > 28) {
+          diff++;
+        }
+      }
+      return diff;
+    }, shot.toString("base64"));
+  };
+
+  const loseContext = (scope = workspace) =>
+    scope.locator('[data-testid^="coil-"] canvas').first().evaluate((canvas: HTMLCanvasElement) => {
+      (window as unknown as { __loseCanvasContext: (c: HTMLCanvasElement) => void }).__loseCanvasContext(canvas);
+    });
+
+  const restoreContext = (scope = workspace) =>
+    scope.locator('[data-testid^="coil-"] canvas').first().evaluate((canvas: HTMLCanvasElement) => {
+      (window as unknown as { __restoreCanvasContext: (c: HTMLCanvasElement) => void }).__restoreCanvasContext(canvas);
+    });
+
+  await expect.poll(() => overlayOpaquePixels()).toBeGreaterThan(1000);
+
+  // 1. Real loss on mounted Top-down view: overlay clears/unmounts, fallback buttons appear, all 7 views stay reachable & switchable.
+  await loseContext();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "fallback");
+  await expect(cube.getByTestId("view-cube-canvas")).toHaveCount(0);
+  await expect(cube.locator(".fallback-face-btn")).toHaveCount(6);
+  await expect(workspace.getByTestId("coil-top")).toHaveAttribute("data-renderer", "canvas2d-fallback");
+
+  for (const name of ["Front", "Right", "Back", "Left", "Bottom", "3D", "Top-down", "Right"] as const) {
+    await cube.getByRole("button", { name, exact: true }).click();
+    await expect(cube.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
+    // Switching views during loss must never falsely clear fallback state.
+    await expect(cube).toHaveAttribute("data-cube-renderer", "fallback");
+    await expect(workspace.locator('[data-testid^="coil-"]').first()).toHaveAttribute("data-renderer", "canvas2d-fallback");
+  }
+
+  // Change theme to light while context is lost; restore must paint the current view (Right) and light theme automatically.
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+  });
+
+  // Restore with zero user interaction: fallback disappears, coil and cube repaint themselves in Right view & light theme.
+  await restoreContext();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect(cube.locator(".fallback-face-btn")).toHaveCount(0);
+  await expect(workspace.getByTestId("coil-right")).toHaveAttribute("data-renderer", "shared-three");
+  await expect.poll(() => overlayOpaquePixels()).toBeGreaterThan(1000);
+  await expect.poll(() => coilCanvasNonBgPixels()).toBeGreaterThan(200);
+  // Confirm active face on the restored cube is light-mode emerald (#d1fae5 => high luminance > 180)
+  // and the restored cube camera matches the current Right view.
+  const lightFaceBrightness = await cube.getByTestId("view-cube-canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    const cx = Math.floor(canvas.width * 0.5);
+    const cy = Math.floor(canvas.height * 0.34);
+    const [r, g, b, a] = ctx.getImageData(cx, cy, 1, 1).data;
+    return { r, g, b, a };
+  });
+  expect(lightFaceBrightness.a).toBeGreaterThan(240);
+  expect(lightFaceBrightness.g).toBeGreaterThan(180);
+  const rightInspect = await cube.locator(".cube-stage").evaluate((el) =>
+    (el as HTMLDivElement & { __viewCubeInspect?: () => { cameraBackward: [number, number, number] } | null }).__viewCubeInspect?.() ?? null,
+  );
+  expect(rightInspect).not.toBeNull();
+  expect(rightInspect!.cameraBackward[0]).toBeGreaterThan(0.95);
+
+  // Also check loss and zero-interaction restore directly on an angled 3D (iso) view.
+  await cube.getByRole("button", { name: "3D", exact: true }).click();
+  await expect(workspace.getByTestId("coil-iso")).toBeVisible();
+  await expect.poll(() => overlayOpaquePixels()).toBeGreaterThan(1000);
+  await loseContext();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "fallback");
+  await expect(cube.getByTestId("view-cube-canvas")).toHaveCount(0);
+  await expect(workspace.getByTestId("coil-iso")).toHaveAttribute("data-renderer", "canvas2d-fallback");
+  await restoreContext();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect(workspace.getByTestId("coil-iso")).toHaveAttribute("data-renderer", "shared-three");
+  await expect.poll(() => overlayOpaquePixels()).toBeGreaterThan(1000);
+  await expect.poll(() => coilCanvasNonBgPixels()).toBeGreaterThan(200);
+
+  // 2. Loss while actively dragging the cube: drag cancels cleanly, fallback takes over, restore recovers automatically.
+  const stage = cube.locator(".cube-stage");
+  const stageBox = (await stage.boundingBox())!;
+  const startX = stageBox.x + stageBox.width / 2;
+  const startY = stageBox.y + stageBox.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 18, startY - 12, { steps: 3 });
+  await expect(cube).toHaveClass(/\bdragging\b/);
+
+  await loseContext();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "fallback");
+  await expect(cube).not.toHaveClass(/\bdragging\b/);
+  await page.mouse.move(startX + 40, startY - 24, { steps: 2 });
+  await page.mouse.up();
+  await cube.getByRole("button", { name: "Front", exact: true }).click();
+  await expect(workspace.getByTestId("coil-front")).toBeVisible();
+
+  await restoreContext();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect(workspace.getByTestId("coil-front")).toHaveAttribute("data-renderer", "shared-three");
+  await expect.poll(() => overlayOpaquePixels()).toBeGreaterThan(1000);
+  await expect.poll(() => coilCanvasNonBgPixels()).toBeGreaterThan(200);
+
+  // 3. Loss twice in a row (lose -> restore -> lose -> restore) recovers cleanly both times.
+  await loseContext();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "fallback");
+  await restoreContext();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect.poll(() => overlayOpaquePixels()).toBeGreaterThan(1000);
+  await loseContext();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "fallback");
+  await restoreContext();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect.poll(() => overlayOpaquePixels()).toBeGreaterThan(1000);
+  await expect.poll(() => coilCanvasNonBgPixels()).toBeGreaterThan(200);
+
+  // 4. Loss and restore while the browser tab is hidden (background tab), then brought back to front.
+  const otherPage = await context.newPage();
+  await otherPage.bringToFront();
+  await loseContext();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "fallback");
+  await restoreContext();
+  await page.bringToFront();
+  await otherPage.close();
+  await expect(cube).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect.poll(() => overlayOpaquePixels()).toBeGreaterThan(1000);
+  await expect.poll(() => coilCanvasNonBgPixels()).toBeGreaterThan(200);
+
+  // 5. Loss on one pane of a split view affects only that pane; the sibling pane stays live WebGL.
+  await page.getByRole("navigation", { name: "Open files", exact: true }).getByRole("tab").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
+  const panes = page.getByRole("region", { name: "Coil design workspace", exact: true });
+  await expect(panes).toHaveCount(2);
+  const cube0 = panes.nth(0).getByRole("group", { name: "Viewport view", exact: true });
+  const cube1 = panes.nth(1).getByRole("group", { name: "Viewport view", exact: true });
+  await expect(cube0).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect(cube1).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect.poll(() => overlayOpaquePixels(cube0)).toBeGreaterThan(1000);
+  await expect.poll(() => overlayOpaquePixels(cube1)).toBeGreaterThan(1000);
+
+  await loseContext(panes.nth(0));
+  await expect(cube0).toHaveAttribute("data-cube-renderer", "fallback");
+  await expect(cube0.locator(".fallback-face-btn")).toHaveCount(6);
+  await expect(cube1).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect(cube1.locator(".fallback-face-btn")).toHaveCount(0);
+  await expect.poll(() => overlayOpaquePixels(cube1)).toBeGreaterThan(1000);
+
+  await restoreContext(panes.nth(0));
+  await expect(cube0).toHaveAttribute("data-cube-renderer", "webgl");
+  await expect.poll(() => overlayOpaquePixels(cube0)).toBeGreaterThan(1000);
+  await expect.poll(() => coilCanvasNonBgPixels(panes.nth(0))).toBeGreaterThan(200);
+  await expect(cube1).toHaveAttribute("data-cube-renderer", "webgl");
+});

@@ -107,6 +107,16 @@
     viewCube.focusedFace = focusedFaceVisible ? focusedFace : null;
   });
 
+  // Cancel any in-progress orbit drag and clear transient hover/focus when WebGL is lost or unavailable.
+  $effect(() => {
+    if (!webglActive) {
+      endDrag();
+      hoveredHit = null;
+      hoveredChevron = null;
+      focusedFace = null;
+    }
+  });
+
   function clearDragListeners(): void {
     window.removeEventListener("pointermove", handleWindowPointerMove);
     window.removeEventListener("pointerup", handleWindowPointerUp);

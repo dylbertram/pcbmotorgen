@@ -19,30 +19,54 @@ export class ViewCubeBridge {
   hoveredFace = $state<OrthoView | null>(null);
   hoveredCorner = $state<string | null>(null);
   focusedFace = $state<OrthoView | null>(null);
-  webglActive = $state(false);
+  contextLost = $state(false);
+  private attached = $state(false);
 
   private delegate: ViewCubeRenderDelegate | null = null;
 
+  get webglActive(): boolean {
+    return this.attached && !this.contextLost;
+  }
+
   attach(delegate: ViewCubeRenderDelegate): void {
     this.delegate = delegate;
-    this.webglActive = true;
+    this.attached = true;
   }
 
   detach(delegate: ViewCubeRenderDelegate): void {
     if (this.delegate !== delegate) return;
     this.delegate = null;
-    this.webglActive = false;
+    this.attached = false;
+  }
+
+  setContextLost(lost: boolean): void {
+    if (lost) {
+      const canvas = this.overlayCanvas;
+      if (canvas && canvas.width > 0 && canvas.height > 0) {
+        canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      this.hoveredFace = null;
+      this.hoveredCorner = null;
+      this.focusedFace = null;
+    }
+    this.contextLost = lost;
+    if (!lost) {
+      this.delegate?.requestRender();
+    }
   }
 
   pickAtClient(clientX: number, clientY: number): ViewCubeHit | null {
+    if (this.contextLost) return null;
     return this.delegate?.pickAtClient(clientX, clientY) ?? null;
   }
 
   getInspectionState(): ViewCubeInspectionState | null {
+    if (this.contextLost) return null;
     return this.delegate?.getInspectionState() ?? null;
   }
 
   requestRender(): void {
+    if (this.contextLost) return;
     this.delegate?.requestRender();
   }
 }

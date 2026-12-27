@@ -75,6 +75,8 @@
   let windowCommand = $state<{ id: number; a: [number, number]; b: [number, number] }>({ id: 0, a: [0, 0], b: [1, 1] });
   let cameraSnapshot = $state<{ position: number[]; target: number[]; up: number[]; zoom: number } | null>(null);
   let glAvailable = $state<boolean | null>(null);
+  let contextLost = $state(false);
+  let contextRestoreCount = $state(0);
 
   // Release the browser WebGL context slot immediately on intentional unmount
   // without firing the fallback UI, while keeping real runtime context-loss handling intact.
@@ -85,17 +87,25 @@
       antialias: true,
       alpha: true,
     });
+    contextLost = false;
+    viewCube?.setContextLost(false);
     let disposing = false;
     const handleContextLost = (event: Event) => {
       if (disposing) return;
       event.preventDefault();
+      contextLost = true;
       glAvailable = false;
+      viewCube?.setContextLost(true);
       onCameraSnapshot?.(null);
       onRenderStatus?.(false);
     };
     const handleContextRestored = () => {
       if (disposing) return;
+      contextLost = false;
       glAvailable = true;
+      contextRestoreCount += 1;
+      viewCube?.setContextLost(false);
+      if (cameraSnapshot) onCameraSnapshot?.(cameraSnapshot);
       onRenderStatus?.(true);
     };
     canvas.addEventListener("webglcontextlost", handleContextLost);
@@ -302,7 +312,7 @@
   {#if scene}
     <svelte:boundary onerror={() => { glAvailable=false; onCameraSnapshot?.(null); onRenderStatus?.(false); }}>
       <Canvas renderMode="on-demand" {createRenderer}>
-         <CoilPreviewScene {scene} {paths} {vias} {pads} viaSize={{diameter:viaSizeMm.diameter*scene.scale,drill:viaSizeMm.drill*scene.scale,plating:(viaSizeMm.plating ?? .025)*scene.scale}} {terminals} reset={view.cameraReset} fit={view.cameraFit} command={view.cameraCommand} {windowCommand} {orbitCommand} isoPreset={view.isoPreset} orbitFromCurrent={view.orbitFromCurrent} onOrbitStarted={() => { view.orbitFromCurrent = false; }} {board} {measure} {topCamera} viewMode={view.viewMode} onCamera={snapshot => {cameraSnapshot = snapshot; onCameraSnapshot?.(snapshot); if(view.viewMode !== "top") view.spatialZoom=snapshot.zoom/snapshot.fitZoom; glAvailable=true; onRenderStatus?.(true);}} showPcb={view.showPcb} traceMode={view.traceMode}
+         <CoilPreviewScene {scene} {paths} {vias} {pads} viaSize={{diameter:viaSizeMm.diameter*scene.scale,drill:viaSizeMm.drill*scene.scale,plating:(viaSizeMm.plating ?? .025)*scene.scale}} {terminals} reset={view.cameraReset} fit={view.cameraFit} command={view.cameraCommand} {windowCommand} {orbitCommand} isoPreset={view.isoPreset} orbitFromCurrent={view.orbitFromCurrent} onOrbitStarted={() => { view.orbitFromCurrent = false; }} {board} {measure} {topCamera} viewMode={view.viewMode} {contextLost} {contextRestoreCount} onCamera={snapshot => {cameraSnapshot = snapshot; if(view.viewMode !== "top") view.spatialZoom=snapshot.zoom/snapshot.fitZoom; if (!contextLost) { onCameraSnapshot?.(snapshot); glAvailable=true; onRenderStatus?.(true); }}} showPcb={view.showPcb} traceMode={view.traceMode}
            {field} {fieldShiftM} heat={heatValues} {opacity} {fieldStyle} {sliceFraction} {sectionView} magnets={visibleMagnets} {viewCube} />
       </Canvas>
       {#snippet failed()}

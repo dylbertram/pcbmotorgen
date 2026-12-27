@@ -22,13 +22,15 @@
   const { renderer, camera, autoRenderTask, shouldRender, size, invalidate } = useThrelte();
   const controller = new ViewCubeSceneController(renderer.capabilities.getMaxAnisotropy());
   let pendingRaf: number | null = null;
+  let needsPaint = true;
 
   function scheduleRender(): void {
+    if (bridge.contextLost) return;
     invalidate();
     if (typeof requestAnimationFrame !== "undefined" && pendingRaf === null) {
       pendingRaf = requestAnimationFrame(() => {
         pendingRaf = null;
-        invalidate();
+        if (!bridge.contextLost) invalidate();
       });
     }
   }
@@ -105,7 +107,7 @@
     };
   });
 
-  // Repaint on appearance, view mode, or stage/overlay changes.
+  // Repaint on appearance, view mode, context restore, or stage/overlay changes.
   $effect(() => {
     const next = currentAppearance();
     void $size.width;
@@ -113,15 +115,35 @@
     void bridge.stageElement;
     void bridge.overlayCanvas;
     controller.updateAppearance(next);
+    if (bridge.contextLost) {
+      needsPaint = true;
+      clearOverlay(bridge.overlayCanvas);
+      return;
+    }
+    needsPaint = true;
     scheduleRender();
   });
 
   $effect(() => {
     const stage = bridge.stageElement;
     if (!stage || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => scheduleRender());
+    const ro = new ResizeObserver(() => {
+      needsPaint = true;
+      scheduleRender();
+    });
     ro.observe(stage);
     return () => ro.disconnect();
+  });
+
+  $effect(() => {
+    if (typeof document === "undefined") return;
+    const onVisibilityChange = () => {
+      if (!document.hidden && needsPaint && !bridge.contextLost) {
+        scheduleRender();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   });
 
   // Render the cube into a tiny transparent corner of the shared WebGL backbuffer
@@ -133,6 +155,7 @@
     Symbol("view-cube-3d-render"),
     () => {
       if (!shouldRender()) return;
+      if (bridge.contextLost || renderer.getContext().isContextLost()) return;
       const overlay = bridge.overlayCanvas;
       const box = computeOverlayBox();
       if (!overlay || !box) return;
@@ -161,6 +184,7 @@
         ctx.clearRect(0, 0, targetW, targetH);
         const srcY = Math.max(0, glCanvas.height - drawDevH);
         ctx.drawImage(glCanvas, 0, srcY, drawDevW, drawDevH, 0, 0, targetW, targetH);
+        needsPaint = false;
       }
     },
     { autoInvalidate: false, before: autoRenderTask },

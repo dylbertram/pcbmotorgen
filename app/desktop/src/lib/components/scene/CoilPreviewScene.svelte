@@ -23,7 +23,7 @@
   import type { CopperPad } from "../../visualization/viaCopperMesh";
   import type { ViewCubeBridge } from "../../visualization/viewCubeBridge.svelte";
 
-  let { scene, paths, vias, pads = [], viaSize = {diameter:.04,drill:.02}, terminals, traceMode, reset, fit = 0, command, windowCommand = {id:0,a:[0,0],b:[1,1]}, orbitCommand = {id:0,dTheta:0,dPhi:0}, isoPreset = {id:0,direction:[12,10,14]}, orbitFromCurrent = false, onOrbitStarted, onCamera, viewMode = "iso", topCamera = null, board = null, showPcb = false, measure = null, field = null, fieldShiftM = 0, heat = null, opacity = .8, fieldStyle = "lines-slice", sliceFraction = .5, sectionView = false, magnets = [], viewCube = null }: {
+  let { scene, paths, vias, pads = [], viaSize = {diameter:.04,drill:.02}, terminals, traceMode, reset, fit = 0, command, windowCommand = {id:0,a:[0,0],b:[1,1]}, orbitCommand = {id:0,dTheta:0,dPhi:0}, isoPreset = {id:0,direction:[12,10,14]}, orbitFromCurrent = false, onOrbitStarted, onCamera, viewMode = "iso", topCamera = null, board = null, showPcb = false, measure = null, field = null, fieldShiftM = 0, heat = null, opacity = .8, fieldStyle = "lines-slice", sliceFraction = .5, sectionView = false, magnets = [], viewCube = null, contextLost = false, contextRestoreCount = 0 }: {
     scene: CoilScene;
     paths: CopperPath[];
     vias: CoilScene["vias"];
@@ -55,6 +55,8 @@
     sectionView?: boolean;
     magnets?: FieldPreview["magnets"];
     viewCube?: ViewCubeBridge | null;
+    contextLost?: boolean;
+    contextRestoreCount?: number;
   } = $props();
   const { size, invalidate, dom } = useThrelte();
   let camera = $state.raw<OrthographicCamera>();
@@ -254,6 +256,57 @@
       reportCamera();
       invalidate();
     });
+  });
+  $effect(() => {
+    if (contextLost && camera && controls) {
+      stopCoilCameraMotion(camera, controls);
+    }
+  });
+  $effect(() => {
+    const restores = contextRestoreCount;
+    if (restores <= 0 || contextLost) return;
+    let raf1: number | null = null;
+    let raf2: number | null = null;
+    let cancelled = false;
+    const repaint = () => {
+      if (cancelled) return;
+      invalidate();
+      if (typeof requestAnimationFrame !== "undefined") {
+        if (raf1 !== null) cancelAnimationFrame(raf1);
+        if (raf2 !== null) cancelAnimationFrame(raf2);
+        raf1 = requestAnimationFrame(() => {
+          raf1 = null;
+          if (cancelled) return;
+          invalidate();
+          raf2 = requestAnimationFrame(() => {
+            raf2 = null;
+            if (!cancelled) invalidate();
+          });
+        });
+      }
+    };
+    repaint();
+    void tick().then(() => {
+      if (!cancelled) invalidate();
+    });
+    let pendingVisibleRepaint = typeof document !== "undefined" && document.hidden;
+    const onVisibilityChange = () => {
+      if (pendingVisibleRepaint && !document.hidden) {
+        pendingVisibleRepaint = false;
+        repaint();
+      }
+    };
+    if (pendingVisibleRepaint && typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+    return () => {
+      cancelled = true;
+      if (raf1 !== null && typeof cancelAnimationFrame !== "undefined") cancelAnimationFrame(raf1);
+      if (raf2 !== null && typeof cancelAnimationFrame !== "undefined") cancelAnimationFrame(raf2);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
+    };
   });
 </script>
 
