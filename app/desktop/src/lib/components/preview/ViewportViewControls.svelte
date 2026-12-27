@@ -35,7 +35,6 @@
     layout?: "column" | "row";
     onOrbit?: (dTheta: number, dPhi: number) => void;
     viewCube?: ViewCubeBridge | null;
-    fields?: boolean;
   } = $props();
 
   const cubeSize = $derived(layout === "row" ? 58 : compact ? 72 : 88);

@@ -1,57 +1,57 @@
 import { describe, expect, it } from "vitest";
-import { bottomInsetFor, fitClearingChrome, topInsetFor } from "./viewportInset";
+import { fitClearingChrome } from "./viewportInset";
 import { fitWorldToView } from "./viewport";
 
 const bounds = { minX: 0, minY: 0, maxX: 0.1, maxY: 0.02 };
 
-describe("topInsetFor", () => {
-  it("keeps the drawing centred when it already clears the top bar", () => {
-    expect(topInsetFor(bounds, 1000, 600, 0, 120)).toBe(0);
-  });
-
-  it("reserves top bar height when the bar would cover the top of the drawing", () => {
-    // Centred in 360 px the drawing starts at y=80, behind a 120 px top bar.
-    expect(topInsetFor(bounds, 1000, 360, 0, 120)).toBe(120);
-  });
-
-  it("does not squeeze the drawing into less than half the view", () => {
-    expect(topInsetFor(bounds, 1000, 360, 0, 200)).toBe(0);
-  });
-});
-
-describe("bottomInsetFor", () => {
-  it("keeps the drawing centred when it already clears the card", () => {
-    // 1000 px wide: the drawing is 200 px tall, so it ends at 400 of 600.
-    expect(bottomInsetFor(bounds, 1000, 600, 0, 120)).toBe(0);
-  });
-
-  it("reserves the card's height when the card would cover the drawing", () => {
-    // Centred in 360 px the drawing ends at 280, under a card starting at 240.
-    expect(bottomInsetFor(bounds, 1000, 360, 0, 120)).toBe(120);
-  });
-
-  it("does not squeeze the drawing into less than half the view", () => {
-    expect(bottomInsetFor(bounds, 1000, 360, 0, 200)).toBe(0);
-  });
-});
-
 describe("fitClearingChrome", () => {
-  it("leaves drawings that already clear the toolbar and cube completely untouched", () => {
+  it("leaves drawings that already clear the toolbar, cube, and bottom bar completely untouched", () => {
     const viewW = 1000;
-    const viewH = 500;
+    const viewH = 600;
     const pad = 30;
     const natural = fitWorldToView(bounds, viewW, viewH, pad, 1);
     const fitted = fitClearingChrome(bounds, viewW, viewH, pad, 1, {
       toolbarHeight: 40,
       cubeWidth: 100,
       cubeHeight: 140,
-      bottomHeight: 60,
+      bottomHeight: 120,
     });
     expect(fitted).toEqual(natural);
   });
 
+  it("reserves toolbar height when the toolbar would cover the top of the drawing", () => {
+    const fitted = fitClearingChrome(bounds, 1000, 360, 0, 1, {
+      toolbarHeight: 120,
+      cubeWidth: 0,
+      cubeHeight: 0,
+      bottomHeight: 0,
+    });
+    const drawingTop = fitted.ty - bounds.maxY * fitted.s;
+    expect(drawingTop).toBeGreaterThanOrEqual(120 - 1e-6);
+  });
+
+  it("reserves bottom bar height when the card would cover the drawing, but avoids collapsing into a sliver", () => {
+    const fitted = fitClearingChrome(bounds, 1000, 360, 0, 1, {
+      toolbarHeight: 0,
+      cubeWidth: 0,
+      cubeHeight: 0,
+      bottomHeight: 120,
+    });
+    const drawingBottom = fitted.ty - bounds.minY * fitted.s;
+    expect(drawingBottom).toBeLessThanOrEqual(360 - 120 + 1e-6);
+
+    // When bottomHeight would leave less than 35% of the view, do not crush the drawing.
+    const natural = fitWorldToView(bounds, 1000, 360, 0, 1);
+    const notCrushed = fitClearingChrome(bounds, 1000, 360, 0, 1, {
+      toolbarHeight: 0,
+      cubeWidth: 0,
+      cubeHeight: 0,
+      bottomHeight: 260,
+    });
+    expect(notCrushed).toEqual(natural);
+  });
+
   it("keeps a wide board at 1280x800-like proportions completely clear of the view cube and bottom bar with maximum scale", () => {
-    // Matches 1280x800 virtual coordinates: fitWidth ≈ 670, H ≈ 230, cube bottom ≈ 98, cube width ≈ 61.
     const wideBoard = { minX: 0, minY: 0, maxX: 0.118, maxY: 0.025 };
     const fitted = fitClearingChrome(wideBoard, 670, 230, 30, 1, {
       toolbarHeight: 28,
@@ -103,9 +103,7 @@ describe("fitClearingChrome", () => {
     });
     const drawingTop = fitted.ty - tallBoard.maxY * fitted.s;
     const drawingRight = fitted.tx + tallBoard.maxX * fitted.s;
-    // Clears the top-right cube (either below cubeHeight or left of viewW - cubeWidth).
     expect(drawingTop >= 130 - 1e-6 || drawingRight <= 360 - 80 + 1e-6).toBe(true);
-    // Horizontal clearance yields scale (260 / 0.065 = 4000) vs below-cube (130 / 0.05 = 2600).
     expect(fitted.s).toBeGreaterThan(3500);
   });
 

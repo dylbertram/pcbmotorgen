@@ -100,6 +100,38 @@ describe("viewCube 3D geometry, axes, and raycasting", () => {
     expect(topAxes.X.x).toBeCloseTo(1, 5);
     expect(topAxes.Y.y).toBeCloseTo(-1, 5);
     expect(topAxes.Z.depth).toBeCloseTo(1, 5);
+
+    const front = Object.fromEntries(computeAxisDirections("front", null).map((a) => [a.name, a]));
+    expect(front.X.x).toBeCloseTo(1, 5);
+    expect(front.Z.y).toBeCloseTo(-1, 5);
+    expect(front.Y.depth).toBeCloseTo(-1, 5);
+
+    const back = Object.fromEntries(computeAxisDirections("back", null).map((a) => [a.name, a]));
+    expect(back.X.x).toBeCloseTo(-1, 5);
+    expect(back.Z.y).toBeCloseTo(-1, 5);
+    expect(back.Y.depth).toBeCloseTo(1, 5);
+
+    const left = Object.fromEntries(computeAxisDirections("left", null).map((a) => [a.name, a]));
+    expect(left.Y.x).toBeCloseTo(-1, 5);
+    expect(left.Z.y).toBeCloseTo(-1, 5);
+    expect(left.X.depth).toBeCloseTo(-1, 5);
+
+    const right = Object.fromEntries(computeAxisDirections("right", null).map((a) => [a.name, a]));
+    expect(right.Y.x).toBeCloseTo(1, 5);
+    expect(right.Z.y).toBeCloseTo(-1, 5);
+    expect(right.X.depth).toBeCloseTo(1, 5);
+
+    const bottom = Object.fromEntries(computeAxisDirections("bottom", null).map((a) => [a.name, a]));
+    expect(bottom.X.x).toBeCloseTo(1, 5);
+    expect(bottom.Y.y).toBeCloseTo(1, 5);
+    expect(bottom.Z.depth).toBeCloseTo(-1, 5);
+  });
+
+  it("follows camera orientation while ignoring zoom and translation", () => {
+    const a = computeAxisDirections("iso", { position: [12, 10, 14], target: [0, 0, 0], up: [0, 1, 0] });
+    const b = computeAxisDirections("iso", { position: [24, 20, 28], target: [12, 10, 14], up: [0, 1, 0] });
+    expect(a).toEqual(b);
+    expect(computeAxisDirections("iso", { position: [-12, 10, 14], target: [0, 0, 0] })).not.toEqual(a);
   });
 
   it("raycasts directly onto rendered 3D faces and visible corners while rejecting hidden back corners", () => {
